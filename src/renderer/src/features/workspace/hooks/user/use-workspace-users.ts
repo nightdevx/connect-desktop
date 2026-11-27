@@ -10,35 +10,13 @@ import workspaceService from "../../services";
 import { useStillImages } from "../media/use-still-image";
 import { userCardQueryKey } from "./use-user-cards";
 import type { UserFilter } from "../../workspace-utils";
-import { SERVICE_RESTART_CLOSE_CODE } from "../core/backend-recovery";
+import { streamReconnect } from "../core/stream-reconnect";
 
 // Stable identity for "no directory yet"; see where it is used below.
 const EMPTY_DIRECTORY: UserDirectoryEntry[] = [];
 
 // Turkish collation, built once rather than per comparison.
 const TURKISH_COLLATOR = new Intl.Collator("tr", { sensitivity: "base" });
-
-const USER_DIRECTORY_RECONNECT_BASE_MS = 1_000;
-const USER_DIRECTORY_RECONNECT_MAX_MS = 10_000;
-const USER_DIRECTORY_RECONNECT_MAX_EXPONENT = 5;
-const USER_DIRECTORY_RECONNECT_JITTER_MAX_MS = 350;
-
-// The server restarting (close code 1012): at once, only the jitter.
-const getRestartReconnectDelayMs = (): number =>
-  Math.floor(Math.random() * USER_DIRECTORY_RECONNECT_JITTER_MAX_MS);
-
-const getUserDirectoryReconnectDelayMs = (attempt: number): number => {
-  const baseDelay = Math.min(
-    USER_DIRECTORY_RECONNECT_MAX_MS,
-    USER_DIRECTORY_RECONNECT_BASE_MS *
-      2 ** Math.min(attempt, USER_DIRECTORY_RECONNECT_MAX_EXPONENT),
-  );
-
-  return (
-    baseDelay +
-    Math.floor(Math.random() * USER_DIRECTORY_RECONNECT_JITTER_MAX_MS)
-  );
-};
 
 interface UseWorkspaceUsersParams {
   currentUsername: string;
@@ -83,79 +61,18 @@ export const useWorkspaceUsers = ({
   // leave it matching the previous account.
   const currentUserIdRef = useRef(currentUserId);
   currentUserIdRef.current = currentUserId;
-  const reconnectTimerRef = useRef<number | null>(null);
-  const reconnectAttemptRef = useRef(0);
-  const streamWantedRef = useRef(false);
   const [userSearch, setUserSearch] = useState("");
   const [userFilter, setUserFilter] = useState<UserFilter>("all");
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
 
-  const clearReconnectTimer = (): void => {
-    if (reconnectTimerRef.current !== null) {
-      window.clearTimeout(reconnectTimerRef.current);
-      reconnectTimerRef.current = null;
-    }
-  };
-
-  const isBrowserOnline = (): boolean => {
-    if (typeof navigator === "undefined") {
-      return true;
-    }
-
-    return navigator.onLine;
-  };
-
   const startUserDirectoryStream = async (): Promise<boolean> => {
-    if (!streamWantedRef.current) {
-      return true;
-    }
-
     const result = await workspaceService.startUserDirectoryStream();
     if (result.ok) {
-      reconnectAttemptRef.current = 0;
       return true;
     }
 
     void queryClient.invalidateQueries({ queryKey: ["workspace-users"] });
     return false;
-  };
-
-  const scheduleStreamReconnect = (immediate = false, restart = false): void => {
-    if (!streamWantedRef.current) {
-      return;
-    }
-
-    if (reconnectTimerRef.current !== null) {
-      return;
-    }
-
-    const delay = immediate
-      ? 0
-      : restart
-        ? getRestartReconnectDelayMs()
-        : getUserDirectoryReconnectDelayMs(reconnectAttemptRef.current);
-
-    reconnectTimerRef.current = window.setTimeout(() => {
-      reconnectTimerRef.current = null;
-
-      if (!streamWantedRef.current) {
-        return;
-      }
-
-      if (!isBrowserOnline()) {
-        scheduleStreamReconnect();
-        return;
-      }
-
-      void startUserDirectoryStream().then((started) => {
-        if (started) {
-          return;
-        }
-
-        reconnectAttemptRef.current += 1;
-        scheduleStreamReconnect();
-      });
-    }, delay);
   };
 
   // Always enabled, not gated on the visible tab. The directory feeds the
@@ -293,8 +210,7 @@ export const useWorkspaceUsers = ({
 
       if (event.type !== "user-profile-updated") {
         if (event.type === "stream-status" && event.status === "connected") {
-          reconnectAttemptRef.current = 0;
-          clearReconnectTimer();
+          streamReconnect.connected();
           // Every registration, rename and deletion that happened while the
           // socket was down was missed — the stream carries no backlog. Refetch
           // once on (re)connect so the list is correct rather than "correct
@@ -304,12 +220,12 @@ export const useWorkspaceUsers = ({
         }
 
         if (event.type === "stream-status" && event.status === "closed") {
-          scheduleStreamReconnect(false, event.code === SERVICE_RESTART_CLOSE_CODE);
+          streamReconnect.dropped(event.code);
           return;
         }
 
         if (event.type === "system-error") {
-          scheduleStreamReconnect();
+          streamReconnect.retry();
         }
 
         return;
@@ -404,14 +320,8 @@ export const useWorkspaceUsers = ({
     });
 
     return () => {
-      clearReconnectTimer();
-
       unsubscribe();
     };
-    // scheduleStreamReconnect is deliberately absent: it changes identity on every
-    // backoff step, and depending on it would tear the directory socket down and
-    // rebuild it as part of recovering from the last drop.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryClient]);
 
   // The directory stream stays open for the whole session, like the lobby
@@ -421,38 +331,11 @@ export const useWorkspaceUsers = ({
   // open socket as "online" — a member sitting on the Settings tab or in a
   // voice room was broadcast to everyone else as offline.
   useEffect(() => {
-    streamWantedRef.current = true;
-
-    let cancelled = false;
-
-    void startUserDirectoryStream().then((started) => {
-      if (cancelled || started) {
-        return;
-      }
-
-      reconnectAttemptRef.current += 1;
-      scheduleStreamReconnect();
-    });
-
-    const handleOnline = (): void => {
-      if (!streamWantedRef.current) {
-        return;
-      }
-
-      reconnectAttemptRef.current = 0;
-      clearReconnectTimer();
-      scheduleStreamReconnect(true);
-    };
-
-    window.addEventListener("online", handleOnline);
+    // The shared reconnect schedule starts it now and again after every drop.
+    const unregister = streamReconnect.register("users", startUserDirectoryStream);
 
     return () => {
-      cancelled = true;
-      window.removeEventListener("online", handleOnline);
-      clearReconnectTimer();
-      reconnectAttemptRef.current = 0;
-      streamWantedRef.current = false;
-
+      unregister();
       void workspaceService.stopUserDirectoryStream();
     };
     // Mount/unmount only: the stream must not be torn down on a tab change.

@@ -1,19 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useUiStore } from "@/store/ui-store";
+import { isBrowserOnline } from "./stream-reconnect";
 
 export type ReconnectStatusKey = "network" | "lobbyStream" | "activeLobby" | "livekit";
-const RECONNECT_JITTER_MAX_MS = 450;
-
-export const withReconnectJitter = (delayMs: number): number => {
-  return delayMs + Math.floor(Math.random() * RECONNECT_JITTER_MAX_MS);
-};
-
-export const isBrowserOnline = (): boolean => {
-  if (typeof navigator === "undefined") {
-    return true;
-  }
-  return navigator.onLine;
-};
 
 export function useNetworkReconnect() {
   const setStatus = useUiStore((state) => state.setStatus);
