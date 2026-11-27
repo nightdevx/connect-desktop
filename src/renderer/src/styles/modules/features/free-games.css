@@ -76,10 +76,6 @@
   container-name: free-games;
 }
 
-.ct-free-games-header {
-  @apply shrink-0;
-}
-
 .ct-free-games-store-select {
   min-width: 160px;
 }
@@ -329,16 +325,6 @@
 @container free-games (max-width: 520px) {
   .ct-free-games-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .ct-free-games-header {
-    @apply flex-col items-stretch gap-2;
-  }
-
-  /* The store select and the count fight for the last 160px once the header
-     stacks; full width is the only honest answer at this size. */
-  .ct-free-games-header .ct-page-header-actions {
-    @apply ml-0 w-full justify-between;
   }
 
   .ct-free-games-pagination {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   CloseOutlined,
@@ -23,7 +23,6 @@ import WorkspaceShell from "./app/WorkspaceShell";
 import { ToastHost } from "./app/ToastHost";
 import { UpdateGate } from "./app/UpdateGate";
 import { toast } from "@/services/toast";
-import { useUiStore } from "@/store/ui-store";
 import type { AppUpdateSnapshot } from "@shared/update-contracts";
 
 // macOS keeps its traffic lights at the left end of the title bar
@@ -108,14 +107,6 @@ function App() {
       setReplay(null);
     }
   }, []);
-
-  // The whole app is in the Odak design, sign-in included: data-odak on
-  // <html> points the tokens at its palette. Set once, never cleared, so
-  // signing out does not flash the old look.
-  const setOdakTheme = useUiStore((state) => state.setOdakTheme);
-  useLayoutEffect(() => {
-    setOdakTheme(true);
-  }, [setOdakTheme]);
 
   useEffect(
     () => window.desktopApi.onEmailVerificationRequired(() => setVerificationRequired(true)),

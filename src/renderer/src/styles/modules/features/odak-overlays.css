@@ -1,8 +1,7 @@
 /* ==========================================================================
    ODAK OVERLAYS -- the popups and notifications in the Odak design.
 
-   While the signed-in workspace is open, <html> carries data-odak (ui-store
-   setOdakTheme, from WorkspaceShell). Modals, menus, popovers, tooltips,
+   <html> always carries data-odak (set in index.html). Modals, menus, popovers, tooltips,
    toasts and the call card are portalled to <body>, so one attribute reaches
    all of them -- and every section of the shell as well.
    ========================================================================== */

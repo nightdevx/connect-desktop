@@ -3,7 +3,6 @@ import type { ColumnsType } from "antd/es/table";
 import { PageHeader } from "@/ui/page-header";
 import { hueStyle } from "@/ui/person-style";
 import { BlankFace } from "@/ui/blank-face";
-import { useUiStore } from "@/store/ui-store";
 
 /**
  * The shapes every admin screen is built from: the page title, the card every
@@ -150,7 +149,6 @@ function CountUp({ value }: { value: number }) {
 
 /** A row of metric tiles: what the number is, the number, and what it counts. */
 export function AdminStatGrid({ stats }: { stats: AdminStat[] }) {
-  const odak = useUiStore((state) => state.odakTheme);
   return (
     <div className="ct-stat-grid">
       {stats.map((stat) => (
@@ -162,7 +160,7 @@ export function AdminStatGrid({ stats }: { stats: AdminStat[] }) {
             </span>
           </div>
           <span className="ct-stat-value">
-            {odak && typeof stat.value === "number" ? <CountUp value={stat.value} /> : stat.value}
+            {typeof stat.value === "number" ? <CountUp value={stat.value} /> : stat.value}
           </span>
           {stat.hint ? <div className="ct-stat-hint">{stat.hint}</div> : null}
         </article>
