@@ -882,9 +882,6 @@ export class LiveKitMediaSession {
     );
   }
 
-  // Lightweight teardown for an unexpected disconnect — releases the dead room
-  // and remote media without the full manual-disconnect path (mic controller and
-  // audio context stay alive for the imminent reconnect).
   private endCallEncryption(): void {
     this.callEncryptionCleanup?.();
     this.callEncryptionCleanup = null;
@@ -893,6 +890,9 @@ export class LiveKitMediaSession {
     this.callbacks.onCallEncryptionChanged?.(null);
   }
 
+  // Lightweight teardown for an unexpected disconnect — releases the dead room
+  // and remote media without the full manual-disconnect path (mic controller and
+  // audio context stay alive for the imminent reconnect).
   private teardownRoomState(): void {
     this.endCallEncryption();
     this.currentLobbyId = null;

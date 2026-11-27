@@ -608,10 +608,6 @@ export function useWorkspaceLobbies({
         setKnownLobbies(sortLobbiesWithMainFirst(nextLobbies));
         setLobbyMembersById(nextMembersById);
 
-        const currentActiveLobbyID = activeLobbyRef.current;
-        if (currentActiveLobbyID && !Object.prototype.hasOwnProperty.call(nextMembersById, currentActiveLobbyID)) {
-          // You might want to handle activeLobbyId reset here if needed, but it's handled up tree or via onLeave callback
-        }
         return;
       }
 
