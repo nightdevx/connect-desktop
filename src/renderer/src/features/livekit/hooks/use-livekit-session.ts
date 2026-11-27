@@ -168,7 +168,6 @@ export function useLivekitSession(
   );
   const [activeNoiseSuppressionMode, setActiveNoiseSuppressionMode] =
     useState<ActiveNoiseSuppressionMode>("none");
-  const [activeSpeakerIds, setActiveSpeakerIds] = useState<string[]>([]);
   const [liveKitConnectionState, setLiveKitConnectionState] =
     useState<LiveKitConnectionStatus>("disconnected");
   const liveKitSessionRef = useRef<LiveKitMediaSession | null>(null);
@@ -236,12 +235,6 @@ export function useLivekitSession(
         // whether one id is present.
         const sorted = [...speakerIds].sort();
         activeSpeakersRef.current = sorted;
-        setActiveSpeakerIds((previous) =>
-          previous.length === sorted.length &&
-          previous.every((id, index) => id === sorted[index])
-            ? previous
-            : sorted,
-        );
         publishSpeakingUserIds();
       },
       onConnectionStateChanged: (
@@ -392,7 +385,6 @@ export function useLivekitSession(
 
     return () => {
       liveKitSessionRef.current = null;
-      setActiveSpeakerIds([]);
       remoteStreamsRef.current = {};
       activeSpeakersRef.current = [];
       measuredSpeakingRef.current = [];
@@ -456,7 +448,6 @@ export function useLivekitSession(
     setRemoteParticipantAudioPreferences,
     activeNoiseSuppressionMode,
     remoteParticipantAudioPreferencesRef,
-    activeSpeakerIds,
     liveKitConnectionState,
   };
 }

@@ -369,7 +369,6 @@ function WorkspaceShell({
     setRemoteParticipantAudioPreferences,
     activeNoiseSuppressionMode,
     remoteParticipantAudioPreferencesRef,
-    activeSpeakerIds,
     liveKitConnectionState,
   } = useLivekitSession(
     currentUserId,
@@ -574,7 +573,7 @@ function WorkspaceShell({
 
   // ----- 1-TO-1 CALL MEMBERS -----
   //
-  // `speaking` is deliberately false on both rows and activeSpeakerIds is not a
+  // `speaking` is deliberately false on both rows and the speaker list is not a
   // dependency. This list is a ROSTER; useLobbyParticipants owns the speaking
   // state and overwrites whatever is set here, so computing it twice only meant
   // rebuilding every member object — and re-rendering every tile in the call —
@@ -1637,7 +1636,6 @@ function WorkspaceShell({
             localScreenStream={localScreenStream}
             remoteParticipantStreams={remoteParticipantStreams}
             remoteParticipantAudioPreferences={remoteParticipantAudioPreferences}
-            activeSpeakerIds={activeSpeakerIds}
             avatarByUserId={avatarByUserId}
             lobbyMembersById={lobbyMembersById}
             settingsSection={settingsSection}

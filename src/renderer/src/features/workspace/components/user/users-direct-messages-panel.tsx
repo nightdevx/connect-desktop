@@ -132,9 +132,6 @@ function CallQualityBars({ userId }: { userId: string }) {
   );
 }
 
-// Stable fallbacks for the optional media props below.
-const EMPTY_SPEAKER_IDS: string[] = [];
-const EMPTY_MEDIA_MAP: ParticipantMediaMap = {};
 const NO_ARRIVALS: ReadonlySet<string> = new Set();
 
 // "Mart 2025", for when an account was opened.
@@ -254,7 +251,6 @@ interface UsersDirectMessagesPanelProps {
   onSetRemoteParticipantCameraHidden?: (participantUserId: string, hidden: boolean) => void;
   onSetRemoteParticipantScreenAudioMuted?: (participantUserId: string, muted: boolean) => void;
   onSetRemoteParticipantScreenAudioVolume?: (participantUserId: string, volumePercent: number) => void;
-  activeSpeakerIds?: string[];
   avatarByUserId?: Record<string, string | null | undefined>;
   lobbyMembers?: LobbyStateMember[];
   /** Every room's roster, for the head count on Odak's "Şu an" card. */
@@ -336,7 +332,6 @@ export function UsersDirectMessagesPanel({
   onSetRemoteParticipantCameraHidden,
   onSetRemoteParticipantScreenAudioMuted,
   onSetRemoteParticipantScreenAudioVolume,
-  activeSpeakerIds,
   avatarByUserId,
   lobbyMembers,
   lobbyMembersById,
@@ -510,8 +505,6 @@ export function UsersDirectMessagesPanel({
     // Shared constants, not fresh literals: these are effect and memo inputs
     // downstream, and `|| []` on an absent prop hands them a new identity on every
     // render of this panel.
-    activeSpeakerIds: activeSpeakerIds ?? EMPTY_SPEAKER_IDS,
-    remoteParticipantStreams: remoteParticipantStreams ?? EMPTY_MEDIA_MAP,
     micEnabled: micEnabled || false,
     headphoneEnabled: headphoneEnabled || false,
     cameraEnabled: cameraEnabled || false,
