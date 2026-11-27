@@ -195,4 +195,23 @@ const TARGET_FRAMES = 2880;
   assert.equal(processor.underruns, 0, "a fed buffer must never underrun");
 }
 
+// The PCM comes on its own port from the main process, handed over once as
+// { pcmPort }; samples on it land in the same buffer, and a second hand-over
+// closes the first port.
+{
+  const processor = new ProcessorClass();
+  const makePort = () => ({ onmessage: null, closed: false, close() { this.closed = true; } });
+  const first = makePort();
+  processor.port.onmessage({ data: { pcmPort: first } });
+  assert.equal(typeof first.onmessage, "function", "the handed-over port is listened to");
+  first.onmessage({ data: makePcm(480) });
+  assert.equal(processor.availableFrames, 480, "samples on the PCM port are buffered");
+
+  const second = makePort();
+  processor.port.onmessage({ data: { pcmPort: second } });
+  assert.ok(first.closed, "a new PCM port closes the previous one");
+  second.onmessage({ data: makePcm(480, 480) });
+  assert.equal(processor.availableFrames, 960, "the new port feeds the same buffer");
+}
+
 console.log("loopback-worklet self-check passed");

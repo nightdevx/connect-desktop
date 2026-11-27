@@ -1,6 +1,6 @@
-import type { WebContents } from "electron";
+import { MessageChannelMain, type MessagePortMain, type WebContents } from "electron";
 import {
-  STREAMING_LOOPBACK_PCM_CHANNEL,
+  STREAMING_LOOPBACK_PORT_CHANNEL,
   type LoopbackStartResult,
 } from "../../shared/streaming-contracts";
 import { loadNativeAddon } from "../utils/native-addon";
@@ -32,6 +32,8 @@ const loadAddon = (): LoopbackAddon | null => {
 
 class SystemAudioLoopback {
   private sender: WebContents | null = null;
+  // Main's end of the PCM channel; the page's end lives in the AudioWorklet.
+  private pcmPort: MessagePortMain | null = null;
   private running = false;
   private frameCount = 0;
   // Kept so stop() can detach it. Registering a new `destroyed` listener on
@@ -55,11 +57,14 @@ class SystemAudioLoopback {
     try {
       this.sender = sender;
       this.frameCount = 0;
+      // A fresh channel per capture: the page waits for this port before it
+      // asks to start, so it is posted before the capture begins.
+      const { port1, port2 } = new MessageChannelMain();
+      this.pcmPort = port1;
+      sender.postMessage(STREAMING_LOOPBACK_PORT_CHANNEL, null, [port2]);
       const format = native.start((samples) => {
         this.frameCount += 1;
-        if (this.sender && !this.sender.isDestroyed()) {
-          this.sender.send(STREAMING_LOOPBACK_PCM_CHANNEL, samples);
-        }
+        this.pcmPort?.postMessage(samples);
       });
       this.running = true;
       console.log(
@@ -82,6 +87,7 @@ class SystemAudioLoopback {
     } catch (error) {
       this.running = false;
       this.sender = null;
+      this.closePcmPort();
       console.error("[system-audio-loopback] start failed:", error);
       return {
         ok: false,
@@ -92,6 +98,7 @@ class SystemAudioLoopback {
 
   public stop(): void {
     this.detachDestroyHandler();
+    this.closePcmPort();
 
     if (!this.running) {
       this.sender = null;
@@ -107,6 +114,11 @@ class SystemAudioLoopback {
     } catch (error) {
       console.warn("[system-audio-loopback] stop failed:", error);
     }
+  }
+
+  private closePcmPort(): void {
+    this.pcmPort?.close();
+    this.pcmPort = null;
   }
 
   private detachDestroyHandler(): void {

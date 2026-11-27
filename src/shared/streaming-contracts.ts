@@ -7,7 +7,13 @@
 // to anything — its game detection and encoder plan were computed and dropped.
 export const STREAMING_LOOPBACK_START_CHANNEL = "streaming:loopback-start";
 export const STREAMING_LOOPBACK_STOP_CHANNEL = "streaming:loopback-stop";
-export const STREAMING_LOOPBACK_PCM_CHANNEL = "streaming:loopback-pcm";
+// Main hands the page a MessagePort for the PCM on every start, and the page
+// moves it into the AudioWorklet: the samples go from main straight to the
+// audio thread, and a busy page thread (React, the stage) no longer stalls
+// them. The preload forwards the port to the page with window.postMessage and
+// this message type.
+export const STREAMING_LOOPBACK_PORT_CHANNEL = "streaming:loopback-port";
+export const LOOPBACK_PORT_MESSAGE_TYPE = "connect:loopback-port";
 
 export interface LoopbackStartResult {
   ok: boolean;
@@ -19,8 +25,6 @@ export interface LoopbackStartResult {
 export interface StreamingApi {
   startSystemAudioLoopback: () => Promise<LoopbackStartResult>;
   stopSystemAudioLoopback: () => Promise<void>;
-  // Streams interleaved Float32 PCM frames (stereo @ reported sampleRate).
-  onSystemAudioPcm: (listener: (samples: Float32Array) => void) => () => void;
 }
 
 // macOS gives screen capture only to an app the user has allowed under Screen
