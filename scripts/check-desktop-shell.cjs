@@ -9,6 +9,9 @@
 //     AppUserModelID is re-stamped, nothing else is touched.
 //   - src/main/ipc/handle.ts: an IPC call or a stream-port request from any
 //     frame but the app's own page is refused.
+//   - src/preload/index.ts: the main window is sandboxed, and a sandboxed
+//     preload can load only "electron"; any other run-time import would stop
+//     the preload, and the whole desktop API with it, at start.
 //
 // Each module is bundled on its own with Vite, as check-access-token.cjs does,
 // and output goes under node_modules/.cache so bare specifiers resolve.
@@ -340,6 +343,15 @@ const main = async () => {
     }
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true });
+  }
+
+  {
+    const main = fs.readFileSync(path.join(projectRoot, "src/main/index.ts"), "utf8");
+    assert.match(main, /sandbox: true,/, "the main window sets sandbox: true");
+    const preload = fs.readFileSync(path.join(projectRoot, "src/preload/index.ts"), "utf8");
+    const runtimeImports = [...preload.matchAll(/^import\s+(?!type\s)[^;]*?from\s+"([^"]+)"/gm)].map((m) => m[1]);
+    assert.deepEqual(runtimeImports, ["electron"], "the sandboxed preload imports only electron at run time");
+    assert.doesNotMatch(preload, /(^|[^.\w])require\(/m, "the sandboxed preload does not require()");
   }
 
   console.log("desktop-shell self-check passed");
