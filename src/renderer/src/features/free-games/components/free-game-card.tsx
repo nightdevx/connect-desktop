@@ -7,7 +7,6 @@ import {
   TagOutlined,
 } from "@ant-design/icons";
 import type { FreeGameOffer } from "@shared/free-games";
-import { useUiStore } from "@/store/ui-store";
 import { formatRemaining, formatStartsIn } from "../free-games-utils";
 
 interface FreeGameCardProps {
@@ -42,10 +41,6 @@ function FreeGameCardImpl({ offer, nowMs, index = 0 }: FreeGameCardProps) {
 
   const urgent = offer.kind === "free-now" && isUrgent(offer, nowMs);
   const showImage = Boolean(offer.imageUrl) && !imageFailed;
-  // Odak (OdakFirsatlar.dc.html): a "Son gün" tag on the cover when the
-  // giveaway ends within a day, and "Ücretsiz" said beside the struck price.
-  const isOdak = useUiStore((state) => state.odakTheme);
-
   return (
     <article
       className={`ct-free-game-card ${offer.kind}`}
@@ -71,7 +66,7 @@ function FreeGameCardImpl({ offer, nowMs, index = 0 }: FreeGameCardProps) {
         {/* What kind of offer this is, in the corner where the eye lands: the
             sidebar bucket says it once, the card has to say it on its own when
             it is one of many. */}
-        {isOdak && urgent ? (
+        {urgent ? (
           <span className="ct-free-game-badge last">Son gün</span>
         ) : offer.kind === "deal" && offer.discountPercent !== null ? (
           <span className="ct-free-game-badge deal">-%{offer.discountPercent}</span>
@@ -111,7 +106,7 @@ function FreeGameCardImpl({ offer, nowMs, index = 0 }: FreeGameCardProps) {
             <span className="ct-free-game-price struck">{offer.originalPrice}</span>
           ) : null}
 
-          {isOdak && (offer.kind === "free-now" || offer.kind === "always-free") ? (
+          {(offer.kind === "free-now" || offer.kind === "always-free") ? (
             <strong className="ct-free-game-free">Ücretsiz</strong>
           ) : null}
 

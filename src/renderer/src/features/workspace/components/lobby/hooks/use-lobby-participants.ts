@@ -1,17 +1,13 @@
 import { useMemo } from "react";
 import type { LobbyStateMember } from "@shared/desktop-api-types";
-import type { ParticipantMediaMap } from "@/features/livekit";
 import { useSpeakingStore } from "@/features/livekit";
 import type { LobbyParticipantView } from "../lobby-participant-tile";
-import { resolveMappedTracks } from "../lobby-view-utils";
 
 interface UseLobbyParticipantsProps {
   lobbyMembers: LobbyStateMember[];
   currentUserId: string;
   currentUsername: string;
   activeLobbyId: string | null;
-  activeSpeakerIds: string[];
-  remoteParticipantStreams: ParticipantMediaMap;
   micEnabled: boolean;
   headphoneEnabled: boolean;
   cameraEnabled: boolean;
@@ -24,8 +20,6 @@ export function useLobbyParticipants({
   currentUserId,
   currentUsername,
   activeLobbyId,
-  activeSpeakerIds,
-  remoteParticipantStreams,
   micEnabled,
   headphoneEnabled,
   cameraEnabled,
@@ -53,7 +47,6 @@ export function useLobbyParticipants({
     const isSpeakingNow = (
       userId: string,
       locallyMuted: boolean,
-      mapped: ParticipantMediaMap[string] | undefined,
     ): boolean => {
       // Only meaningful for the local tile: the toolbar flips before LiveKit has
       // finished unpublishing, and your own ring should go out on the click.
@@ -61,24 +54,20 @@ export function useLobbyParticipants({
         return false;
       }
 
-      // No media-map entry means this roster member has not reached LiveKit yet,
-      // which is the one window the server's list can cover and the map cannot.
-      return mapped
-        ? speakingUserIds.includes(userId)
-        : activeSpeakerIds.includes(userId);
+      // The store also carries the server's active-speaker flag for anyone
+      // with no media-map entry yet (publishSpeakingUserIds): someone who has
+      // not reached LiveKit on this client, the one window the server's list
+      // can cover and the map cannot.
+      return speakingUserIds.includes(userId);
     };
 
     const merged = lobbyMembers.map((member) => {
       const isLocal = member.userId === currentUserId;
-      const mapped = resolveMappedTracks(
-        { ...member, isLocalUser: isLocal } as LobbyParticipantView,
-        remoteParticipantStreams,
-      );
 
       if (!isLocal) {
         return {
           ...member,
-          speaking: isSpeakingNow(member.userId, false, mapped),
+          speaking: isSpeakingNow(member.userId, false),
           isLocalUser: false,
         };
       }
@@ -88,7 +77,7 @@ export function useLobbyParticipants({
         ...member,
         muted: localMuted,
         deafened: !headphoneEnabled,
-        speaking: isSpeakingNow(member.userId, localMuted, mapped),
+        speaking: isSpeakingNow(member.userId, localMuted),
         cameraEnabled,
         screenSharing: screenEnabled,
         isLocalUser: true,
@@ -100,14 +89,6 @@ export function useLobbyParticipants({
       activeLobbyId
     ) {
       const localMuted = !micEnabled;
-      const mapped = resolveMappedTracks(
-        {
-          userId: currentUserId,
-          username: currentUsername,
-          isLocalUser: true,
-        } as LobbyParticipantView,
-        remoteParticipantStreams,
-      );
 
       merged.unshift({
         userId: currentUserId,
@@ -116,7 +97,7 @@ export function useLobbyParticipants({
         muted: localMuted,
         serverMuted: false,
         deafened: !headphoneEnabled,
-        speaking: isSpeakingNow(currentUserId, localMuted, mapped),
+        speaking: isSpeakingNow(currentUserId, localMuted),
         cameraEnabled,
         screenSharing: screenEnabled,
         isLocalUser: true,
@@ -139,7 +120,6 @@ export function useLobbyParticipants({
     });
   }, [
     activeLobbyId,
-    activeSpeakerIds,
     cameraEnabled,
     currentUserId,
     currentUsername,
@@ -148,7 +128,6 @@ export function useLobbyParticipants({
     lobbyMembers,
     micEnabled,
     screenEnabled,
-    remoteParticipantStreams,
     speakingUserIds,
   ]);
 

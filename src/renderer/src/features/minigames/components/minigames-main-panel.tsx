@@ -72,11 +72,9 @@ export function MinigamesMainPanel({ currentUserId }: MinigamesMainPanelProps) {
 
   const [infoOpen, setInfoOpen] = useState(false);
 
-  // Odak opens on the game list (OdakOyunlar.dc.html); picking a game, here or
-  // in the sidebar, shows its page. The old design has no list.
-  const isOdak = useUiStore((state) => state.odakTheme);
-  const browsing = useMinigamesView((state) => state.browsing);
-  const onList = isOdak && browsing;
+  // The page opens on the game list (OdakOyunlar.dc.html); picking a game,
+  // here or in the sidebar, shows its page.
+  const onList = useMinigamesView((state) => state.browsing);
 
   // The record on the header pops when it is beaten on the board in play, not
   // when another board (game or difficulty), or opening the page, brings its
@@ -143,24 +141,22 @@ export function MinigamesMainPanel({ currentUserId }: MinigamesMainPanelProps) {
     // on the grid item itself is size-CONTAINED, so it reports a zero width to
     // the auto track and the column collapses around the page header.
     <div className="ct-minigames-page" ref={pageRef}>
-      {isOdak ? <OpenMyTable currentUserId={currentUserId} /> : null}
+      <OpenMyTable currentUserId={currentUserId} />
       {onList ? (
         <MinigamesHome currentUserId={currentUserId} />
       ) : (
         <div className="ct-minigames-panel">
           <header className="ct-minigames-header">
-            {isOdak ? (
-              <Tooltip title="Oyun listesine dön">
-                <button
-                  type="button"
-                  className="ct-minigames-header-button ct-minigames-back"
-                  onClick={showMinigameList}
-                  aria-label="Oyun listesine dön"
-                >
-                  <ArrowLeftOutlined />
-                </button>
-              </Tooltip>
-            ) : null}
+            <Tooltip title="Oyun listesine dön">
+              <button
+                type="button"
+                className="ct-minigames-header-button ct-minigames-back"
+                onClick={showMinigameList}
+                aria-label="Oyun listesine dön"
+              >
+                <ArrowLeftOutlined />
+              </button>
+            </Tooltip>
             <span
               className="ct-minigames-header-icon"
               data-game-tone={gameTone(selected)}

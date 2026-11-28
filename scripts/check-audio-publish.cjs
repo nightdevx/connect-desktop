@@ -38,6 +38,12 @@ const streamManagerPath = path.join(
   "src/renderer/src/features/livekit/services/stream/stream-manager.ts",
 );
 const source = fs.readFileSync(streamManagerPath, "utf8");
+const mediaSession = require("./media-session-sources.cjs");
+// The media session is split by responsibility: each rule reads the part that
+// holds it, and what must hold nowhere is checked against all of them.
+const sessionSource = mediaSession.all();
+const audioSource = mediaSession.file("session-audio.ts");
+const screenSource = mediaSession.file("screen-publisher.ts");
 
 // --- muting keeps the capture chain alive ----------------------------------
 assert.ok(
@@ -47,37 +53,37 @@ assert.ok(
 
 // --- one gain stage, not two ----------------------------------------------
 assert.ok(
-  !source.includes("micGainNode"),
+  !sessionSource.includes("micGainNode"),
   "the local meter must read the published track directly — a gain node in front of the analyser double-applies microphone volume",
 );
 
 // --- the always-on bitrates ------------------------------------------------
 assert.ok(
-  source.includes("const MICROPHONE_BITRATE_BPS = 64_000;"),
+  audioSource.includes("const MICROPHONE_BITRATE_BPS = 64_000;"),
   "the microphone publishes at 64 kbps: 96 (musicHighQuality) is wasteful and 48 (music) overshot the correction downward",
 );
 assert.ok(
-  source.includes('audioPreset: { maxBitrate: MICROPHONE_BITRATE_BPS, priority: "high" }'),
+  audioSource.includes('audioPreset: { maxBitrate: MICROPHONE_BITRATE_BPS, priority: "high" }'),
   "the microphone bitrate must come from the named constant, so it cannot drift from the number this check asserts, and the voice is published at high priority",
 );
 
 assert.ok(
-  !source.includes("AudioPresets."),
+  !sessionSource.includes("AudioPresets."),
   "screen audio publishes from SCREEN_AUDIO_PUBLISH_OPTIONS, not a LiveKit preset: musicStereo is 64 kbps and musicHighQualityStereo is 128, and neither can carry the red:false decision this file asserts below",
 );
 assert.ok(
-  /const SCREEN_AUDIO_PUBLISH_OPTIONS: TrackPublishOptions = \{/.test(source),
+  /const SCREEN_AUDIO_PUBLISH_OPTIONS: TrackPublishOptions = \{/.test(screenSource),
   "the two screen-audio publish paths (initial publish and late add) share one options object so they cannot drift apart",
 );
 assert.equal(
-  source.split("SCREEN_AUDIO_PUBLISH_OPTIONS").length - 1,
+  sessionSource.split("SCREEN_AUDIO_PUBLISH_OPTIONS").length - 1,
   3,
   "one declaration and exactly two uses: an inline options literal at either publish site is how the two drifted before",
 );
 
-const screenAudioOptions = source.slice(
-  source.indexOf("const SCREEN_AUDIO_PUBLISH_OPTIONS"),
-  source.indexOf("const SOFTWARE_SVC_TICKS"),
+const screenAudioOptions = screenSource.slice(
+  screenSource.indexOf("const SCREEN_AUDIO_PUBLISH_OPTIONS"),
+  screenSource.indexOf("const SOFTWARE_SVC_TICKS"),
 );
 assert.ok(
   screenAudioOptions.includes('audioPreset: { maxBitrate: 96_000, priority: "medium" }'),
@@ -98,11 +104,11 @@ assert.ok(
 
 // --- capture is owned by the controls, never by the manager ----------------
 assert.ok(
-  !source.includes("participant.setCameraEnabled(true)"),
+  !sessionSource.includes("participant.setCameraEnabled(true)"),
   "the stream manager must not capture a camera itself: that publishes with publishDefaults and ignores the layer ladder",
 );
 assert.ok(
-  !source.includes("participant.setScreenShareEnabled(true)"),
+  !sessionSource.includes("participant.setScreenShareEnabled(true)"),
   "the stream manager must not capture a screen itself: setScreenShareEnabled calls getDisplayMedia and pops an OS picker mid-call",
 );
 
@@ -245,7 +251,7 @@ assert.ok(
   "per-room teardown must not close the AudioContext: the worklet registration cache is keyed on it, so every room switch would reload two worklets and recompile the WASM",
 );
 assert.ok(
-  source.includes("this.microphoneController.releaseForRoomChange()"),
+  source.includes("this.ctx.microphoneController.releaseForRoomChange()"),
   "disconnect() uses the per-room teardown, not dispose()",
 );
 
@@ -267,7 +273,7 @@ assert.ok(
   const connectAt = source.indexOf("await room.connect(url, token");
   const early = source.indexOf("room.once(RoomEvent.SignalConnected");
   const adopt = source.indexOf("this.roomEventManager?.adoptSubscribedTracks();");
-  const timer = source.indexOf("this.timeFirstRemoteAudio(room, lobbyId");
+  const timer = source.indexOf("timeFirstRemoteAudio(this.ctx, room, lobbyId");
   assert.ok(connectAt > 0, "room.connect call not found");
   assert.ok(
     early > 0 && early < connectAt,

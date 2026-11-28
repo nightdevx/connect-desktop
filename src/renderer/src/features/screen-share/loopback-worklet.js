@@ -47,12 +47,25 @@ class LoopbackSourceProcessor extends AudioWorkletProcessor {
     this.underruns = 0;
     this.overruns = 0;
 
-    this.port.onmessage = (event) => {
+    // PCM arrives on its own port from the main process, handed over once
+    // ({ pcmPort }), so it never passes through the page's thread. A bare
+    // Float32Array on this node's port is written too.
+    const receive = (event) => {
       const samples = event.data;
       if (!(samples instanceof Float32Array) || samples.length === 0) {
         return;
       }
       this.write(samples);
+    };
+    this.port.onmessage = (event) => {
+      const pcmPort = event.data && event.data.pcmPort;
+      if (pcmPort) {
+        this.pcmPort?.close();
+        this.pcmPort = pcmPort;
+        pcmPort.onmessage = receive;
+        return;
+      }
+      receive(event);
     };
   }
 

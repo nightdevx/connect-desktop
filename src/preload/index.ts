@@ -103,7 +103,21 @@ setInterval(() => {
 
 const STREAMING_LOOPBACK_START_CHANNEL = "streaming:loopback-start";
 const STREAMING_LOOPBACK_STOP_CHANNEL = "streaming:loopback-stop";
-const STREAMING_LOOPBACK_PCM_CHANNEL = "streaming:loopback-pcm";
+// Copies of streaming-contracts.ts: a sandboxed preload cannot import it.
+const STREAMING_LOOPBACK_PORT_CHANNEL = "streaming:loopback-port";
+const LOOPBACK_PORT_MESSAGE_TYPE = "connect:loopback-port";
+
+// The PCM port goes on to the page, which moves it into its AudioWorklet
+// (loopback-audio.ts). contextBridge cannot carry a MessagePort; posting it to
+// this same window can, and only this window's listeners receive it.
+const pageWindow = globalThis as unknown as {
+  postMessage: (message: unknown, targetOrigin: string, transfer: unknown[]) => void;
+};
+ipcRenderer.on(STREAMING_LOOPBACK_PORT_CHANNEL, (event) => {
+  if (event.ports[0]) {
+    pageWindow.postMessage({ type: LOOPBACK_PORT_MESSAGE_TYPE }, "*", [event.ports[0]]);
+  }
+});
 
 
 const desktopApi: DesktopApi = {
@@ -516,23 +530,6 @@ const streamingApi: StreamingApi = {
     ipcRenderer.invoke(STREAMING_LOOPBACK_START_CHANNEL),
   stopSystemAudioLoopback: async () =>
     ipcRenderer.invoke(STREAMING_LOOPBACK_STOP_CHANNEL),
-  onSystemAudioPcm: (listener) => {
-    const wrappedListener = (
-      _event: Electron.IpcRendererEvent,
-      samples: Float32Array,
-    ) => {
-      listener(samples);
-    };
-
-    ipcRenderer.on(STREAMING_LOOPBACK_PCM_CHANNEL, wrappedListener);
-
-    return () => {
-      ipcRenderer.removeListener(
-        STREAMING_LOOPBACK_PCM_CHANNEL,
-        wrappedListener,
-      );
-    };
-  },
 };
 
 contextBridge.exposeInMainWorld("desktopApi", desktopApi);

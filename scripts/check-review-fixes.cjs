@@ -123,9 +123,10 @@ const main = async () => {
   // handlers so the UI turns off too; the microphone is not touched.
   {
     const manager = read("src/renderer/src/features/livekit/services/stream/stream-manager.ts");
-    assert.doesNotMatch(manager, /keepScreenShare/, "R8: nothing may keep a share alive across a room switch any more");
-    assert.doesNotMatch(manager, /unpublishTrack\([^)]*,\s*false\s*\)/, "R8: tracks are never unpublished without being stopped");
-    const from = manager.indexOf("const replacing = this.room !== null");
+    const session = require("./media-session-sources.cjs").all();
+    assert.doesNotMatch(session, /keepScreenShare/, "R8: nothing may keep a share alive across a room switch any more");
+    assert.doesNotMatch(session, /unpublishTrack\([^)]*,\s*false\s*\)/, "R8: tracks are never unpublished without being stopped");
+    const from = manager.indexOf("const replacing = this.ctx.room !== null");
     assert.ok(from > 0, "the replacing branch of connectInternal was not found");
     const to = manager.indexOf("await this.disconnect(", from);
     assert.ok(to > from, "the old room is no longer left with this.disconnect() in connectInternal");

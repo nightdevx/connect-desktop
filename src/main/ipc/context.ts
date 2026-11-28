@@ -45,9 +45,8 @@ const restorePresence = (accessToken: string): Promise<void> => {
 // restore could land second and put the old status back.
 export const presenceRestored = (): Promise<void> => presenceRestore ?? Promise.resolve();
 
-// The renderer's three streams on one socket (/ws), or on three per-stream
-// sockets for a backend that predates it (stream-hub.ts). They run in a utility
-// process, not here; this is main's handle on it (stream-host-client.ts).
+// The renderer's three streams on one socket (/ws, stream-hub.ts). It runs in a
+// utility process, not here; this is main's handle on it (stream-host-client.ts).
 export const streamHub = new StreamHostClient(
   join(__dirname, "../stream-host-process.js"),
   backendBaseUrl,

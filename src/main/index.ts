@@ -361,6 +361,11 @@ function createMainWindow(): BrowserWindow {
       preload: join(__dirname, "../preload/index.js"),
       contextIsolation: true,
       nodeIntegration: false,
+      // Electron's default since 20, written out so a later webPreferences
+      // change cannot drop it quietly. The preload imports only "electron"
+      // at run time (its other imports are types), which is all a sandboxed
+      // preload may load.
+      sandbox: true,
       // Chromium throttles a hidden window's timers to about one tick a second,
       // then to roughly one a minute after a few minutes. Every lobby timer
       // lives in the renderer — the membership heartbeat and the whole
