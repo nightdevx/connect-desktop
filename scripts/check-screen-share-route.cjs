@@ -25,7 +25,14 @@
 //   - call attributes: with the flag off no setAttributes is ever sent; a
 //     re-created session's call room still gets ct.ekran at connect; a flag
 //     flip reaches a call room that is up, with no health event, and a key is
-//     withdrawn only where it was sent.
+//     withdrawn only where it was sent;
+//   - preview uses existing endpoint: the engine's preview JPEG of the own
+//     room share goes out through the LiveKit share's preview call, in the
+//     shape main's stream-preview validator takes, with the same
+//     unchanged-frame rule; other shares and call rooms post nothing;
+//   - dm share key never leaves client: the call's frame key reaches the
+//     engine's startShare, but no ticket request, backend request, log line
+//     or error answer carries it.
 //
 // Main's half runs from the tsc build with a fake electron; the renderer's
 // half is built with Vite, as the other renderer checks do.
@@ -60,6 +67,7 @@ const { registerScreenEngineHandlers } = require(path.join(projectRoot, "dist/ma
 const { parseWindowsBuild } = require(path.join(projectRoot, "dist/main/ekran-engine/feature.js"));
 const { toShareSource } = require(path.join(projectRoot, "dist/shared/screen-engine-source.js"));
 const { DesktopApiError } = require(path.join(projectRoot, "dist/main/clients/base-client.js"));
+const { streamPreviewPutSchema } = require(path.join(projectRoot, "dist/main/ipc/validators.js"));
 
 const page = { isDestroyed: () => false, send: () => undefined, on: () => undefined, off: () => undefined };
 const invoke = (channel, payload) => handlers.get(channel)({ sender: page, senderFrame: { url: "file:///app/index.html" } }, payload);
@@ -107,6 +115,7 @@ const buildRenderer = async () => {
   const outDir = fs.mkdtempSync(path.join(cacheRoot, "ct-screen-share-route-"));
   const featureDir = path.join(projectRoot, "src/renderer/src/features/screen-share");
   const streamDir = path.join(projectRoot, "src/renderer/src/features/livekit/services/stream");
+  const mediaHooksDir = path.join(projectRoot, "src/renderer/src/features/workspace/hooks/media");
   try {
     await build({
       root: projectRoot,
@@ -122,6 +131,7 @@ const buildRenderer = async () => {
             routing: path.join(featureDir, "provider-routing.ts"),
             service: path.join(featureDir, "engine-service.ts"),
             attributes: path.join(streamDir, "call-attributes.ts"),
+            preview: path.join(mediaHooksDir, "stream-preview-poll.ts"),
           },
           formats: ["es"],
           fileName: (_format, name) => `${name}.mjs`,
@@ -129,7 +139,12 @@ const buildRenderer = async () => {
       },
     });
     const load = (name) => import(pathToFileURL(path.join(outDir, `${name}.mjs`)).href);
-    return { routing: await load("routing"), service: await load("service"), attributes: await load("attributes") };
+    return {
+      routing: await load("routing"),
+      service: await load("service"),
+      attributes: await load("attributes"),
+      preview: await load("preview"),
+    };
   } finally {
     // Loaded by now; node_modules is shared with the main checkout, so nothing stays behind.
     fs.rmSync(outDir, { recursive: true, force: true });
@@ -154,7 +169,8 @@ const routeDeps = (overrides = {}) => {
 const SHARE = { lobbyId: "night", sourceId: "screen:1:0", displayId: "2779098405" };
 
 const run = async () => {
-  const { routing, service, attributes } = await buildRenderer();
+  const { routing, service, attributes, preview } = await buildRenderer();
+  const { followEnginePreviews } = preview;
   const { setCallAttribute, followCallAttributes } = attributes;
   const { chooseShareProvider, startEkranShare, EKRAN_CALL_ATTRIBUTE } = routing;
   assert.equal(EKRAN_CALL_ATTRIBUTE, "ct.ekran");
@@ -420,6 +436,98 @@ const run = async () => {
       setCallAttribute("ct.ekran", null);
       assert.deepEqual(room.sent, [{ "ct.ekran": "1" }, { "ct.ekran": "" }]);
       stop();
+    },
+
+    "preview uses existing endpoint": async () => {
+      const engine = fakeEngineService();
+      const posts = [];
+      let target = { shareId: "s_backend", lobbyId: "night" };
+      let nowMs = 0;
+      const stop = followEnginePreviews(
+        engine.onEvent,
+        () => target,
+        async (payload) => (posts.push(payload), { ok: true }),
+        () => nowMs,
+      );
+      engine.emit({ type: "preview", shareId: "s_backend", jpeg: "/9j/AAAA" });
+      await tick();
+      assert.deepEqual(posts, [{ lobbyId: "night", image: "data:image/jpeg;base64,/9j/AAAA" }]);
+      // the same validator main runs before the existing preview endpoint
+      assert.ok(streamPreviewPutSchema.safeParse(posts[0]).success, "main would refuse the engine's preview");
+      engine.emit({ type: "preview", shareId: "someone-else", jpeg: "/9j/BBBB" });
+      engine.emit({ type: "stats", shares: [], watches: [] });
+      nowMs = 20_000;
+      engine.emit({ type: "preview", shareId: "s_backend", jpeg: "/9j/AAAA" }); // unchanged frame
+      await tick();
+      assert.equal(posts.length, 1, "an unchanged or foreign preview was posted");
+      nowMs = 40_000;
+      engine.emit({ type: "preview", shareId: "s_backend", jpeg: "/9j/CCCC" });
+      await tick();
+      assert.equal(posts.length, 2);
+      target = null; // the share ended, or a call room
+      engine.emit({ type: "preview", shareId: "s_backend", jpeg: "/9j/DDDD" });
+      await tick();
+      assert.equal(posts.length, 2, "a preview was posted without an own room share");
+      stop();
+      assert.equal(engine.listeners.size, 0);
+      // the hook wires it to the LiveKit share's preview call
+      const hook = fs.readFileSync(
+        path.join(projectRoot, "src/renderer/src/features/workspace/hooks/media/use-screen-share-controls.ts"),
+        "utf8",
+      );
+      assert.match(hook, /followEnginePreviews\([\s\S]*?workspaceService\.postStreamPreview,/);
+    },
+
+    "dm share key never leaves client": async () => {
+      const KEY = Buffer.alloc(32, 7).toString("base64");
+      const captured = [];
+      const methods = ["log", "info", "warn", "error", "debug"];
+      const originals = methods.map((name) => console[name]);
+      methods.forEach((name) => {
+        console[name] = (...args) => void captured.push(args.map((arg) => (typeof arg === "string" ? arg : JSON.stringify(arg))).join(" "));
+      });
+      try {
+        // renderer: the route carries the key, the ticket request does not
+        const { deps, calls } = routeDeps({ callFrameKey: async () => KEY });
+        const route = await chooseShareProvider({ ...SHARE, lobbyId: "call_abc" }, deps);
+        assert.equal(route.provider, "ekran");
+        assert.equal(route.e2eeKey, KEY);
+        assert.ok(!JSON.stringify(calls.tickets).includes(KEY), "the frame key went into a ticket request");
+
+        // main: ticket to the backend, then startShare to the engine
+        const sent = [];
+        const engine = {
+          getHealth: () => "stopped",
+          send: async (command) => void sent.push(command),
+          onEvent: () => () => undefined,
+          onHealth: () => () => undefined,
+        };
+        const state = mainHarness({ getEngine: () => engine });
+        const ticket = await invoke("desktop:screen-engine-ticket", { ...PUBLISH, room: { kind: "call", id: "abc" } });
+        assert.equal(ticket.ok, true);
+        const payload = { ...startPayload(), roomKind: "call", e2eeKey: KEY };
+        assert.equal((await invoke("desktop:screen-engine-start-share", payload)).ok, true);
+        assert.equal(sent.length, 1);
+        assert.equal(sent[0].e2eeKey, KEY, "the engine did not get the frame key");
+        // a refused command answers without echoing it
+        const refused = await invoke("desktop:screen-engine-start-share", { ...payload, extra: KEY });
+        assert.equal(refused.ok, false);
+        assert.ok(!JSON.stringify(refused).includes(KEY), "an error answer quoted the frame key");
+        assert.ok(!JSON.stringify(state.requests).includes(KEY), "the frame key went to the backend");
+        assert.ok(!captured.some((line) => line.includes(KEY)), "the frame key was logged");
+      } finally {
+        methods.forEach((name, index) => {
+          console[name] = originals[index];
+        });
+      }
+      // the share path's debug log lines (they reach diagnostics uploads) name no key
+      const hook = fs.readFileSync(
+        path.join(projectRoot, "src/renderer/src/features/workspace/hooks/media/use-screen-share-controls.ts"),
+        "utf8",
+      );
+      const logLines = hook.split("\n").filter((line) => line.includes("logLiveKitDebug("));
+      assert.ok(logLines.length > 0);
+      assert.ok(!logLines.some((line) => /e2ee|FrameKey/i.test(line)), "a debug log line in the share path names the frame key");
     },
 
     "engine service calls never throw": async () => {

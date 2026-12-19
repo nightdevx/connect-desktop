@@ -122,6 +122,8 @@ export class LiveKitMediaSession {
   // in a lobby, which is not encrypted.
   private callEncryptionCleanup: (() => void) | null = null;
   private callEncryptionWorker: Worker | null = null;
+  // The call's key, base64, for the screen engine only (getCallFrameKey).
+  private callFrameKey: string | null = null;
   // Keeps the call room's own attributes in step (call-attributes.ts).
   private callAttributesCleanup: (() => void) | null = null;
 
@@ -471,6 +473,11 @@ export class LiveKitMediaSession {
               this.callbacks.onCallEncryptionChanged?.(state);
             }
           },
+          (key) => {
+            if (this.ctx.room === room) {
+              this.callFrameKey = key;
+            }
+          },
         );
         if (this.ctx.room !== room || generation !== this.roomGeneration) {
           return;
@@ -736,6 +743,11 @@ export class LiveKitMediaSession {
     return remotes.length > 0 && remotes.every((participant) => participant.attributes?.[key] === value);
   }
 
+  /** The 1:1 call's frame key, base64, once both sides hold it; null elsewhere. Only for the screen engine. */
+  public getCallFrameKey(): string | null {
+    return this.callFrameKey;
+  }
+
   public setEncoderOverloadHandler(handler: (() => void) | null): void {
     this.encoder.setEncoderOverloadHandler(handler);
   }
@@ -899,6 +911,7 @@ export class LiveKitMediaSession {
     this.callEncryptionCleanup = null;
     this.callEncryptionWorker?.terminate();
     this.callEncryptionWorker = null;
+    this.callFrameKey = null;
     this.callbacks.onCallEncryptionChanged?.(null);
   }
 

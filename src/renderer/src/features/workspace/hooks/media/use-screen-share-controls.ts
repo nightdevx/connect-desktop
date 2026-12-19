@@ -28,6 +28,7 @@ import {
 import { logLiveKitDebug } from "@/services/debug-log";
 import workspaceService from "../../services";
 import { useStreamPreviewPublisher } from "./use-stream-preview";
+import { followEnginePreviews } from "./stream-preview-poll";
 import { type StreamPreferences } from "../../components/settings/settings-main-panel-types";
 import {
   readStreamPreferences,
@@ -339,8 +340,8 @@ export const useScreenShareControls = ({
           ticket: screenEngineService.ticket,
           peerSupportsEkran: () =>
             liveKitSessionRef.current?.remoteParticipantsHaveAttribute(EKRAN_CALL_ATTRIBUTE, "1") ?? false,
-          // shortcut: no frame key yet, so 1:1 shares stay on LiveKit; F7.8 passes the call's derived key.
-          callFrameKey: async () => null,
+          // Goes to the engine only; null until both sides hold it keeps the share on LiveKit.
+          callFrameKey: async () => liveKitSessionRef.current?.getCallFrameKey() ?? null,
         },
       );
       if (route.provider === "livekit") {
@@ -811,6 +812,22 @@ export const useScreenShareControls = ({
         }
       }),
     [currentUserId, patchLobbyMemberState, setScreenEnabled],
+  );
+
+  // The engine's previews of an own room share go where a LiveKit share's go
+  // (use-stream-preview.ts). Call rooms have none.
+  useEffect(
+    () =>
+      followEnginePreviews(
+        screenEngineService.onEvent,
+        () => {
+          const shareId = ekranShareIdRef.current;
+          const lobbyId = activeLobbyRef.current;
+          return shareId && lobbyId && !lobbyId.startsWith("call_") ? { shareId, lobbyId } : null;
+        },
+        workspaceService.postStreamPreview,
+      ),
+    [activeLobbyRef],
   );
 
   // In a 1:1 call the other side sends its share to the engine only when this
