@@ -1,4 +1,5 @@
 import { app } from "electron";
+import { existsSync } from "node:fs";
 import { release } from "node:os";
 import { join } from "node:path";
 import { ScreenFeature, parseWindowsBuild, setScreenFeature } from "./feature";
@@ -42,6 +43,7 @@ export const screenFeature = new ScreenFeature({
   getEngine: getScreenEngine,
   disposeEngine: disposeScreenEngine,
   windowsBuild: () => parseWindowsBuild(release()),
+  engineInstalled: () => existsSync(enginePath()),
 });
 setScreenFeature(screenFeature);
 

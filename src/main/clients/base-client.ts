@@ -111,8 +111,9 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 8_000;
 // "ekran-share" is not in the fixed list: the screen engine's probe decides it
 // at run time (ekran-engine/feature.ts), so every request asks getClientFeatures().
 export const FEATURES_HEADER = "X-Connect-Features";
-const BASE_CLIENT_FEATURES = "guilds,staff-view";
-export const getClientFeatures = (): string => withScreenFeature(BASE_CLIENT_FEATURES);
+// The fixed part, a literal: scripts/check-staff-view.cjs reads it from source.
+export const CLIENT_FEATURES = "guilds,staff-view";
+export const getClientFeatures = (): string => withScreenFeature(CLIENT_FEATURES);
 
 /** "?guildId=…" for the routes scoped to one server, "" for NIGHT. */
 export const guildQuery = (guildId?: string): string =>

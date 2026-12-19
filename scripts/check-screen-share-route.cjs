@@ -1,0 +1,396 @@
+#!/usr/bin/env node
+// Self-check for the share routing: whether a share goes over the own screen
+// system (ekran, the bundled engine) or over LiveKit as before.
+//
+//   - routes to ekran when all conditions hold: the engine is not unhealthy,
+//     this client says ekran-share, the ticket came back; the share then uses
+//     the backend's shareId and the source main mapped. Main's ticket handler
+//     adds osBuild, never sends a shareId for a publish and checks the answer;
+//   - falls back on 403: a refused ticket (and a flag that is off, an unhealthy
+//     engine, an answer with a plain ws: control URL in a packaged build) is
+//     LiveKit, silently;
+//   - dm falls back when peer lacks feature: in a 1:1 call the other side has
+//     to advertise it, and without the frame key the share stays on LiveKit;
+//   - maps source id to monitor and window: Electron's picker ids become the
+//     engine's source (display_id to the monitor's physical rect, window to
+//     its HWND);
+//   - falls back when the engine share never goes live: an ended state, a
+//     refused command or a timeout before `live` is false, and a timed-out
+//     share is stopped;
+//   - engine service calls never throw: a rejected invoke is a typed failure.
+//
+// Main's half runs from the tsc build with a fake electron; the renderer's
+// half is built with Vite, as the other renderer checks do.
+//
+//   node scripts/check-screen-share-route.cjs   (after build:main)
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const Module = require("node:module");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+
+const projectRoot = path.join(__dirname, "..");
+
+// --- main: the ticket handler over a fake electron ---------------------------
+const handlers = new Map();
+const fakeElectron = {
+  ipcMain: {
+    handle: (channel, listener) => handlers.set(channel, listener),
+    removeHandler: (channel) => handlers.delete(channel),
+    on: () => undefined,
+    removeAllListeners: () => undefined,
+  },
+  app: { isPackaged: false, getAppPath: () => projectRoot, getPath: () => projectRoot, getVersion: () => "0.0.0" },
+  BrowserWindow: { getAllWindows: () => [], fromWebContents: () => null },
+};
+const originalLoad = Module._load;
+Module._load = function (request, ...rest) {
+  return request === "electron" ? fakeElectron : originalLoad.call(this, request, ...rest);
+};
+const { registerScreenEngineHandlers } = require(path.join(projectRoot, "dist/main/ipc/handlers/screen-engine-handlers.js"));
+const { toShareSource } = require(path.join(projectRoot, "dist/shared/screen-engine-source.js"));
+const { DesktopApiError } = require(path.join(projectRoot, "dist/main/clients/base-client.js"));
+
+const page = { isDestroyed: () => false, send: () => undefined };
+const invoke = (channel, payload) => handlers.get(channel)({ sender: page, senderFrame: { url: "file:///app/index.html" } }, payload);
+
+const DISPLAYS = [
+  { id: "2528732444", rect: { x: 0, y: 0, w: 2560, h: 1440 } },
+  { id: "2779098405", rect: { x: 2560, y: -200, w: 3840, h: 2160 } },
+];
+const ANSWER = {
+  ticket: "SECRET-TICKET",
+  controlUrl: "wss://example.invalid/ctl",
+  expiresAt: "2026-12-19T12:00:00Z",
+  shareId: "s_backend",
+};
+
+const mainHarness = (overrides = {}) => {
+  const state = { requests: [], health: "stopped", enabled: true };
+  const engine = {
+    getHealth: () => state.health,
+    send: async () => undefined,
+    onEvent: () => () => undefined,
+    onHealth: () => () => undefined,
+  };
+  registerScreenEngineHandlers({
+    getEngine: () => engine,
+    isFeatureEnabled: () => state.enabled,
+    windowsBuild: () => 22631,
+    displays: () => DISPLAYS,
+    requestTicket: async (body) => {
+      state.requests.push(body);
+      return { ...ANSWER };
+    },
+    ...overrides,
+  });
+  return state;
+};
+
+const PUBLISH = { kind: "publish", room: { kind: "lobby", id: "night" }, source: { id: "screen:1:0", displayId: "2779098405" } };
+
+// --- renderer: routing and engine service, built with Vite -------------------
+const buildRenderer = async () => {
+  const { build } = await import("vite");
+  const cacheRoot = path.join(projectRoot, "node_modules", ".cache");
+  fs.mkdirSync(cacheRoot, { recursive: true });
+  const outDir = fs.mkdtempSync(path.join(cacheRoot, "ct-screen-share-route-"));
+  const featureDir = path.join(projectRoot, "src/renderer/src/features/screen-share");
+  await build({
+    root: projectRoot,
+    logLevel: "error",
+    configFile: false,
+    resolve: { alias: { "@shared": path.join(projectRoot, "src/shared") } },
+    build: {
+      outDir,
+      emptyOutDir: true,
+      ssr: true,
+      lib: {
+        entry: { routing: path.join(featureDir, "provider-routing.ts"), service: path.join(featureDir, "engine-service.ts") },
+        formats: ["es"],
+        fileName: (_format, name) => `${name}.mjs`,
+      },
+    },
+  });
+  const load = (name) => import(pathToFileURL(path.join(outDir, `${name}.mjs`)).href);
+  return { routing: await load("routing"), service: await load("service") };
+};
+
+const okTicket = (source = { kind: "display", displayId: "2779098405", rect: DISPLAYS[1].rect }) => ({
+  ok: true,
+  data: { ...ANSWER, source },
+});
+const routeDeps = (overrides = {}) => {
+  const calls = { attach: 0, tickets: [] };
+  const deps = {
+    attach: async () => (calls.attach++, { ok: true, data: { health: "stopped", ekranShare: true } }),
+    ticket: async (payload) => (calls.tickets.push(payload), okTicket()),
+    peerSupportsEkran: () => true,
+    callFrameKey: async () => "a2V5",
+    ...overrides,
+  };
+  return { deps, calls };
+};
+const SHARE = { lobbyId: "night", sourceId: "screen:1:0", displayId: "2779098405" };
+
+const run = async () => {
+  const { routing, service } = await buildRenderer();
+  const { chooseShareProvider, startEkranShare, EKRAN_CALL_ATTRIBUTE } = routing;
+  assert.equal(EKRAN_CALL_ATTRIBUTE, "ct.ekran");
+
+  const tests = {
+    "routes to ekran when all conditions hold": async () => {
+      const { deps, calls } = routeDeps();
+      const route = await chooseShareProvider(SHARE, deps);
+      assert.equal(route.provider, "ekran", JSON.stringify(route));
+      assert.equal(route.ticket.shareId, "s_backend", "the share must use the backend's shareId");
+      assert.equal(route.roomKind, "room");
+      assert.equal(route.e2eeKey, null, "a room share carries no frame key");
+      assert.deepEqual(route.ticket.source, { kind: "display", displayId: "2779098405", rect: DISPLAYS[1].rect });
+      assert.deepEqual(calls.tickets, [
+        { kind: "publish", room: { kind: "lobby", id: "night" }, source: { id: "screen:1:0", displayId: "2779098405" } },
+      ]);
+
+      // main: osBuild added, no shareId sent, the answer checked and the source mapped
+      const state = mainHarness();
+      const answer = await invoke("desktop:screen-engine-ticket", PUBLISH);
+      assert.equal(answer.ok, true, JSON.stringify(answer));
+      assert.deepEqual(state.requests, [{ kind: "publish", room: { kind: "lobby", id: "night" }, osBuild: 22631 }]);
+      assert.equal(answer.data.shareId, "s_backend");
+      assert.deepEqual(answer.data.source, { kind: "display", displayId: "2779098405", rect: DISPLAYS[1].rect });
+
+      // a watch ticket names its share and maps nothing
+      state.requests.length = 0;
+      const watch = await invoke("desktop:screen-engine-ticket", { kind: "watch", room: { kind: "lobby", id: "night" }, shareId: "s_backend" });
+      assert.equal(watch.ok, true, JSON.stringify(watch));
+      assert.equal(watch.data.source, null);
+      assert.deepEqual(state.requests, [{ kind: "watch", room: { kind: "lobby", id: "night" }, shareId: "s_backend", osBuild: 22631 }]);
+
+      // a publish may not choose its shareId; a watch needs one
+      for (const bad of [{ ...PUBLISH, shareId: "mine" }, { kind: "publish", room: PUBLISH.room }, { kind: "watch", room: PUBLISH.room }, { ...PUBLISH, extra: 1 }]) {
+        const refused = await invoke("desktop:screen-engine-ticket", bad);
+        assert.equal(refused.ok, false, JSON.stringify(bad));
+        assert.equal(refused.error.code, "VALIDATION_ERROR");
+      }
+
+      // the engine share goes live
+      const engine = fakeEngineService();
+      const live = startEkranShare(engine, startPayload());
+      await tick();
+      engine.emit({ type: "shareState", shareId: "s_backend", state: "starting" });
+      engine.emit({ type: "shareState", shareId: "other", state: "live" });
+      engine.emit({ type: "shareState", shareId: "s_backend", state: "live" });
+      assert.equal(await live, true);
+      assert.deepEqual(engine.stopped, []);
+      assert.equal(engine.listeners.size, 0, "the start left a listener behind");
+    },
+
+    "falls back on 403": async () => {
+      for (const statusCode of [403, 500]) {
+        const { deps } = routeDeps({
+          ticket: async () => ({ ok: false, error: { code: "ekran_disabled", message: "x", statusCode } }),
+        });
+        const route = await chooseShareProvider(SHARE, deps);
+        assert.deepEqual(route, { provider: "livekit", reason: "ticket" }, `status ${statusCode}`);
+      }
+      // an unhealthy engine, an off flag or no engine at all never asks for a ticket
+      for (const attach of [
+        { ok: true, data: { health: "unhealthy", ekranShare: true } },
+        { ok: true, data: { health: "ready", ekranShare: false } },
+        { ok: false, error: { code: "SCREEN_ENGINE_UNAVAILABLE", message: "x", statusCode: 503 } },
+      ]) {
+        const { deps, calls } = routeDeps({ attach: async () => attach });
+        const route = await chooseShareProvider(SHARE, deps);
+        assert.deepEqual(route, { provider: "livekit", reason: "engine" }, JSON.stringify(attach));
+        assert.equal(calls.tickets.length, 0);
+      }
+      // a ticket without a mapped source is no use for a publish
+      {
+        const { deps } = routeDeps({ ticket: async () => okTicket(null) });
+        assert.deepEqual(await chooseShareProvider(SHARE, deps), { provider: "livekit", reason: "ticket" });
+      }
+
+      // main: the backend's 403 comes back as a failure with its status
+      let state = mainHarness({
+        requestTicket: async () => {
+          throw new DesktopApiError("ekran_disabled", 403, "Ekran paylaşımı kapalı.");
+        },
+      });
+      let answer = await invoke("desktop:screen-engine-ticket", PUBLISH);
+      assert.equal(answer.ok, false);
+      assert.equal(answer.error.statusCode, 403);
+
+      // flag off or engine unhealthy: the backend is never asked
+      state = mainHarness();
+      state.enabled = false;
+      answer = await invoke("desktop:screen-engine-ticket", PUBLISH);
+      assert.equal(answer.ok, false);
+      assert.equal(answer.error.code, "EKRAN_DISABLED");
+      state.enabled = true;
+      state.health = "unhealthy";
+      answer = await invoke("desktop:screen-engine-ticket", PUBLISH);
+      assert.equal(answer.ok, false);
+      assert.equal(answer.error.code, "SCREEN_ENGINE_UNHEALTHY");
+      assert.equal(state.requests.length, 0, "the backend was asked although the answer could not be used");
+
+      // a plain ws: control URL is refused in a packaged build, allowed in development
+      mainHarness({ requestTicket: async () => ({ ...ANSWER, controlUrl: "ws://example.invalid/ctl" }) });
+      answer = await invoke("desktop:screen-engine-ticket", PUBLISH);
+      assert.equal(answer.ok, true, "ws: is fine in development");
+      fakeElectron.app.isPackaged = true;
+      try {
+        answer = await invoke("desktop:screen-engine-ticket", PUBLISH);
+        assert.equal(answer.ok, false, "ws: accepted in a packaged build");
+      } finally {
+        fakeElectron.app.isPackaged = false;
+      }
+      // an answer that is not a ticket
+      mainHarness({ requestTicket: async () => ({ ...ANSWER, shareId: "" }) });
+      answer = await invoke("desktop:screen-engine-ticket", PUBLISH);
+      assert.equal(answer.ok, false);
+    },
+
+    "dm falls back when peer lacks feature": async () => {
+      const call = { ...SHARE, lobbyId: "call_abc" };
+      {
+        const { deps, calls } = routeDeps({ peerSupportsEkran: () => false });
+        assert.deepEqual(await chooseShareProvider(call, deps), { provider: "livekit", reason: "peer" });
+        assert.equal(calls.attach + calls.tickets.length, 0, "a peer without the feature still reached the engine or the backend");
+      }
+      {
+        const { deps, calls } = routeDeps({ callFrameKey: async () => null });
+        assert.deepEqual(await chooseShareProvider(call, deps), { provider: "livekit", reason: "e2ee" });
+        assert.equal(calls.tickets.length, 0);
+      }
+      {
+        const { deps, calls } = routeDeps();
+        const route = await chooseShareProvider(call, deps);
+        assert.equal(route.provider, "ekran");
+        assert.equal(route.roomKind, "call");
+        assert.equal(route.e2eeKey, "a2V5");
+        assert.deepEqual(calls.tickets[0].room, { kind: "call", id: "abc" });
+      }
+      // main: a call ticket goes to the backend as a call
+      const state = mainHarness();
+      const answer = await invoke("desktop:screen-engine-ticket", { ...PUBLISH, room: { kind: "call", id: "abc" } });
+      assert.equal(answer.ok, true, JSON.stringify(answer));
+      assert.deepEqual(state.requests[0].room, { kind: "call", id: "abc" });
+    },
+
+    "maps source id to monitor and window": async () => {
+      assert.deepEqual(toShareSource("screen:1:0", "2779098405", DISPLAYS), {
+        kind: "display",
+        displayId: "2779098405",
+        rect: { x: 2560, y: -200, w: 3840, h: 2160 },
+      });
+      assert.deepEqual(toShareSource("window:132456:0", null, DISPLAYS), { kind: "window", hwnd: "132456" });
+      assert.deepEqual(toShareSource("window:132456:1", "", DISPLAYS), { kind: "window", hwnd: "132456" });
+      assert.equal(toShareSource("screen:1:0", "404", DISPLAYS), null, "a monitor that is gone");
+      assert.equal(toShareSource("screen:1:0", null, DISPLAYS), null, "a screen without display_id");
+      assert.equal(toShareSource("window:0x10:0", null, DISPLAYS), null);
+      assert.equal(toShareSource("tab:1", null, DISPLAYS), null);
+
+      // main maps with the live displays; an unknown monitor is a failure, not a ticket
+      mainHarness();
+      let answer = await invoke("desktop:screen-engine-ticket", { ...PUBLISH, source: { id: "window:132456:0", displayId: null } });
+      assert.deepEqual(answer.data.source, { kind: "window", hwnd: "132456" });
+      const state = mainHarness();
+      answer = await invoke("desktop:screen-engine-ticket", { ...PUBLISH, source: { id: "screen:9:0", displayId: "404" } });
+      assert.equal(answer.ok, false);
+      assert.equal(answer.error.code, "SCREEN_SOURCE_UNKNOWN");
+      assert.equal(state.requests.length, 0);
+    },
+
+    "falls back when the engine share never goes live": async () => {
+      {
+        const engine = fakeEngineService();
+        const live = startEkranShare(engine, startPayload());
+        await tick();
+        engine.emit({ type: "shareState", shareId: "s_backend", state: "ended", reason: "ticketRejected" });
+        assert.equal(await live, false);
+        assert.equal(engine.listeners.size, 0);
+      }
+      {
+        const engine = fakeEngineService({ ok: false, error: { code: "SCREEN_ENGINE_UNHEALTHY", message: "x", statusCode: 503 } });
+        assert.equal(await startEkranShare(engine, startPayload()), false);
+        assert.equal(engine.listeners.size, 0);
+      }
+      {
+        const engine = fakeEngineService();
+        assert.equal(await startEkranShare(engine, startPayload(), 20), false);
+        assert.deepEqual(engine.stopped, [{ shareId: "s_backend" }], "a share that timed out was left to the engine");
+        assert.equal(engine.listeners.size, 0);
+      }
+    },
+
+    "engine service calls never throw": async () => {
+      const rejecting = async () => {
+        throw new Error("No handler registered for 'desktop:screen-engine-stop-share'");
+      };
+      globalThis.window = {
+        desktopApi: {
+          screenEngineAttach: rejecting,
+          screenEngineTicket: rejecting,
+          screenEngineStopShare: rejecting,
+          screenEngineProbe: rejecting,
+          onScreenEngineEvent: () => () => undefined,
+        },
+      };
+      try {
+        const { screenEngineService } = service;
+        for (const [name, call] of [
+          ["attach", () => screenEngineService.attach()],
+          ["ticket", () => screenEngineService.ticket({ kind: "watch", room: PUBLISH.room, shareId: "s" })],
+          ["stopShare", () => screenEngineService.stopShare({ shareId: "s" })],
+          ["probe", () => screenEngineService.probe()],
+        ]) {
+          const result = await call();
+          assert.equal(result.ok, false, `${name} resolved ok`);
+          assert.equal(typeof result.error.code, "string", `${name}: no typed failure`);
+        }
+        // an older preload without the bridge
+        globalThis.window = { desktopApi: {} };
+        assert.equal((await screenEngineService.ticket({ kind: "watch", room: PUBLISH.room, shareId: "s" })).error.code, "DESKTOP_BRIDGE_OUTDATED");
+      } finally {
+        delete globalThis.window;
+      }
+    },
+  };
+
+  for (const [name, test] of Object.entries(tests)) {
+    await test();
+    console.log(`  ok  ${name}`);
+  }
+  process.stdout.write("screen-share-route self-check passed\n");
+};
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const startPayload = () => ({
+  shareId: "s_backend",
+  ticket: "t",
+  controlUrl: "wss://example.invalid/ctl",
+  source: { kind: "window", hwnd: "132456" },
+  preset: { width: 1920, height: 1080, fps: 60, maxBitrateKbps: 6500 },
+  audio: false,
+  roomKind: "room",
+  e2eeKey: null,
+});
+function fakeEngineService(startAnswer = { ok: true, data: { sent: true } }) {
+  const engine = {
+    listeners: new Set(),
+    stopped: [],
+    startShare: async () => startAnswer,
+    stopShare: async (payload) => (engine.stopped.push(payload), { ok: true, data: { sent: true } }),
+    onEvent: (listener) => (engine.listeners.add(listener), () => engine.listeners.delete(listener)),
+    emit: (event) => [...engine.listeners].forEach((listener) => listener(event)),
+  };
+  return engine;
+}
+
+run().then(
+  () => process.exit(0),
+  (error) => {
+    process.stderr.write(`${error.stack || error}\n`);
+    process.exit(1);
+  },
+);

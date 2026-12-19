@@ -136,7 +136,16 @@ export type EkranProbeReason =
   | "send-failed"
   | "unhealthy"
   | "unsupported-os"
+  | "engine-missing"
   | "engine-error";
+
+/**
+ * Why an encoder backend is unavailable, as a fixed code. The engine's own
+ * reason is free text (an HRESULT message, a driver error) and stays local.
+ */
+export type EkranBackendReason = "not-implemented" | "software-adapter" | "no-hardware-encoder" | "unavailable";
+
+export type EkranBackendCaps = Omit<BackendProbe, "reason"> & { reason: EkranBackendReason | null };
 
 export interface EkranCaps {
   /** Whether this client said `ekran-share` at the time of the report. */
@@ -148,8 +157,8 @@ export interface EkranCaps {
    * name, so it stays in the local log.
    */
   error: EkranProbeReason | null;
-  adapters: Omit<AdapterProbe, "luid" | "name">[];
-  software: BackendProbe | null;
+  adapters: (Omit<AdapterProbe, "luid" | "name" | "backends"> & { backends: EkranBackendCaps[] })[];
+  software: EkranBackendCaps | null;
 }
 
 export interface MediaDiagnosticsClient {

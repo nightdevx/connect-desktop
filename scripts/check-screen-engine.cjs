@@ -147,13 +147,16 @@ test("restarts engine within 3s after crash", async () => {
   assert.notEqual(second.pid, first.pid, "ensureStarted still answers with the crashed engine");
   assert.equal(manager.getHealth(), "ready");
   // Commands go to the new process.
-  // The capability probe reads commandsSent to know a share or watch is using the engine.
+  // The capability probe reads commandsSent to know somebody else is using the
+  // engine: its own probe (counted: false) does not move it, anything else does.
   const used = manager.commandsSent;
-  await manager.send({ type: "probe", id: "p" });
+  await manager.send({ type: "probe", id: "p" }, { counted: false });
   await waitFor(() => events.some((event) => event.type === "probeResult" && event.id === "p"), 1000, "probeResult");
-  assert.equal(manager.commandsSent, used, "a probe counted as engine use");
+  assert.equal(manager.commandsSent, used, "the feature's own probe counted as engine use");
+  await manager.send({ type: "probe", id: "p2" });
+  assert.equal(manager.commandsSent, used + 1, "a renderer probe was not counted");
   await manager.send({ type: "startShare", id: "c1", shareId: "s1" });
-  assert.equal(manager.commandsSent, used + 1, "a share command was not counted");
+  assert.equal(manager.commandsSent, used + 2, "a share command was not counted");
   await manager.dispose();
 });
 

@@ -11,7 +11,12 @@
 //     and only its known fields;
 //   - events and health go to the attached page only, not to other pages;
 //     a destroyed page gets nothing;
-//   - no engine (off Windows) is a typed error; no payload is logged.
+//   - no engine (off Windows) is a typed error; no payload is logged;
+//   - registering twice (a reload) wires a manager once; only attach, a share
+//     or a watch makes a page the owner, and a destroyed owner is dropped;
+//   - a plain ws: control URL is refused in a packaged build;
+//   - an unhealthy engine gets no command (no restart behind the user's back),
+//     and a crash ends the shares and watches it was running (reason internal).
 //
 //   node scripts/check-screen-engine-ipc.cjs   (after build:main)
 const assert = require("node:assert/strict");
@@ -78,6 +83,8 @@ for (const level of ["log", "info", "warn", "error"]) {
 }
 
 const run = async () => {
+  // Twice, as after a reload: the manager must still be wired once.
+  registerScreenEngineHandlers({ getEngine: () => engine });
   registerScreenEngineHandlers({ getEngine: () => engine });
 
   // registration matches the list in index.ts
@@ -86,7 +93,7 @@ const run = async () => {
     (m) => m[1],
   );
   assert.deepEqual([...handlers.keys()].sort(), listed.sort(), "registered channels equal the listed ones");
-  assert.equal(listed.length, 7);
+  assert.equal(listed.length, 8);
   assert.ok(indexSource.includes("registerScreenEngineHandlers();"), "registerIpcHandlers calls it");
 
   // untrusted sender
@@ -121,6 +128,9 @@ const run = async () => {
     ["start-share", { ...startShare, source: { kind: "window", hwnd: "1234" }, e2eeKey: "a2V5" }, "startShare"],
     ["stop-share", { shareId: "s1" }, "stopShare"],
     ["watch", watch, "watch"],
+    ["watch", { ...watch, id: "w1", e2eeKey: "a2V5" }, "watch"],
+    ["watch", { ...watch, e2eeKey: null }, "watch"],
+    ["stop-share", { id: "c2", shareId: "s1" }, "stopShare"],
     ["unwatch", { shareId: "s1" }, "unwatch"],
     ["viewer-report", report, "viewerReport"],
   ];
@@ -188,7 +198,7 @@ const run = async () => {
   // events: only the attached page hears them
   const other = makePage();
   const attached = await invoke("desktop:screen-engine-attach", undefined, defaultPage);
-  assert.deepEqual(attached, { ok: true, data: { health: "ready" } });
+  assert.deepEqual(attached, { ok: true, data: { health: "ready", ekranShare: false } });
   const event = { type: "shareState", shareId: "s1", state: "live" };
   engine.emit(event);
   engine.emitHealth("restarting");
@@ -218,6 +228,79 @@ const run = async () => {
   await invoke("desktop:screen-engine-attach", undefined, fresh);
   second.emit(event);
   assert.deepEqual(fresh.messages, [[SCREEN_ENGINE_EVENT_CHANNEL, event]]);
+
+  // registered twice, wired once: one delivery per event
+  {
+    const wiredOnce = makeEngine();
+    engine = wiredOnce;
+    const pageA = makePage();
+    await invoke("desktop:screen-engine-attach", undefined, pageA);
+    assert.equal(wiredOnce.eventListeners.size, 1, "a re-registration wired the manager twice");
+    wiredOnce.emit(event);
+    assert.equal(pageA.messages.length, 1, "an event was delivered twice");
+
+    // only attach, a share or a watch takes the session over
+    const pageB = makePage();
+    await invoke("desktop:screen-engine-probe", {}, pageB);
+    await invoke("desktop:screen-engine-stop-share", { shareId: "s1" }, pageB);
+    await invoke("desktop:screen-engine-viewer-report", report, pageB);
+    wiredOnce.emit(event);
+    assert.equal(pageA.messages.length, 2, "a probe, stop or report moved the session to another page");
+    assert.equal(pageB.messages.length, 0);
+    await invoke("desktop:screen-engine-start-share", startShare, pageB);
+    wiredOnce.emit(event);
+    assert.equal(pageB.messages.length, 1, "starting a share did not take the session");
+    // a destroyed owner is dropped, and a stop from another page does not revive it
+    pageB.destroyed = true;
+    wiredOnce.emit(event);
+    await invoke("desktop:screen-engine-stop-share", { shareId: "s1" }, pageA);
+    wiredOnce.emit(event);
+    assert.equal(pageA.messages.length, 2);
+    assert.equal(pageB.messages.length, 1);
+
+    // a plain ws: control URL only outside a packaged build
+    fakeElectron.app.isPackaged = true;
+    try {
+      wiredOnce.sent.length = 0;
+      for (const [name, payload] of [
+        ["start-share", { ...startShare, controlUrl: "ws://example.invalid/ctl" }],
+        ["watch", watch],
+      ]) {
+        const refused = await invoke(`desktop:screen-engine-${name}`, payload, pageA);
+        assert.equal(refused.ok, false, `${name}: ws: accepted in a packaged build`);
+        assert.equal(refused.error.code, "VALIDATION_ERROR");
+      }
+      assert.equal((await invoke("desktop:screen-engine-start-share", startShare, pageA)).ok, true, "wss: refused");
+      assert.equal(wiredOnce.sent.length, 1);
+    } finally {
+      fakeElectron.app.isPackaged = false;
+    }
+
+    // a crash ends what was running, once; something that already ended is not repeated
+    await invoke("desktop:screen-engine-watch", { ...watch, shareId: "w1" }, pageA);
+    await invoke("desktop:screen-engine-start-share", { ...startShare, shareId: "s2" }, pageA);
+    wiredOnce.emit({ type: "shareState", shareId: "s2", state: "ended", reason: "stopped" });
+    pageA.messages.length = 0;
+    wiredOnce.emitHealth("restarting");
+    assert.deepEqual(pageA.messages, [
+      [SCREEN_ENGINE_HEALTH_CHANNEL, "restarting"],
+      [SCREEN_ENGINE_EVENT_CHANNEL, { type: "shareState", shareId: "s1", state: "ended", reason: "internal" }],
+      [SCREEN_ENGINE_EVENT_CHANNEL, { type: "watchState", shareId: "w1", state: "ended", reason: "internal" }],
+    ]);
+    pageA.messages.length = 0;
+    wiredOnce.emitHealth("unhealthy");
+    assert.deepEqual(pageA.messages, [[SCREEN_ENGINE_HEALTH_CHANNEL, "unhealthy"]], "a share was ended twice");
+
+    // unhealthy: no command reaches (and so restarts) the engine
+    wiredOnce.health = "unhealthy";
+    wiredOnce.sent.length = 0;
+    for (const [name, payload] of [["start-share", startShare], ["watch", watch], ["probe", {}], ["stop-share", { shareId: "s1" }]]) {
+      const refused = await invoke(`desktop:screen-engine-${name}`, payload, pageA);
+      assert.equal(refused.ok, false, `${name} went to an unhealthy engine`);
+      assert.equal(refused.error.code, "SCREEN_ENGINE_UNHEALTHY");
+    }
+    assert.equal(wiredOnce.sent.length, 0);
+  }
 
   // no engine on this system
   registerScreenEngineHandlers({ getEngine: () => null });

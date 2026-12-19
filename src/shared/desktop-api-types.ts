@@ -73,10 +73,13 @@ import type {
 import type { MusicCatalog, MusicDJ, MusicState } from "./music";
 import type { WatchSnapshot, WatchState } from "./watch";
 import type {
+  ScreenEngineAttachAnswer,
   ScreenEngineHealth,
   ScreenEngineProbePayload,
   ScreenEngineStartSharePayload,
   ScreenEngineStopSharePayload,
+  ScreenEngineTicket,
+  ScreenEngineTicketPayload,
   ScreenEngineUnwatchPayload,
   ScreenEngineViewerReportPayload,
   ScreenEngineWatchPayload,
@@ -1096,8 +1099,10 @@ export interface DesktopApi {
   // The screen engine bridge. attach() subscribes this page to the engine's
   // events and health (they go to the attached page only) and answers with the
   // current health. A command is accepted once main has handed it to the
-  // engine; its outcome comes back as an event.
-  screenEngineAttach: () => Promise<DesktopResult<{ health: ScreenEngineHealth }>>;
+  // engine; its outcome comes back as an event. screenEngineTicket asks the
+  // backend for a share or watch ticket (a 403 means: use LiveKit).
+  screenEngineAttach: () => Promise<DesktopResult<ScreenEngineAttachAnswer>>;
+  screenEngineTicket: (payload: ScreenEngineTicketPayload) => Promise<DesktopResult<ScreenEngineTicket>>;
   screenEngineProbe: (payload?: ScreenEngineProbePayload) => Promise<DesktopResult<{ sent: true }>>;
   screenEngineStartShare: (payload: ScreenEngineStartSharePayload) => Promise<DesktopResult<{ sent: true }>>;
   screenEngineStopShare: (payload: ScreenEngineStopSharePayload) => Promise<DesktopResult<{ sent: true }>>;

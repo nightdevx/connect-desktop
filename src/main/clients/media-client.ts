@@ -1,6 +1,7 @@
 import { gzipSync } from "node:zlib";
 import type { LiveKitTokenPayload } from "../../shared/desktop-api-types";
 import type { MediaDiagnosticsBatchWire } from "../../shared/media-diagnostics";
+import type { EkranTicket, EkranTicketRequest } from "../../shared/screen-engine-bridge";
 import type { BaseClient } from "./base-client";
 
 export class MediaClient {
@@ -17,6 +18,17 @@ export class MediaClient {
         Authorization: `Bearer ${accessToken}`,
       },
       body: JSON.stringify(payload),
+    });
+  }
+
+  /** A ticket for the screen server; 403 (ekran_disabled and others) means LiveKit. */
+  public async createEkranTicket(accessToken: string, body: EkranTicketRequest): Promise<EkranTicket> {
+    return this.baseClient.request<EkranTicket>("/ekran/ticket", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(body),
     });
   }
 

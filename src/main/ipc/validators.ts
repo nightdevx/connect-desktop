@@ -5,6 +5,16 @@ import { USER_RESTRICTION_IDS, type AdminRuntimeSettingsPatch, type UserRestrict
 import type { Bound, ContractDrift } from "../../shared/api-contracts";
 import type * as Auth from "../../shared/generated/auth";
 import type * as Chat from "../../shared/generated/chat";
+import type {
+  EkranTicket,
+  ScreenEngineProbePayload,
+  ScreenEngineStartSharePayload,
+  ScreenEngineStopSharePayload,
+  ScreenEngineTicketPayload,
+  ScreenEngineUnwatchPayload,
+  ScreenEngineViewerReportPayload,
+  ScreenEngineWatchPayload,
+} from "../../shared/screen-engine-bridge";
 
 export const loginSchema = z.object({
   username: z.string().min(3).max(64),
@@ -837,3 +847,53 @@ export const screenEngineViewerReportSchema = z
     freezes: engineCount,
   })
   .strict();
+
+// A ticket request: a publish names the picked source and never a shareId (the
+// backend mints it); a watch names the share and no source.
+export const screenEngineTicketSchema = z
+  .object({
+    kind: z.enum(["publish", "watch"]),
+    room: z.object({ kind: z.enum(["lobby", "call"]), id: engineText(128) }).strict(),
+    shareId: engineId.regex(/^[A-Za-z0-9_-]+$/).optional(),
+    source: z.object({ id: engineText(256), displayId: engineText(128).nullable() }).strict().optional(),
+  })
+  .strict()
+  .refine(
+    (request) => (request.kind === "publish" ? !!request.source && !request.shareId : !!request.shareId && !request.source),
+    "a publish needs a source and no shareId; a watch needs a shareId and no source",
+  );
+
+// The backend's answer, checked before any of it reaches the engine.
+export const ekranTicketAnswerSchema = z.object({
+  ticket: engineText(4096),
+  controlUrl: engineControlUrl,
+  expiresAt: engineText(64),
+  shareId: engineId,
+});
+
+// The bridge payloads (screen-engine-bridge.ts) and these schemas, both ways:
+// a field added on one side only does not compile.
+type _ProbePayload = Bound<ContractDrift<z.output<typeof screenEngineProbeSchema>, ScreenEngineProbePayload>>;
+type _ProbeSchema = Bound<ContractDrift<ScreenEngineProbePayload, z.output<typeof screenEngineProbeSchema>>>;
+type _StartSharePayload = Bound<
+  ContractDrift<z.output<typeof screenEngineStartShareSchema>, ScreenEngineStartSharePayload>
+>;
+type _StartShareSchema = Bound<
+  ContractDrift<ScreenEngineStartSharePayload, z.output<typeof screenEngineStartShareSchema>>
+>;
+type _StopSharePayload = Bound<ContractDrift<z.output<typeof screenEngineStopShareSchema>, ScreenEngineStopSharePayload>>;
+type _StopShareSchema = Bound<ContractDrift<ScreenEngineStopSharePayload, z.output<typeof screenEngineStopShareSchema>>>;
+type _WatchPayload = Bound<ContractDrift<z.output<typeof screenEngineWatchSchema>, ScreenEngineWatchPayload>>;
+type _WatchSchema = Bound<ContractDrift<ScreenEngineWatchPayload, z.output<typeof screenEngineWatchSchema>>>;
+type _UnwatchPayload = Bound<ContractDrift<z.output<typeof screenEngineUnwatchSchema>, ScreenEngineUnwatchPayload>>;
+type _UnwatchSchema = Bound<ContractDrift<ScreenEngineUnwatchPayload, z.output<typeof screenEngineUnwatchSchema>>>;
+type _ViewerReportPayload = Bound<
+  ContractDrift<z.output<typeof screenEngineViewerReportSchema>, ScreenEngineViewerReportPayload>
+>;
+type _ViewerReportSchema = Bound<
+  ContractDrift<ScreenEngineViewerReportPayload, z.output<typeof screenEngineViewerReportSchema>>
+>;
+type _TicketPayload = Bound<ContractDrift<z.output<typeof screenEngineTicketSchema>, ScreenEngineTicketPayload>>;
+type _TicketSchema = Bound<ContractDrift<ScreenEngineTicketPayload, z.output<typeof screenEngineTicketSchema>>>;
+type _TicketAnswer = Bound<ContractDrift<z.output<typeof ekranTicketAnswerSchema>, EkranTicket>>;
+type _TicketAnswerSchema = Bound<ContractDrift<EkranTicket, z.output<typeof ekranTicketAnswerSchema>>>;

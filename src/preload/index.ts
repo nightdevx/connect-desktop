@@ -356,6 +356,7 @@ const desktopApi: DesktopApi = {
   getWindowState: async () => ipcRenderer.invoke("desktop:window-state"),
   onSystemResumed: (listener) => subscribeSystemResumed(listener),
   screenEngineAttach: async () => ipcRenderer.invoke("desktop:screen-engine-attach"),
+  screenEngineTicket: async (payload) => ipcRenderer.invoke("desktop:screen-engine-ticket", payload),
   screenEngineProbe: async (payload) => ipcRenderer.invoke("desktop:screen-engine-probe", payload),
   screenEngineStartShare: async (payload) => ipcRenderer.invoke("desktop:screen-engine-start-share", payload),
   screenEngineStopShare: async (payload) => ipcRenderer.invoke("desktop:screen-engine-stop-share", payload),

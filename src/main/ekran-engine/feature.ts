@@ -1,5 +1,5 @@
-import type { EkranCaps, EkranProbeReason } from "../../shared/media-diagnostics";
-import type { ProbeResultEvent } from "../../shared/screen-engine-protocol";
+import type { EkranBackendCaps, EkranBackendReason, EkranCaps, EkranProbeReason } from "../../shared/media-diagnostics";
+import type { BackendProbe, ProbeResultEvent } from "../../shared/screen-engine-protocol";
 import type { ScreenEngineHealth, ScreenEngineLogger, ScreenEngineManager } from "./manager";
 
 // Decides whether this client says `ekran-share` to the backend. The token is
@@ -23,6 +23,19 @@ export const parseWindowsBuild = (release: string): number => {
   return Number.isInteger(build) ? build : 0;
 };
 
+// The engine's free-text reasons the diagnostics may carry, as fixed codes;
+// anything else is "unavailable" and its text stays out.
+const BACKEND_REASONS: [RegExp, EkranBackendReason][] = [
+  [/not implemented/i, "not-implemented"],
+  [/software adapter/i, "software-adapter"],
+  [/no hardware encoder/i, "no-hardware-encoder"],
+];
+
+export const toBackendCaps = ({ reason, ...backend }: BackendProbe): EkranBackendCaps => ({
+  ...backend,
+  reason: reason === null ? null : (BACKEND_REASONS.find(([pattern]) => pattern.test(reason))?.[1] ?? "unavailable"),
+});
+
 type ProbeEngine = Pick<ScreenEngineManager, "ensureStarted" | "send" | "onEvent" | "onHealth" | "getHealth" | "commandsSent">;
 
 // A probe that did not work, with the fixed code that goes into the diagnostics.
@@ -41,6 +54,8 @@ export interface ScreenFeatureDeps {
   /** Closes the engine; the next getEngine() makes a fresh one. */
   disposeEngine: () => Promise<void>;
   windowsBuild: () => number;
+  /** Whether the engine's exe is there; a build without it says engine-missing. */
+  engineInstalled?: () => boolean;
   /** Defaults to process.platform. */
   platform?: () => string;
   logger?: ScreenEngineLogger;
@@ -140,6 +155,10 @@ export class ScreenFeature {
       fail("unsupported-os", "no engine on this system");
       return;
     }
+    if (this.deps.engineInstalled && !this.deps.engineInstalled()) {
+      fail("engine-missing", "the engine is not installed with this build");
+      return;
+    }
     this.watch(engine);
     const wasRunning = engine.getHealth() !== "stopped";
     const commandsBefore = engine.commandsSent;
@@ -158,8 +177,11 @@ export class ScreenFeature {
         enabled: false,
         windowsBuild,
         error: null,
-        adapters: result.caps.adapters.map(({ luid: _luid, name: _name, ...adapter }) => adapter),
-        software: result.caps.software,
+        adapters: result.caps.adapters.map(({ luid: _luid, name: _name, backends, ...adapter }) => ({
+          ...adapter,
+          backends: backends.map(toBackendCaps),
+        })),
+        software: toBackendCaps(result.caps.software),
       };
       this.probeOk = true;
       log.info(LOG_PREFIX, `${EKRAN_FEATURE} available`);
@@ -188,7 +210,8 @@ export class ScreenFeature {
         off();
         settle();
       };
-      engine.send({ type: "probe", id }).catch((error: unknown) => done(() => reject(new ProbeFailure("send-failed", messageOf(error)))));
+      // Not counted: commandsSent must only move for somebody else's use.
+      engine.send({ type: "probe", id }, { counted: false }).catch((error: unknown) => done(() => reject(new ProbeFailure("send-failed", messageOf(error)))));
     });
   }
 }

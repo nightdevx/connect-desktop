@@ -8,6 +8,10 @@ import {
   type LiveKitMediaSession,
 } from "@/features/livekit";
 import {
+  chooseShareProvider,
+  EKRAN_CALL_ATTRIBUTE,
+  screenEngineService,
+  startEkranShare,
   startScreenCapture,
   startSystemLoopbackAudioTrack,
   stopActiveSystemLoopback,
@@ -101,6 +105,9 @@ export const useScreenShareControls = ({
   const screenEnabledRef = useRef(false);
   screenEnabledRef.current = screenEnabled;
   const liveShareRef = useRef<LiveScreenShareState | null>(null);
+  // The share the screen engine runs, when the new system carries it (there is
+  // no MediaStream then): its id is what stop sends to the engine.
+  const ekranShareIdRef = useRef<string | null>(null);
   // The quality the USER asked for, which is not the same as the one currently
   // published once an overload has stepped it down. It is the ceiling a
   // recovery may climb back to, and nothing but an explicit choice moves it —
@@ -152,7 +159,9 @@ export const useScreenShareControls = ({
   const syncLobbyMediaState = useCallback(
     async (lobbyId: string): Promise<void> => {
       if (lobbyId.startsWith("call_")) return;
-      if (screenEnabledRef.current) {
+      // An engine share is announced by the screen server; this call would
+      // overwrite it as a LiveKit share nobody can watch.
+      if (screenEnabledRef.current && !ekranShareIdRef.current) {
         const result = await workspaceService.setLobbyScreenSharing({
           lobbyId,
           enabled: true,
@@ -316,6 +325,77 @@ export const useScreenShareControls = ({
     ],
   );
 
+  // The new system first (provider-routing.ts). False sends the share to
+  // LiveKit as before, without a word to the user: they just get their share.
+  // True means it is live on the engine, or the user stopped it meanwhile.
+  const startedOnEkran = useCallback(
+    async (lobbyId: string, sourceId: string, isCancelled: () => boolean): Promise<boolean> => {
+      const source = screenShareSources.find((candidate) => candidate.id === sourceId);
+      const route = await chooseShareProvider(
+        { lobbyId, sourceId, displayId: source?.displayId ?? null },
+        {
+          attach: screenEngineService.attach,
+          ticket: screenEngineService.ticket,
+          peerSupportsEkran: () =>
+            liveKitSessionRef.current?.remoteParticipantsHaveAttribute(EKRAN_CALL_ATTRIBUTE, "1") ?? false,
+          // shortcut: no frame key yet, so 1:1 shares stay on LiveKit; F7.8 passes the call's derived key.
+          callFrameKey: async () => null,
+        },
+      );
+      if (route.provider === "livekit") {
+        logLiveKitDebug("stream-manager", "share-route", { provider: "livekit", reason: route.reason });
+        return false;
+      }
+      if (isCancelled()) {
+        return true;
+      }
+
+      const option = getScreenShareQualityOption(selectedScreenShareQuality);
+      const dimensions = getScreenShareQualityDimensions(selectedScreenShareQuality);
+      const { ticket } = route;
+      const live = await startEkranShare(screenEngineService, {
+        shareId: ticket.shareId,
+        ticket: ticket.ticket,
+        controlUrl: ticket.controlUrl,
+        source: ticket.source,
+        preset: {
+          width: dimensions.width,
+          height: dimensions.height,
+          fps: option.frameRate,
+          maxBitrateKbps: Math.round(option.maxBitrateBps / 1000),
+        },
+        audio: captureSystemAudio,
+        roomKind: route.roomKind,
+        e2eeKey: route.e2eeKey,
+      });
+      logLiveKitDebug("stream-manager", "share-route", live ? { provider: "ekran" } : { provider: "livekit", reason: "not-live" });
+      if (!live) {
+        return false;
+      }
+      if (isCancelled()) {
+        void screenEngineService.stopShare({ shareId: ticket.shareId });
+        return true;
+      }
+
+      // No setLobbyScreenSharing: the screen server tells the room, with the
+      // provider viewers need to find the share.
+      ekranShareIdRef.current = ticket.shareId;
+      setScreenEnabled(true);
+      patchLobbyMemberState(currentUserId, { screenSharing: true });
+      setIsScreenShareModalOpen(false);
+      return true;
+    },
+    [
+      captureSystemAudio,
+      currentUserId,
+      liveKitSessionRef,
+      patchLobbyMemberState,
+      screenShareSources,
+      selectedScreenShareQuality,
+      setScreenEnabled,
+    ],
+  );
+
   const startScreenShareFromModal = useCallback(async (): Promise<void> => {
     const lobbyId = activeLobbyRef.current;
     if (!lobbyId) {
@@ -343,6 +423,10 @@ export const useScreenShareControls = ({
     setScreenShareModalError(null);
 
     try {
+      if ((await startedOnEkran(lobbyId, selectedSourceId, isCancelled)) || isCancelled()) {
+        return;
+      }
+
       const { stream, warning } = await startScreenCapture({
         frameRate: qualityOption.frameRate,
         resolution: qualityOption.resolution,
@@ -443,6 +527,7 @@ export const useScreenShareControls = ({
     patchLobbyMemberState,
     setScreenEnabled,
     setStatus,
+    startedOnEkran,
     captureSystemAudio,
     selectedScreenShareSourceId,
     selectedScreenShareQuality,
@@ -701,8 +786,49 @@ export const useScreenShareControls = ({
     if (!screenEnabled) {
       liveShareRef.current = null;
       qualityCeilingRef.current = null;
+      // An engine share stops here too; the screen server tells the room.
+      const shareId = ekranShareIdRef.current;
+      ekranShareIdRef.current = null;
+      if (shareId) {
+        void screenEngineService.stopShare({ shareId });
+      }
     }
   }, [screenEnabled]);
+
+  // The engine ended the share (source closed, server, network, an engine
+  // crash): the same teardown as a capture whose source ended.
+  useEffect(
+    () =>
+      screenEngineService.onEvent((event) => {
+        if (event.type === "shareState" && event.state === "ended" && event.shareId === ekranShareIdRef.current) {
+          ekranShareIdRef.current = null;
+          setScreenEnabled(false);
+          patchLobbyMemberState(currentUserId, { screenSharing: false });
+        }
+      }),
+    [currentUserId, patchLobbyMemberState, setScreenEnabled],
+  );
+
+  // In a 1:1 call the other side sends its share to the engine only when this
+  // side says it can take one: said while this client has ekran-share,
+  // withdrawn when the engine's health takes it away.
+  useEffect(() => {
+    let active = true;
+    const advertise = (): void => {
+      void screenEngineService.attach().then((engine) => {
+        const capable = !!engine.data?.ekranShare && engine.data.health !== "unhealthy";
+        if (active) {
+          liveKitSessionRef.current?.setCallAttributes({ [EKRAN_CALL_ATTRIBUTE]: capable ? "1" : "" });
+        }
+      });
+    };
+    advertise();
+    const off = screenEngineService.onHealth(advertise);
+    return () => {
+      active = false;
+      off();
+    };
+  }, [liveKitSessionRef]);
 
   useEffect(() => {
     const session = liveKitSessionRef.current;

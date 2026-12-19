@@ -5,4 +5,6 @@ export {
   stopActiveSystemLoopback,
 } from "./loopback-audio";
 export * from "./constants";
+export { screenEngineService } from "./engine-service";
+export { chooseShareProvider, startEkranShare, EKRAN_CALL_ATTRIBUTE, type ShareRoute } from "./provider-routing";
 export * from "./components/screen-share-modal";

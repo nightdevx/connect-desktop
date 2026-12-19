@@ -1,14 +1,20 @@
-import type { IpcMainInvokeEvent, WebContents } from "electron";
+import { app, screen, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { release } from "node:os";
 import { DesktopApiError } from "../../backend-client";
-import { getScreenEngine } from "../../ekran-engine/instance";
+import { parseWindowsBuild } from "../../ekran-engine/feature";
+import { getScreenEngine, screenFeature } from "../../ekran-engine/instance";
 import type { ScreenEngineManager } from "../../ekran-engine/manager";
-import type { EngineCommand } from "../../../shared/screen-engine-protocol";
+import type { EkranTicket, EkranTicketRequest, ScreenEngineHealth } from "../../../shared/screen-engine-bridge";
+import type { EngineCommand, EngineEvent } from "../../../shared/screen-engine-protocol";
+import { toShareSource, type EngineDisplay } from "../../../shared/screen-engine-source";
 import { handle } from "../handle";
-import { fail, ok } from "../context";
+import { backendClient, fail, ok, withAccessToken } from "../context";
 import {
+  ekranTicketAnswerSchema,
   screenEngineProbeSchema,
   screenEngineStartShareSchema,
   screenEngineStopShareSchema,
+  screenEngineTicketSchema,
   screenEngineUnwatchSchema,
   screenEngineViewerReportSchema,
   screenEngineWatchSchema,
@@ -16,7 +22,8 @@ import {
 
 // The renderer's way to the screen engine (ekran-engine/manager.ts): a few
 // typed commands in, the engine's events and its health out. Share and watch
-// flows (tickets, presets) are the renderer's; this only checks and forwards.
+// flows (presets, which provider) are the renderer's; this checks and forwards,
+// and fetches tickets, which need the account, the OS build and the monitors.
 
 export const SCREEN_ENGINE_EVENT_CHANNEL = "desktop:screen-engine-event";
 export const SCREEN_ENGINE_HEALTH_CHANNEL = "desktop:screen-engine-health";
@@ -24,65 +31,195 @@ export const SCREEN_ENGINE_HEALTH_CHANNEL = "desktop:screen-engine-health";
 export interface ScreenEngineHandlerDeps {
   /** The engine's supervisor; null where there is no engine. */
   getEngine: () => ScreenEngineManager | null;
+  /** Whether this client says `ekran-share` (ekran-engine/feature.ts). */
+  isFeatureEnabled?: () => boolean;
+  windowsBuild?: () => number;
+  /** The monitors, bounds in physical pixels. */
+  displays?: () => EngineDisplay[];
+  requestTicket?: (body: EkranTicketRequest) => Promise<EkranTicket>;
 }
+
+const liveDisplays = (): EngineDisplay[] =>
+  screen.getAllDisplays().map((display) => {
+    const rect = screen.dipToScreenRect(null, display.bounds);
+    return {
+      id: String(display.id),
+      rect: { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.width), h: Math.round(rect.height) },
+    };
+  });
+
+// Module state, not per registration: registerIpcHandlers runs again after a
+// reload, and a second set of listeners on the same manager delivered every
+// event twice.
+//
+// The page that owns the session: the one that last attached or started a
+// share or a watch. Events go to it alone, never to every window.
+let owner: WebContents | null = null;
+const wired = new WeakSet<ScreenEngineManager>();
+// Shares and watches started through here and not yet ended: a crashed engine
+// took them with it, and their owner is told so.
+const liveShares = new Set<string>();
+const liveWatches = new Set<string>();
+
+const deliver = (channel: string, payload: unknown): void => {
+  if (owner?.isDestroyed()) {
+    owner = null;
+  }
+  owner?.send(channel, payload);
+};
+
+const onEngineEvent = (event: EngineEvent): void => {
+  if (event.type === "shareState" && event.state === "ended") {
+    liveShares.delete(event.shareId);
+  } else if (event.type === "watchState" && event.state === "ended") {
+    liveWatches.delete(event.shareId);
+  }
+  deliver(SCREEN_ENGINE_EVENT_CHANNEL, event);
+};
+
+// A crash ends what the engine was running. The manager restarts it, but
+// nothing re-issues a share or a watch: the owner treats them as ended
+// (reason internal) and may start again.
+const onEngineHealth = (health: ScreenEngineHealth): void => {
+  deliver(SCREEN_ENGINE_HEALTH_CHANNEL, health);
+  if (health !== "restarting" && health !== "unhealthy") {
+    return;
+  }
+  for (const shareId of liveShares) {
+    deliver(SCREEN_ENGINE_EVENT_CHANNEL, { type: "shareState", shareId, state: "ended", reason: "internal" });
+  }
+  for (const shareId of liveWatches) {
+    deliver(SCREEN_ENGINE_EVENT_CHANNEL, { type: "watchState", shareId, state: "ended", reason: "internal" });
+  }
+  liveShares.clear();
+  liveWatches.clear();
+};
+
+const unavailable = (): DesktopApiError =>
+  new DesktopApiError("SCREEN_ENGINE_UNAVAILABLE", 503, "Ekran motoru bu sistemde yok.");
+
+// An engine that gave up is not started again by a command: that is a retry
+// loop nobody asked for. It comes back with the next app start.
+const unhealthy = (): DesktopApiError =>
+  new DesktopApiError("SCREEN_ENGINE_UNHEALTHY", 503, "screen engine is unhealthy");
+
+// A plain ws: control connection only in development, against a local server.
+const requireSecureControlUrl = (controlUrl: string): void => {
+  if (app.isPackaged && new URL(controlUrl).protocol !== "wss:") {
+    throw new DesktopApiError("VALIDATION_ERROR", 400, "controlUrl must be a wss URL");
+  }
+};
 
 export function registerScreenEngineHandlers(
   deps: ScreenEngineHandlerDeps = { getEngine: getScreenEngine },
 ): void {
-  // The page that owns the session: the one that last attached or sent a
-  // command. Events go to it alone, never to every window.
-  let owner: WebContents | null = null;
-  const wired = new WeakSet<ScreenEngineManager>();
-
-  const deliver = (channel: string, payload: unknown): void => {
-    if (owner && !owner.isDestroyed()) {
-      owner.send(channel, payload);
-    }
-  };
+  const isFeatureEnabled = deps.isFeatureEnabled ?? (() => screenFeature.isEnabled());
+  const windowsBuild = deps.windowsBuild ?? (() => parseWindowsBuild(release()));
+  const displays = deps.displays ?? liveDisplays;
+  const requestTicket =
+    deps.requestTicket ??
+    ((body: EkranTicketRequest) => withAccessToken((token) => backendClient.media.createEkranTicket(token, body)));
 
   // A manager made after a dispose is a new object: wire each one once.
-  const requireEngine = (sender: WebContents): ScreenEngineManager => {
+  const requireEngine = (): ScreenEngineManager => {
     const engine = deps.getEngine();
     if (!engine) {
-      throw new DesktopApiError("SCREEN_ENGINE_UNAVAILABLE", 503, "Ekran motoru bu sistemde yok.");
+      throw unavailable();
     }
-    owner = sender;
     if (!wired.has(engine)) {
       wired.add(engine);
-      engine.onEvent((event) => deliver(SCREEN_ENGINE_EVENT_CHANNEL, event));
-      engine.onHealth((health) => deliver(SCREEN_ENGINE_HEALTH_CHANNEL, health));
+      engine.onEvent(onEngineEvent);
+      engine.onHealth(onEngineHealth);
     }
     return engine;
   };
 
   // No payload is logged: commands carry tickets and keys.
   const forward =
-    (parse: (payload: unknown) => object, type: EngineCommand["type"]) =>
+    <T extends object>(parse: (payload: unknown) => T, type: EngineCommand["type"], track?: (fields: T) => void) =>
     async (event: IpcMainInvokeEvent, payload: unknown) => {
       try {
         const fields = parse(payload);
-        const engine = requireEngine(event.sender);
+        const engine = requireEngine();
+        if (engine.getHealth() === "unhealthy") {
+          throw unhealthy();
+        }
+        if ("controlUrl" in fields && typeof fields.controlUrl === "string") {
+          requireSecureControlUrl(fields.controlUrl);
+          // A share or a watch: its events go to this page from now on.
+          owner = event.sender;
+        }
         await engine.send({ ...fields, type } as EngineCommand);
+        track?.(fields);
         return ok({ sent: true });
       } catch (error) {
         return fail(error);
       }
     };
 
-  // Subscribes the calling page and answers with the engine's health; starts nothing.
+  // Subscribes the calling page and answers with the engine's health and the
+  // client feature; starts nothing.
   handle("desktop:screen-engine-attach", async (event) => {
     try {
-      return ok({ health: requireEngine(event.sender).getHealth() });
+      const health = requireEngine().getHealth();
+      owner = event.sender;
+      return ok({ health, ekranShare: isFeatureEnabled() });
+    } catch (error) {
+      return fail(error);
+    }
+  });
+
+  // Not logged either: the answer is a credential.
+  handle("desktop:screen-engine-ticket", async (_event, payload: unknown) => {
+    try {
+      const request = screenEngineTicketSchema.parse(payload);
+      if (!isFeatureEnabled()) {
+        throw new DesktopApiError("EKRAN_DISABLED", 403, "ekran-share is off on this client");
+      }
+      const engine = deps.getEngine();
+      if (!engine) {
+        throw unavailable();
+      }
+      if (engine.getHealth() === "unhealthy") {
+        throw unhealthy();
+      }
+      // Mapped before the ticket: a monitor that is gone needs none.
+      const source = request.source ? toShareSource(request.source.id, request.source.displayId, displays()) : null;
+      if (request.source && !source) {
+        throw new DesktopApiError("SCREEN_SOURCE_UNKNOWN", 404, "the picked source is no monitor or window the engine can capture");
+      }
+      const answer = ekranTicketAnswerSchema.parse(
+        await requestTicket({
+          kind: request.kind,
+          room: request.room,
+          ...(request.shareId ? { shareId: request.shareId } : {}),
+          osBuild: windowsBuild(),
+        }),
+      );
+      requireSecureControlUrl(answer.controlUrl);
+      return ok({ ...answer, source });
     } catch (error) {
       return fail(error);
     }
   });
 
   handle("desktop:screen-engine-probe", forward((p) => screenEngineProbeSchema.parse(p ?? {}), "probe"));
-  handle("desktop:screen-engine-start-share", forward((p) => screenEngineStartShareSchema.parse(p), "startShare"));
-  handle("desktop:screen-engine-stop-share", forward((p) => screenEngineStopShareSchema.parse(p), "stopShare"));
-  handle("desktop:screen-engine-watch", forward((p) => screenEngineWatchSchema.parse(p), "watch"));
-  handle("desktop:screen-engine-unwatch", forward((p) => screenEngineUnwatchSchema.parse(p), "unwatch"));
+  handle(
+    "desktop:screen-engine-start-share",
+    forward((p) => screenEngineStartShareSchema.parse(p), "startShare", ({ shareId }) => liveShares.add(shareId)),
+  );
+  handle(
+    "desktop:screen-engine-stop-share",
+    forward((p) => screenEngineStopShareSchema.parse(p), "stopShare", ({ shareId }) => liveShares.delete(shareId)),
+  );
+  handle(
+    "desktop:screen-engine-watch",
+    forward((p) => screenEngineWatchSchema.parse(p), "watch", ({ shareId }) => liveWatches.add(shareId)),
+  );
+  handle(
+    "desktop:screen-engine-unwatch",
+    forward((p) => screenEngineUnwatchSchema.parse(p), "unwatch", ({ shareId }) => liveWatches.delete(shareId)),
+  );
   handle(
     "desktop:screen-engine-viewer-report",
     forward((p) => screenEngineViewerReportSchema.parse(p), "viewerReport"),

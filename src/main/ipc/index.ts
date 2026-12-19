@@ -229,6 +229,7 @@ const IPC_INVOKE_CHANNELS = [
   "desktop:admin-delete-invite",
   "desktop:guilds",
   "desktop:screen-engine-attach",
+  "desktop:screen-engine-ticket",
   "desktop:screen-engine-probe",
   "desktop:screen-engine-start-share",
   "desktop:screen-engine-stop-share",

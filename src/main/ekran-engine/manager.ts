@@ -95,18 +95,19 @@ export class ScreenEngineManager {
   }
 
   /**
-   * Commands sent so far other than `probe`: a share or a watch is using the
-   * engine when this moves. The capability probe reads it to know whether it
-   * may close the engine it started.
+   * Commands sent so far, other than those sent with `counted: false` (the
+   * capability probe's own): someone is using the engine when this moves, a
+   * share, a watch or a probe the renderer asked for. The capability probe
+   * reads it to know whether it may close the engine it started.
    */
   public get commandsSent(): number {
     return this.commands;
   }
 
-  public async send(command: EngineCommand): Promise<void> {
+  public async send(command: EngineCommand, options: { counted?: boolean } = {}): Promise<void> {
     // Counted before the first await: a caller that has the engine and calls
     // send in the same tick is seen by anyone who checks in a later one.
-    if (command.type !== "probe") {
+    if (options.counted !== false) {
       this.commands += 1;
     }
     await this.ensureStarted();

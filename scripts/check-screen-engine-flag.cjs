@@ -10,6 +10,10 @@
 //     it started and leaves one that was already running;
 //   - probe result attached to diagnostics: the media diagnostics get the
 //     probe's adapters without LUID and name, and the reason when it failed;
+//     a backend's free-text reason becomes a fixed code, and a build without
+//     the engine's exe says engine-missing;
+//   - the probe's own command is not counted as engine use, anybody else's
+//     (a renderer probe included) is;
 //   - media diagnostics context carries ekranCaps: the built
 //     desktop:media-diagnostics-context handler (fake electron) answers with
 //     the registered feature's caps, a null before the probe, never undefined.
@@ -45,7 +49,11 @@ const PROBE_CAPS = {
       name: "NVIDIA GeForce RTX 3060 Laptop GPU",
       driverVersion: "570.1",
       isSoftware: false,
-      backends: [{ backend: "nvenc", available: true, caps: { av1: false }, reason: null }],
+      backends: [
+        { backend: "nvenc", available: true, caps: { av1: false }, reason: null },
+        { backend: "vpl", available: false, caps: null, reason: "not implemented yet" },
+        { backend: "mf", available: false, caps: null, reason: "0x887A0005 at C:\\Users\\alice\\driver.dll" },
+      ],
     },
   ],
   software: { backend: "software", available: true, caps: null, reason: null },
@@ -61,8 +69,9 @@ const fakeEngine = (mode, initialHealth = "stopped") => {
   const engine = {
     health: initialHealth,
     sent: [],
+    counted: 0,
     get commandsSent() {
-      return engine.sent.filter((command) => command.type !== "probe").length;
+      return engine.counted;
     },
     getHealth: () => engine.health,
     ensureStarted: async () => {
@@ -75,8 +84,9 @@ const fakeEngine = (mode, initialHealth = "stopped") => {
       if (engine.health === "stopped") engine.setHealth("ready");
       return { type: "ready", version: "0", protocol: 1, pid: 1 };
     },
-    send: async (command) => {
+    send: async (command, options = {}) => {
       engine.sent.push(command);
+      if (options.counted !== false) engine.counted += 1;
       if (mode === "send-fails") throw new Error("screen engine exited");
       if (command.type === "probe" && mode !== "silent") {
         const caps = mode === "error" ? { ...PROBE_CAPS, error: "no d3d11 device C:\\Users\\alice" } : PROBE_CAPS;
@@ -162,6 +172,7 @@ const tests = {
       await feature.probe();
       assert.equal(feature.features(BASE), `${BASE},${EKRAN_FEATURE}`);
       assert.deepEqual(engine.sent.map((c) => c.type), ["probe"]);
+      assert.equal(engine.commandsSent, 0, "the feature's own probe counted as engine use");
       assert.equal(state.disposed, 1, "the engine the probe started was not closed");
       assert.equal(engine.listenerCount(), 0, "the probe left an event listener behind");
       assert.equal(flips, 1);
@@ -293,7 +304,14 @@ const tests = {
       assert.equal(caps.adapters[0].vendorId, 0x10de);
       assert.equal(caps.adapters[0].backends[0].backend, "nvenc");
       assert.equal(caps.software.backend, "software");
+      // free-text backend reasons are fixed codes on the wire
+      assert.deepEqual(
+        caps.adapters[0].backends.map((b) => b.reason),
+        [null, "not-implemented", "unavailable"],
+      );
+      assert.equal(caps.software.reason, null);
       const wire = JSON.stringify(caps);
+      assert.ok(!/alice|0x887A|driver\.dll|implemented yet/.test(wire), "an engine reason text reached the diagnostics");
       assert.ok(!wire.includes("luid") && !wire.includes("RTX 3060"), "adapter LUID or name reached the diagnostics");
       setScreenFeature(feature);
       assert.deepEqual(screenDiagnosticsCaps(), caps);
@@ -307,6 +325,14 @@ const tests = {
       assert.equal(caps.enabled, false);
       assert.equal(caps.error, "engine-error");
       assert.deepEqual(caps.adapters, []);
+    }
+    // a build without the engine's exe: its own code, and nothing is started
+    {
+      const engine = fakeEngine("ok");
+      const { feature } = makeFeature(engine, 22631, { engineInstalled: () => false });
+      await feature.probe();
+      assert.equal(feature.diagnosticsCaps().error, "engine-missing");
+      assert.equal(engine.sent.length, 0);
     }
     {
       const { feature } = makeFeature(fakeEngine("ok"), 18363);

@@ -1,9 +1,12 @@
 import type { DesktopResult } from "@shared/desktop-api-types";
 import type {
+  ScreenEngineAttachAnswer,
   ScreenEngineHealth,
   ScreenEngineProbePayload,
   ScreenEngineStartSharePayload,
   ScreenEngineStopSharePayload,
+  ScreenEngineTicket,
+  ScreenEngineTicketPayload,
   ScreenEngineUnwatchPayload,
   ScreenEngineViewerReportPayload,
   ScreenEngineWatchPayload,
@@ -11,8 +14,9 @@ import type {
 import type { EngineEvent, ProbeResultEvent } from "@shared/screen-engine-protocol";
 
 // The renderer's side of the screen engine bridge (main/ipc/handlers/
-// screen-engine-handlers.ts). Calls resolve a result, never throw; an
-// older preload without the bridge answers DESKTOP_BRIDGE_OUTDATED.
+// screen-engine-handlers.ts). Calls resolve a result, never throw: an
+// older preload without the bridge answers DESKTOP_BRIDGE_OUTDATED, and an
+// invoke that rejects (a channel main does not have) SCREEN_ENGINE_IPC_FAILED.
 
 const bridgeOutdated = {
   ok: false,
@@ -23,24 +27,44 @@ const bridgeOutdated = {
   },
 } satisfies DesktopResult<never>;
 
-type Sent = DesktopResult<{ sent: true }>;
-
 const PROBE_TIMEOUT_MS = 15_000;
 
-const call = <P>(
-  name: "screenEngineStartShare" | "screenEngineStopShare" | "screenEngineWatch" | "screenEngineUnwatch" | "screenEngineViewerReport",
-  payload: P,
-): Promise<Sent> => {
-  const fn = window.desktopApi[name] as ((payload: P) => Promise<Sent>) | undefined;
-  return typeof fn === "function" ? fn(payload) : Promise.resolve(bridgeOutdated as Sent);
+const guarded = async <T>(invoke: () => Promise<DesktopResult<T>>): Promise<DesktopResult<T>> => {
+  try {
+    return await invoke();
+  } catch (error) {
+    return {
+      ok: false,
+      error: {
+        code: "SCREEN_ENGINE_IPC_FAILED",
+        message: error instanceof Error ? error.message : String(error),
+        statusCode: 500,
+      },
+    };
+  }
+};
+
+const call = <P, T = { sent: true }>(
+  name:
+    | "screenEngineAttach"
+    | "screenEngineTicket"
+    | "screenEngineStartShare"
+    | "screenEngineStopShare"
+    | "screenEngineWatch"
+    | "screenEngineUnwatch"
+    | "screenEngineViewerReport",
+  payload?: P,
+): Promise<DesktopResult<T>> => {
+  const fn = window.desktopApi[name] as ((payload?: P) => Promise<DesktopResult<T>>) | undefined;
+  return typeof fn === "function" ? guarded(() => fn(payload)) : Promise.resolve(bridgeOutdated as DesktopResult<T>);
 };
 
 export const screenEngineService = {
-  /** Subscribes this page to engine events and health; resolves the current health. */
-  attach: (): Promise<DesktopResult<{ health: ScreenEngineHealth }>> =>
-    typeof window.desktopApi.screenEngineAttach === "function"
-      ? window.desktopApi.screenEngineAttach()
-      : Promise.resolve(bridgeOutdated as DesktopResult<{ health: ScreenEngineHealth }>),
+  /** Subscribes this page to engine events and health; resolves the health and whether this client says ekran-share. */
+  attach: () => call<never, ScreenEngineAttachAnswer>("screenEngineAttach"),
+
+  /** A share or watch ticket from the backend; any failure means LiveKit. */
+  ticket: (payload: ScreenEngineTicketPayload) => call<ScreenEngineTicketPayload, ScreenEngineTicket>("screenEngineTicket", payload),
 
   startShare: (payload: ScreenEngineStartSharePayload) => call("screenEngineStartShare", payload),
   stopShare: (payload: ScreenEngineStopSharePayload) => call("screenEngineStopShare", payload),
@@ -75,7 +99,7 @@ export const screenEngineService = {
       PROBE_TIMEOUT_MS,
     );
     try {
-      const sent = await screenEngineProbe({ id } satisfies ScreenEngineProbePayload);
+      const sent = await guarded(() => screenEngineProbe({ id } satisfies ScreenEngineProbePayload));
       if (!sent.ok) {
         finish({ ok: false, error: sent.error });
       }
