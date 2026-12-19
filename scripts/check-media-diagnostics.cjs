@@ -209,6 +209,26 @@ assert.ok(
   "startSession no longer merges onto the already-resolved client context",
 );
 
+// --- the screen engine's probe reaches the uploaded client record ------------
+//
+// ekranCaps comes from the main-process context answer; the session hook
+// spreads that answer into setClientContext, and the collector merges the patch
+// whole. A hook that picked fields one by one would drop it silently.
+const sessionHook = read("src/renderer/src/features/livekit/hooks/use-livekit-session.ts");
+assert.ok(
+  /setClientContext\(\{\s*\.\.\.context\.data/.test(sessionHook),
+  "the session hook no longer spreads the context answer into setClientContext: ekranCaps would not reach the upload",
+);
+assert.ok(
+  /public setClientContext\(patch[^)]*\)[^{]*\{\s*this\.client = \{ \.\.\.this\.client, \.\.\.patch \}/.test(collector),
+  "setClientContext no longer merges the whole patch onto the client record",
+);
+assert.ok(/ekranCaps:\s*EkranCaps \| null/.test(shared), "MediaDiagnosticsClient lost its ekranCaps field");
+assert.ok(
+  /ekranCaps:\s*screenDiagnosticsCaps\(\)/.test(read("src/main/ipc/handlers/media-diagnostics-handlers.ts")),
+  "the context handler does not answer with ekranCaps",
+);
+
 // --- the sample cadence is the one actually used ---------------------------
 //
 // This constant sizes the per-session entry budget. It said 10s while the real

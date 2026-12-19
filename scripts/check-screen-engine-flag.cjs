@@ -52,16 +52,26 @@ const PROBE_CAPS = {
   error: null,
 };
 
-// mode: "ok" | "error" | "silent" | "start-fails" | "send-fails"
+// mode: "ok" | "error" | "silent" | "start-fails" | "start-fails-path" |
+// "start-unhealthy" | "send-fails" | "gated" (the probe answers on release()).
+const SPAWN_ERROR = "spawn C:\\Users\\alice\\AppData\\Local\\Programs\\Connect\\ekran-engine.exe ENOENT";
 const fakeEngine = (mode, initialHealth = "stopped") => {
   const eventListeners = new Set();
   const healthListeners = new Set();
   const engine = {
     health: initialHealth,
     sent: [],
+    get commandsSent() {
+      return engine.sent.filter((command) => command.type !== "probe").length;
+    },
     getHealth: () => engine.health,
     ensureStarted: async () => {
       if (mode === "start-fails") throw new Error("screen engine exited before ready");
+      if (mode === "start-fails-path") throw new Error(SPAWN_ERROR);
+      if (mode === "start-unhealthy") {
+        engine.setHealth("unhealthy");
+        throw new Error("cannot run, not restarting");
+      }
       if (engine.health === "stopped") engine.setHealth("ready");
       return { type: "ready", version: "0", protocol: 1, pid: 1 };
     },
@@ -69,12 +79,15 @@ const fakeEngine = (mode, initialHealth = "stopped") => {
       engine.sent.push(command);
       if (mode === "send-fails") throw new Error("screen engine exited");
       if (command.type === "probe" && mode !== "silent") {
-        const caps = mode === "error" ? { ...PROBE_CAPS, error: "no d3d11 device" } : PROBE_CAPS;
-        queueMicrotask(() => {
+        const caps = mode === "error" ? { ...PROBE_CAPS, error: "no d3d11 device C:\\Users\\alice" } : PROBE_CAPS;
+        const answer = () => {
           for (const listener of [...eventListeners]) listener({ type: "probeResult", id: command.id, caps });
-        });
+        };
+        if (mode === "gated") engine.release = answer;
+        else queueMicrotask(answer);
       }
     },
+    release: () => undefined,
     onEvent: (listener) => (eventListeners.add(listener), () => eventListeners.delete(listener)),
     onHealth: (listener) => (healthListeners.add(listener), () => healthListeners.delete(listener)),
     setHealth: (health) => {
@@ -95,11 +108,36 @@ const makeFeature = (engine, build, extra = {}) => {
       engine?.setHealth("stopped");
     },
     windowsBuild: () => build,
+    platform: () => "win32",
     logger: quiet,
     probeTimeoutMs: 50,
     ...extra,
   });
   return { feature, state };
+};
+
+const until = async (condition, what, timeoutMs = 2000) => {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > deadline) assert.fail(`timed out waiting for ${what}`);
+    await sleep(5);
+  }
+};
+
+const WATCH_PAYLOAD = {
+  shareId: "s1",
+  ticket: "t",
+  controlUrl: "ws://example.invalid/ctl",
+  decode: [{ codec: "h264", hw: true, maxW: 3840, maxH: 2160, maxFps: 60 }],
+  viewport: { w: 1280, h: 720, dpr: 1.5, fullscreen: false, pip: false, refreshHz: 60 },
+};
+
+// The screen engine IPC handlers over this fake engine.
+const loadHandlers = (_channel, engine) => {
+  const invoke = loadBuilt("dist/main/ipc/handlers/screen-engine-handlers.js", "registerScreenEngineHandlers", {
+    getEngine: () => engine,
+  });
+  return { invoke };
 };
 
 const tests = {
@@ -152,13 +190,32 @@ const tests = {
     }
 
     // A probe that failed in any way: no token.
-    for (const mode of ["error", "silent", "start-fails", "send-fails"]) {
+    const REASONS = {
+      error: "engine-error",
+      silent: "timeout",
+      "start-fails": "start-failed",
+      "start-fails-path": "start-failed",
+      "start-unhealthy": "unhealthy",
+      "send-fails": "send-failed",
+    };
+    for (const [mode, reason] of Object.entries(REASONS)) {
       const engine = fakeEngine(mode);
-      const { feature, state } = makeFeature(engine, 22631);
+      const lines = [];
+      const { feature, state } = makeFeature(engine, 22631, {
+        logger: { ...quiet, warn: (...args) => lines.push(args.join(" ")) },
+      });
       let flips = 0;
       feature.onChange(() => (flips += 1));
       await feature.probe();
       assert.equal(flips, 0, `${mode}: a failed probe told the sockets to reconnect`);
+      const caps = feature.diagnosticsCaps();
+      assert.equal(caps.error, reason, `${mode}: wrong reason code`);
+      // Only the fixed code is uploaded; the full message stays in the local log.
+      assert.ok(!/alice|Users|AppData|ENOENT|d3d11/.test(JSON.stringify(caps)), `${mode}: a path or message reached the caps`);
+      assert.ok(lines.some((line) => line.includes(reason)), `${mode}: nothing logged locally`);
+      if (mode === "start-fails-path") {
+        assert.ok(lines.some((line) => line.includes("alice")), "the local log lost the full spawn message");
+      }
       assert.equal(feature.features(BASE), BASE, `${mode}: token present after a failed probe`);
       assert.equal(state.disposed, 1, `${mode}: engine left running`);
       assert.equal(engine.listenerCount(), 0, `${mode}: listener left behind`);
@@ -169,6 +226,38 @@ const tests = {
       const { feature } = makeFeature(null, 22631);
       await feature.probe();
       assert.equal(feature.features(BASE), BASE);
+    }
+
+    // Off Windows: no engine start, and the reason is the OS, not "build 0".
+    {
+      const engine = fakeEngine("ok");
+      const lines = [];
+      const { feature } = makeFeature(engine, 0, {
+        platform: () => "darwin",
+        logger: { ...quiet, warn: (...args) => lines.push(args.join(" ")) },
+      });
+      await feature.probe();
+      assert.equal(feature.features(BASE), BASE);
+      assert.equal(engine.sent.length, 0);
+      assert.equal(feature.diagnosticsCaps().error, "unsupported-os");
+      assert.ok(!lines.some((line) => /build 0/.test(line)), "off Windows the log blames build 0");
+    }
+
+    // A share or watch started during the probe keeps the engine alive: the probe
+    // does not close it. Driven through the real IPC handler with this fake engine.
+    {
+      const engine = fakeEngine("gated");
+      const { feature, state } = makeFeature(engine, 22631);
+      const { invoke } = loadHandlers("desktop:screen-engine-watch", engine);
+      const probing = feature.probe();
+      await until(() => engine.release !== undefined && engine.sent.some((c) => c.type === "probe"), "the probe command");
+      const answer = await invoke("desktop:screen-engine-watch", WATCH_PAYLOAD);
+      assert.equal(answer.ok, true, JSON.stringify(answer));
+      assert.ok(engine.sent.some((c) => c.type === "watch"), "the watch did not reach the engine");
+      engine.release();
+      await probing;
+      assert.equal(feature.features(BASE), `${BASE},${EKRAN_FEATURE}`, "the probe result was lost");
+      assert.equal(state.disposed, 0, "the probe closed an engine a watch was using");
     }
 
     // An engine somebody else already runs is not closed by the probe.
@@ -216,7 +305,7 @@ const tests = {
       await feature.probe();
       const caps = feature.diagnosticsCaps();
       assert.equal(caps.enabled, false);
-      assert.match(caps.error, /no d3d11 device/);
+      assert.equal(caps.error, "engine-error");
       assert.deepEqual(caps.adapters, []);
     }
     {
@@ -224,14 +313,18 @@ const tests = {
       await feature.probe();
       const caps = feature.diagnosticsCaps();
       assert.equal(caps.enabled, false);
-      assert.match(caps.error, /19041/);
+      assert.equal(caps.error, "unsupported-os");
     }
   },
 };
 
-// The built handler, with an electron that answers every call with nothing.
-const loadDiagnosticsContextHandler = () => {
-  const handlers = new Map();
+// A built handler module, loaded with an electron that answers every call with
+// nothing; `register` is the name of its export that registers the channels.
+// One fake electron for every load: modules are cached, and the handle() helper
+// keeps the ipcMain of the first load it saw. Registering the same channel again
+// replaces the listener, so each test registers its own engine.
+const handlers = new Map();
+const loadBuilt = (relativePath, registerName, ...registerArgs) => {
   const fakeElectron = {
     ipcMain: { handle: (channel, listener) => handlers.set(channel, listener), on: () => undefined },
     app: {
@@ -253,16 +346,21 @@ const loadDiagnosticsContextHandler = () => {
     return request === "electron" ? fakeElectron : originalLoad.call(this, request, ...rest);
   };
   try {
-    const { registerMediaDiagnosticsHandlers } = require(
-      path.join(__dirname, "..", "dist/main/ipc/handlers/media-diagnostics-handlers.js"),
-    );
-    registerMediaDiagnosticsHandlers();
+    require(path.join(__dirname, "..", relativePath))[registerName](...registerArgs);
   } finally {
     Module._load = originalLoad;
   }
-  const listener = handlers.get("desktop:media-diagnostics-context");
-  assert.ok(listener, "the context handler was not registered");
-  return () => listener({ senderFrame: { url: "file:///app/index.html" } });
+  return (channel, payload) => {
+    const listener = handlers.get(channel);
+    assert.ok(listener, `${channel} was not registered`);
+    const page = { isDestroyed: () => false, send: () => undefined };
+    return listener({ sender: page, senderFrame: { url: "file:///app/index.html" } }, payload);
+  };
+};
+
+const loadDiagnosticsContextHandler = () => {
+  const invoke = loadBuilt("dist/main/ipc/handlers/media-diagnostics-handlers.js", "registerMediaDiagnosticsHandlers");
+  return () => invoke("desktop:media-diagnostics-context");
 };
 
 tests["media diagnostics context carries ekranCaps"] = async () => {

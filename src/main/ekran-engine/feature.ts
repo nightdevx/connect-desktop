@@ -1,4 +1,4 @@
-import type { EkranCaps } from "../../shared/media-diagnostics";
+import type { EkranCaps, EkranProbeReason } from "../../shared/media-diagnostics";
 import type { ProbeResultEvent } from "../../shared/screen-engine-protocol";
 import type { ScreenEngineHealth, ScreenEngineLogger, ScreenEngineManager } from "./manager";
 
@@ -12,6 +12,8 @@ export const EKRAN_FEATURE = "ekran-share";
 /** Windows 10 2004, the first build the capture API the engine needs runs on. */
 export const MIN_WINDOWS_BUILD = 19041;
 
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
 const PROBE_TIMEOUT_MS = 10_000;
 const LOG_PREFIX = "[ekran-feature]";
 
@@ -21,13 +23,26 @@ export const parseWindowsBuild = (release: string): number => {
   return Number.isInteger(build) ? build : 0;
 };
 
-type ProbeEngine = Pick<ScreenEngineManager, "ensureStarted" | "send" | "onEvent" | "onHealth" | "getHealth">;
+type ProbeEngine = Pick<ScreenEngineManager, "ensureStarted" | "send" | "onEvent" | "onHealth" | "getHealth" | "commandsSent">;
+
+// A probe that did not work, with the fixed code that goes into the diagnostics.
+// The message stays in the local log: a spawn error holds the engine's path.
+class ProbeFailure extends Error {
+  public constructor(
+    public readonly reason: EkranProbeReason,
+    detail: string,
+  ) {
+    super(detail);
+  }
+}
 
 export interface ScreenFeatureDeps {
   getEngine: () => ProbeEngine | null;
   /** Closes the engine; the next getEngine() makes a fresh one. */
   disposeEngine: () => Promise<void>;
   windowsBuild: () => number;
+  /** Defaults to process.platform. */
+  platform?: () => string;
   logger?: ScreenEngineLogger;
   probeTimeoutMs?: number;
 }
@@ -96,7 +111,8 @@ export class ScreenFeature {
 
   /**
    * Runs the engine's probe once (a second call returns the first), keeps the
-   * result and closes the engine again unless someone else had it running.
+   * result and closes the engine again, unless someone else had it running or
+   * used it while the probe ran (a share or a watch started meanwhile).
    * Never rejects: a failure is a log line and no token.
    */
   public probe(): Promise<void> {
@@ -107,42 +123,51 @@ export class ScreenFeature {
   private async runProbe(): Promise<void> {
     const log = this.deps.logger ?? console;
     const windowsBuild = this.deps.windowsBuild();
-    const fail = (error: string): void => {
-      log.warn(LOG_PREFIX, `no ${EKRAN_FEATURE}: ${error}`);
-      this.caps = { enabled: false, windowsBuild, error, adapters: [], software: null };
+    const fail = (reason: EkranProbeReason, detail: string): void => {
+      log.warn(LOG_PREFIX, `no ${EKRAN_FEATURE}: ${reason} (${detail})`);
+      this.caps = { enabled: false, windowsBuild, error: reason, adapters: [], software: null };
     };
+    if ((this.deps.platform ?? (() => process.platform))() !== "win32") {
+      fail("unsupported-os", "not Windows");
+      return;
+    }
     if (windowsBuild < MIN_WINDOWS_BUILD) {
-      fail(`windows build ${windowsBuild} is older than ${MIN_WINDOWS_BUILD}`);
+      fail("unsupported-os", `windows build ${windowsBuild} is older than ${MIN_WINDOWS_BUILD}`);
       return;
     }
     const engine = this.deps.getEngine();
     if (!engine) {
-      fail("no engine on this system");
+      fail("unsupported-os", "no engine on this system");
       return;
     }
     this.watch(engine);
     const wasRunning = engine.getHealth() !== "stopped";
+    const commandsBefore = engine.commandsSent;
     try {
-      await engine.ensureStarted();
+      try {
+        await engine.ensureStarted();
+      } catch (error) {
+        throw new ProbeFailure(engine.getHealth() === "unhealthy" ? "unhealthy" : "start-failed", messageOf(error));
+      }
       const result = await this.askProbe(engine);
       if (result.caps.error) {
-        fail(`engine probe reported: ${result.caps.error}`);
-      } else {
-        // The adapter's LUID and name stay out: not needed to read a probe.
-        this.caps = {
-          enabled: false,
-          windowsBuild,
-          error: null,
-          adapters: result.caps.adapters.map(({ luid: _luid, name: _name, ...adapter }) => adapter),
-          software: result.caps.software,
-        };
-        this.probeOk = true;
-        log.info(LOG_PREFIX, `${EKRAN_FEATURE} available`);
+        throw new ProbeFailure("engine-error", result.caps.error);
       }
+      // The adapter's LUID and name stay out: not needed to read a probe.
+      this.caps = {
+        enabled: false,
+        windowsBuild,
+        error: null,
+        adapters: result.caps.adapters.map(({ luid: _luid, name: _name, ...adapter }) => adapter),
+        software: result.caps.software,
+      };
+      this.probeOk = true;
+      log.info(LOG_PREFIX, `${EKRAN_FEATURE} available`);
     } catch (error) {
-      fail(error instanceof Error ? error.message : String(error));
+      fail(error instanceof ProbeFailure ? error.reason : "engine-error", messageOf(error));
     } finally {
-      if (!wasRunning) {
+      // Another command since the probe began: that engine is in use now.
+      if (!wasRunning && engine.commandsSent === commandsBefore) {
         await this.deps.disposeEngine().catch(() => undefined);
       }
       this.notifyIfChanged();
@@ -152,7 +177,7 @@ export class ScreenFeature {
   private askProbe(engine: ProbeEngine): Promise<ProbeResultEvent> {
     const id = "feature-probe";
     return new Promise<ProbeResultEvent>((resolve, reject) => {
-      const timer = setTimeout(() => done(() => reject(new Error("probe timed out"))), this.deps.probeTimeoutMs ?? PROBE_TIMEOUT_MS);
+      const timer = setTimeout(() => done(() => reject(new ProbeFailure("timeout", "probe timed out"))), this.deps.probeTimeoutMs ?? PROBE_TIMEOUT_MS);
       const off = engine.onEvent((event) => {
         if (event.type === "probeResult" && event.id === id) {
           done(() => resolve(event));
@@ -163,7 +188,7 @@ export class ScreenFeature {
         off();
         settle();
       };
-      engine.send({ type: "probe", id }).catch((error: unknown) => done(() => reject(error)));
+      engine.send({ type: "probe", id }).catch((error: unknown) => done(() => reject(new ProbeFailure("send-failed", messageOf(error)))));
     });
   }
 }

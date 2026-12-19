@@ -130,12 +130,24 @@ export interface MediaDiagnosticsPrefs {
  * The adapters lose their LUID and name: the vendor and device ids say which
  * card it was, and nothing here names the person.
  */
+export type EkranProbeReason =
+  | "start-failed"
+  | "timeout"
+  | "send-failed"
+  | "unhealthy"
+  | "unsupported-os"
+  | "engine-error";
+
 export interface EkranCaps {
   /** Whether this client said `ekran-share` at the time of the report. */
   enabled: boolean;
   windowsBuild: number;
-  /** Why the probe did not give a usable result; null when it did. */
-  error: string | null;
+  /**
+   * Why the probe did not give a usable result; null when it did. A fixed code:
+   * the engine's or the system's own message can hold a path with the user's
+   * name, so it stays in the local log.
+   */
+  error: EkranProbeReason | null;
   adapters: Omit<AdapterProbe, "luid" | "name">[];
   software: BackendProbe | null;
 }

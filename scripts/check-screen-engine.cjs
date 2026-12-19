@@ -149,6 +149,10 @@ test("restarts engine within 3s after crash", async () => {
   // Commands go to the new process.
   await manager.send({ type: "probe", id: "p" });
   await waitFor(() => events.some((event) => event.type === "probeResult" && event.id === "p"), 1000, "probeResult");
+  // The capability probe reads this to know a share or watch is using the engine.
+  assert.equal(manager.commandsSent, 0, "a probe counted as engine use");
+  await manager.send({ type: "startShare", id: "c1", shareId: "s1" });
+  assert.equal(manager.commandsSent, 1, "a share command was not counted");
   await manager.dispose();
 });
 

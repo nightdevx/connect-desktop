@@ -33,6 +33,14 @@ const { WebSocketServer } = require("ws");
 
 const projectRoot = path.join(__dirname, "..");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Polls instead of sleeping a guessed time: resolves as soon as it holds.
+const until = async (condition, what, timeoutMs = 3000) => {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    assert.ok(Date.now() < deadline, `timed out waiting for ${what}`);
+    await sleep(5);
+  }
+};
 
 const fakeSender = (id) => {
   const sent = [];
@@ -259,11 +267,11 @@ const main = async () => {
     await hub.start("lobby", sender, "token");
     assert.equal(server.requests[0].url.searchParams.get("features"), "guilds,ekran-share", "the socket did not announce the list main sent");
     hub.setFeatures("guilds,ekran-share");
-    await sleep(200);
+    // Nothing to wait for when nothing happens: a short grace only.
+    await sleep(100);
     assert.equal(server.connections[0].readyState, 1, "an unchanged list dropped the socket");
     hub.setFeatures("guilds");
-    await sleep(300);
-    assert.notEqual(server.connections[0].readyState, 1, "a changed list kept the socket announcing the old one");
+    await until(() => server.connections[0].readyState !== 1, "the socket to drop after a changed list");
     await hub.start("lobby", sender, "token");
     assert.equal(server.requests.at(-1).url.searchParams.get("features"), "guilds", "the redial announced the old list");
     hub.stopAll();

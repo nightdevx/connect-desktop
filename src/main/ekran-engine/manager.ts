@@ -55,6 +55,7 @@ export class ScreenEngineManager {
   // Rejects the pending restart, so dispose() during the gap settles its waiters.
   private cancelRestart: ((error: Error) => void) | null = null;
   private disposed = false;
+  private commands = 0;
   private readonly restoreHooks = new Set<RestoreHook>();
   private readonly eventListeners = new Set<(event: EngineEvent) => void>();
   private readonly healthListeners = new Set<(health: ScreenEngineHealth) => void>();
@@ -93,7 +94,21 @@ export class ScreenEngineManager {
     return this.starting;
   }
 
+  /**
+   * Commands sent so far other than `probe`: a share or a watch is using the
+   * engine when this moves. The capability probe reads it to know whether it
+   * may close the engine it started.
+   */
+  public get commandsSent(): number {
+    return this.commands;
+  }
+
   public async send(command: EngineCommand): Promise<void> {
+    // Counted before the first await: a caller that has the engine and calls
+    // send in the same tick is seen by anyone who checks in a later one.
+    if (command.type !== "probe") {
+      this.commands += 1;
+    }
     await this.ensureStarted();
     const child = this.child;
     if (!child) {
