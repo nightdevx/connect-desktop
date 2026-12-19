@@ -19,6 +19,8 @@
 //     the server's order, a reconnect resumes with since=<last seq>, a delta
 //     with no list under it drops the socket, and a page joining a live socket
 //     is handed the list;
+//   - the feature list main sends is what the socket announces (?features=), and
+//     a changed list drops open sockets so the renderer redials with it;
 //   - a close says its code (1012: the server restarting).
 //
 //   node scripts/check-stream-hub.cjs
@@ -246,6 +248,26 @@ const main = async () => {
     const last = sender2.framesOn(STREAM_EVENT_CHANNELS.lobby).at(-1);
     assert.equal(last.status, "closed", "probe kept a socket that never answered");
     await silent.close();
+  }
+
+  // --- features: main's list reaches the next connect; a change redials --------
+  {
+    const server = await startServer({ pong: true });
+    const hub = new StreamHub(server.url);
+    const sender = fakeSender(9);
+    hub.setFeatures("guilds,ekran-share");
+    await hub.start("lobby", sender, "token");
+    assert.equal(server.requests[0].url.searchParams.get("features"), "guilds,ekran-share", "the socket did not announce the list main sent");
+    hub.setFeatures("guilds,ekran-share");
+    await sleep(200);
+    assert.equal(server.connections[0].readyState, 1, "an unchanged list dropped the socket");
+    hub.setFeatures("guilds");
+    await sleep(300);
+    assert.notEqual(server.connections[0].readyState, 1, "a changed list kept the socket announcing the old one");
+    await hub.start("lobby", sender, "token");
+    assert.equal(server.requests.at(-1).url.searchParams.get("features"), "guilds", "the redial announced the old list");
+    hub.stopAll();
+    await server.close();
   }
 
   // --- 404 (proxy during an outage), expired token ---------------------------

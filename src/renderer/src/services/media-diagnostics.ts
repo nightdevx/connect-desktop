@@ -44,6 +44,7 @@ const emptyClient = (): MediaDiagnosticsClient => ({
   hardwareSvcCodec: null,
   gpuDevices: null,
   encodeCapabilities: null,
+  ekranCaps: null,
   audioInputCount: null,
   audioOutputCount: null,
 });

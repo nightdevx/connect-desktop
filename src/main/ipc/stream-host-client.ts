@@ -62,6 +62,9 @@ export class StreamHostClient {
     // Runs before every start, ahead of the socket: context.ts restores the
     // account's presence there, so the connect does not announce "online".
     private readonly beforeStart?: (accessToken: string) => Promise<void>,
+    // The feature list the sockets announce; read at each host start and again
+    // by refreshFeatures().
+    private readonly getFeatures?: () => string,
   ) {}
 
   /**
@@ -129,6 +132,17 @@ export class StreamHostClient {
     this.child?.postMessage({ type: "probe" } satisfies StreamHostRequest);
   }
 
+  /** The feature list changed: sockets already open reconnect with the new one. */
+  public refreshFeatures(): void {
+    this.sendFeatures(this.child);
+  }
+
+  private sendFeatures(child: UtilityProcess | null): void {
+    if (child && this.getFeatures) {
+      child.postMessage({ type: "features", features: this.getFeatures() } satisfies StreamHostRequest);
+    }
+  }
+
   /** On quit: the host goes with the app and is not restarted. */
   public dispose(): void {
     this.disposed = true;
@@ -166,6 +180,7 @@ export class StreamHostClient {
     });
     this.child = child;
     this.spawnedAt = Date.now();
+    this.sendFeatures(child);
     child.on("message", (reply: StreamHostReply) => this.settle(reply));
     child.once("exit", (code) => this.onExit(child, code));
     // A new host has no ports yet; messages posted before it is up are queued.

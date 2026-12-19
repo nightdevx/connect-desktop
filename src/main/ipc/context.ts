@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { BrowserWindow } from "electron";
 import { BackendClient, DesktopApiError } from "../backend-client";
+import { getClientFeatures } from "../clients/base-client";
 import { backendBaseUrl } from "../config";
 import { StreamHostClient } from "./stream-host-client";
 import { SessionStore } from "../session-store";
@@ -51,6 +52,7 @@ export const streamHub = new StreamHostClient(
   join(__dirname, "../stream-host-process.js"),
   backendBaseUrl,
   restorePresence,
+  getClientFeatures,
 );
 
 export const getWindowFromSender = (sender: Electron.WebContents): BrowserWindow => {

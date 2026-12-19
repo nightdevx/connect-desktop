@@ -4,6 +4,7 @@ import type {
   OutboundTrackStats,
   TransportStats,
 } from "./media-stats";
+import type { AdapterProbe, BackendProbe } from "./screen-engine-protocol";
 
 export const MEDIA_DIAGNOSTICS_SCHEMA_VERSION = 3;
 
@@ -124,6 +125,21 @@ export interface MediaDiagnosticsPrefs {
   masterVolumePct: number;
 }
 
+/**
+ * What the screen engine's capability probe found, kept for the diagnostics.
+ * The adapters lose their LUID and name: the vendor and device ids say which
+ * card it was, and nothing here names the person.
+ */
+export interface EkranCaps {
+  /** Whether this client said `ekran-share` at the time of the report. */
+  enabled: boolean;
+  windowsBuild: number;
+  /** Why the probe did not give a usable result; null when it did. */
+  error: string | null;
+  adapters: Omit<AdapterProbe, "luid" | "name">[];
+  software: BackendProbe | null;
+}
+
 export interface MediaDiagnosticsClient {
   appVersion: string;
   platform: string;
@@ -147,6 +163,8 @@ export interface MediaDiagnosticsClient {
    * could take AV1 in hardware comes from here.
    */
   encodeCapabilities: Record<string, string> | null;
+  /** The screen engine's probe; null until it has run (or on a build without it). */
+  ekranCaps: EkranCaps | null;
   audioInputCount: number | null;
   audioOutputCount: number | null;
 }

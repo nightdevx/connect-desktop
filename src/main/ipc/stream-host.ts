@@ -108,6 +108,9 @@ export const createStreamHost = (
       case "probe":
         hub.probe();
         return;
+      case "features":
+        hub.setFeatures(message.features);
+        return;
       case "sender-gone":
         pages.get(message.senderId)?.destroy();
         pages.delete(message.senderId);

@@ -1,4 +1,5 @@
 import type {
+  EkranCaps,
   MediaDiagnosticsBatch,
   MediaDiagnosticsGpu,
   MediaDiagnosticsGpuDevice,
@@ -898,6 +899,7 @@ export interface DesktopApi {
       chromeVersion: string;
       gpu: MediaDiagnosticsGpu;
       gpuDevices: MediaDiagnosticsGpuDevice[];
+      ekranCaps: EkranCaps | null;
     }>
   >;
   initiateCall: (payload: {

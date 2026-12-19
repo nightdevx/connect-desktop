@@ -54,6 +54,7 @@ if (process.env.SENTRY_DSN && !isDev) {
 }
 import { cleanupBeforeAppQuit, registerIpcHandlers } from "./ipc";
 import { streamHub } from "./ipc/context";
+import { scheduleCapabilityProbe, screenFeature } from "./ekran-engine/instance";
 import { installPictureProtocol, registerPictureScheme } from "./picture-protocol";
 import {
   startFreeGamesPoller,
@@ -401,6 +402,7 @@ function createMainWindow(): BrowserWindow {
   }
 
   win.once("ready-to-show", () => {
+    scheduleCapabilityProbe();
     if (startHiddenInTray) {
       startHiddenInTray = false;
       // maximize() would show it, so that waits for the first show.
@@ -505,6 +507,9 @@ if (hasSingleInstanceLock) {
     // directly whether they survived the suspend rather than waiting for the
     // renderer to.
     powerMonitor.on("resume", () => streamHub.probe());
+    // The sockets announce the client's features at connect: when the screen
+    // probe adds or drops `ekran-share`, open ones reconnect with the new list.
+    screenFeature.onChange(() => streamHub.refreshFeatures());
 
     initializeModularUpdater({
       beforeInstall: cleanupBeforeAppQuit,

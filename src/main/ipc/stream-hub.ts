@@ -1,5 +1,5 @@
 import WebSocket from "ws";
-import { CLIENT_FEATURES } from "../clients/base-client";
+import { getClientFeatures } from "../clients/base-client";
 import { awaitSocketOpen } from "./await-socket-open";
 import { LobbyList } from "./lobby-list";
 import { attachPictureUrls } from "../../shared/picture-urls";
@@ -60,6 +60,9 @@ interface Session {
 export class StreamHub {
   private readonly sessions = new Map<number, Session>();
   private readonly senderDestroyBound = new Set<number>();
+  // Told by main (stream-host.ts); this process cannot run the screen probe
+  // behind "ekran-share", so until then the build's own list is used.
+  private features: string | null = null;
   public constructor(
     private readonly backendBaseUrl: string,
     // The desktop's own User-Agent, which `ws` does not send by itself. The
@@ -103,6 +106,22 @@ export class StreamHub {
     session.wanted.delete(kind);
     if (session.wanted.size === 0) {
       this.close(session);
+    }
+  }
+
+  /**
+   * The feature list main says this client has. A live socket announced the old
+   * list at its upgrade, so a change drops them and the renderer reconnects
+   * with the new one (the room list resumes from its seq).
+   */
+  public setFeatures(features: string): void {
+    const changed = this.features !== null && this.features !== features;
+    this.features = features;
+    if (!changed) {
+      return;
+    }
+    for (const session of this.sessions.values()) {
+      session.socket?.terminate();
     }
   }
 
@@ -316,7 +335,7 @@ export class StreamHub {
     url.pathname = "/ws";
     url.search = "";
     url.searchParams.set("access_token", accessToken);
-    url.searchParams.set("features", CLIENT_FEATURES);
+    url.searchParams.set("features", this.features ?? getClientFeatures());
     // The v2 room list (lobby-list.ts). A backend that predates it ignores
     // both and sends v1 snapshots, which LobbyList takes as they are.
     url.searchParams.set("proto", "2");

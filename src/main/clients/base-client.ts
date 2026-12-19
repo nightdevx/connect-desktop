@@ -1,5 +1,6 @@
 import { net } from "electron";
 import { attachPictureUrls } from "../../shared/picture-urls";
+import { withScreenFeature } from "../ekran-engine/feature";
 
 export interface ErrorResponse {
   code?: string;
@@ -107,8 +108,11 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 8_000;
 // about servers, so the backend shows every server the user is in; a client
 // that does not say so sees NIGHT only. "staff-view": platform staff get every
 // server's rooms, to open one without joining. Sockets say it as ?features=.
+// "ekran-share" is not in the fixed list: the screen engine's probe decides it
+// at run time (ekran-engine/feature.ts), so every request asks getClientFeatures().
 export const FEATURES_HEADER = "X-Connect-Features";
-export const CLIENT_FEATURES = "guilds,staff-view";
+const BASE_CLIENT_FEATURES = "guilds,staff-view";
+export const getClientFeatures = (): string => withScreenFeature(BASE_CLIENT_FEATURES);
 
 /** "?guildId=…" for the routes scoped to one server, "" for NIGHT. */
 export const guildQuery = (guildId?: string): string =>
@@ -180,7 +184,7 @@ export class BaseClient {
           signal: controller.signal,
           headers: {
             "Content-Type": "application/json",
-            [FEATURES_HEADER]: CLIENT_FEATURES,
+            [FEATURES_HEADER]: getClientFeatures(),
             ...(init.headers ?? {}),
           },
         }),
@@ -253,7 +257,7 @@ export class BaseClient {
         requestInit({
           ...init,
           signal: controller.signal,
-          headers: { [FEATURES_HEADER]: CLIENT_FEATURES, ...(init.headers ?? {}) },
+          headers: { [FEATURES_HEADER]: getClientFeatures(), ...(init.headers ?? {}) },
         }),
       );
 
