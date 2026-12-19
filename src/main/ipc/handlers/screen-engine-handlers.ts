@@ -1,7 +1,7 @@
 import { app, screen, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { release } from "node:os";
 import { DesktopApiError } from "../../backend-client";
-import { parseWindowsBuild } from "../../ekran-engine/feature";
+import { MIN_WINDOWS_BUILD, parseWindowsBuild } from "../../ekran-engine/feature";
 import { getScreenEngine, screenFeature } from "../../ekran-engine/instance";
 import type { ScreenEngineManager } from "../../ekran-engine/manager";
 import type { EkranTicket, EkranTicketRequest, ScreenEngineHealth } from "../../../shared/screen-engine-bridge";
@@ -240,6 +240,11 @@ export function registerScreenEngineHandlers(
       if (!isFeatureEnabled()) {
         throw new DesktopApiError("EKRAN_DISABLED", 403, "ekran-share is off on this client");
       }
+      // The flag holds this check too; here it keeps a build the engine cannot run on away from the backend.
+      const osBuild = windowsBuild();
+      if (osBuild < MIN_WINDOWS_BUILD) {
+        throw new DesktopApiError("EKRAN_DISABLED", 403, `windows build ${osBuild} is older than ${MIN_WINDOWS_BUILD}`);
+      }
       const engine = deps.getEngine();
       if (!engine) {
         throw unavailable();
@@ -257,7 +262,7 @@ export function registerScreenEngineHandlers(
           kind: request.kind,
           room: request.room,
           ...(request.shareId ? { shareId: request.shareId } : {}),
-          osBuild: windowsBuild(),
+          osBuild,
         }),
       );
       requireSecureControlUrl(answer.controlUrl);

@@ -9,6 +9,10 @@
 //   - falls back on 403: a refused ticket (and a flag that is off, an unhealthy
 //     engine, an answer with a plain ws: control URL in a packaged build) is
 //     LiveKit, silently;
+//   - sends os build: the ticket request carries the OS build main read
+//     (Windows 10 and 11 alike; the backend decides allowWindows10 and the
+//     user list), never one the page made;
+//   - below 19041 uses livekit: main refuses without asking the backend;
 //   - dm falls back when peer lacks feature: in a 1:1 call the other side has
 //     to advertise it, and without the frame key the share stays on LiveKit;
 //   - maps source id to monitor and window: Electron's picker ids become the
@@ -30,6 +34,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const Module = require("node:module");
+const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
@@ -52,6 +57,7 @@ Module._load = function (request, ...rest) {
   return request === "electron" ? fakeElectron : originalLoad.call(this, request, ...rest);
 };
 const { registerScreenEngineHandlers } = require(path.join(projectRoot, "dist/main/ipc/handlers/screen-engine-handlers.js"));
+const { parseWindowsBuild } = require(path.join(projectRoot, "dist/main/ekran-engine/feature.js"));
 const { toShareSource } = require(path.join(projectRoot, "dist/shared/screen-engine-source.js"));
 const { DesktopApiError } = require(path.join(projectRoot, "dist/main/clients/base-client.js"));
 
@@ -265,6 +271,48 @@ const run = async () => {
       mainHarness({ requestTicket: async () => ({ ...ANSWER, shareId: "" }) });
       answer = await invoke("desktop:screen-engine-ticket", PUBLISH);
       assert.equal(answer.ok, false);
+    },
+
+    "sends os build": async () => {
+      // Windows 10 and 11 builds go to the backend as they are; it alone decides
+      // allowWindows10 and the user list (a 403, which is LiveKit above).
+      for (const build of [19041, 19045, 21999, 22000, 26300]) {
+        const state = mainHarness({ windowsBuild: () => build });
+        const answer = await invoke("desktop:screen-engine-ticket", PUBLISH);
+        assert.equal(answer.ok, true, `build ${build}: ${JSON.stringify(answer)}`);
+        assert.equal(state.requests.length, 1);
+        assert.equal(state.requests[0].osBuild, build);
+      }
+      // the default reads the OS, never the page: a page-made osBuild is refused
+      const state = mainHarness({ windowsBuild: undefined });
+      const answer = await invoke("desktop:screen-engine-ticket", PUBLISH);
+      assert.equal(answer.ok, true, JSON.stringify(answer));
+      assert.equal(state.requests[0].osBuild, parseWindowsBuild(os.release()));
+      assert.equal(Number.isInteger(state.requests[0].osBuild), true);
+      state.requests.length = 0;
+      for (const osBuild of [26300, "26300", 0]) {
+        const refused = await invoke("desktop:screen-engine-ticket", { ...PUBLISH, osBuild });
+        assert.equal(refused.ok, false, `osBuild ${osBuild} from the page was accepted`);
+        assert.equal(refused.error.code, "VALIDATION_ERROR");
+      }
+      assert.equal(state.requests.length, 0);
+    },
+
+    "below 19041 uses livekit": async () => {
+      // main: the backend is never asked, whatever the flag says
+      for (const build of [0, 18362, 19040]) {
+        const state = mainHarness({ windowsBuild: () => build });
+        const answer = await invoke("desktop:screen-engine-ticket", PUBLISH);
+        assert.equal(answer.ok, false, `build ${build}`);
+        assert.equal(answer.error.code, "EKRAN_DISABLED");
+        assert.equal(answer.error.statusCode, 403);
+        assert.equal(state.requests.length, 0, `build ${build} reached the backend`);
+      }
+      // renderer: that refusal is a silent LiveKit share
+      const { deps } = routeDeps({
+        ticket: async () => ({ ok: false, error: { code: "EKRAN_DISABLED", message: "x", statusCode: 403 } }),
+      });
+      assert.deepEqual(await chooseShareProvider(SHARE, deps), { provider: "livekit", reason: "ticket" });
     },
 
     "dm falls back when peer lacks feature": async () => {
