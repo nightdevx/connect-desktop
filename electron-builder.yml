@@ -100,6 +100,10 @@ win:
   extraResources:
     - from: native/updater/bin/connect-updater.exe
       to: updater/connect-updater.exe
+    # The screen engine (src/main/ekran-engine), copied from its own repo's
+    # release build by scripts/copy-ekran-engine.mjs.
+    - from: native/ekran-engine/bin/ekran-engine.exe
+      to: ekran/ekran-engine.exe
 nsis:
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico

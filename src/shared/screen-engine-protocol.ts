@@ -1,0 +1,209 @@
+// What main and the screen engine (ekran-engine.exe) say to each other: one
+// JSON object per line, commands on the engine's stdin, events on its stdout.
+//
+// A mirror of the engine's IPC schema, protocol 1. screen-engine-ipc.schema.json
+// next to this file is a copy of the engine's own; scripts/check-screen-engine.cjs
+// compares every type here with it, and scripts/copy-ekran-engine.mjs refuses an
+// engine build whose schema differs from the copy.
+
+export const ENGINE_PROTOCOL_VERSION = 1;
+
+export type CodecName = "h264" | "hevc" | "av1";
+
+/** One codec this machine decodes; passed through to the server unchanged. */
+export interface CodecCap {
+  codec: CodecName;
+  hw: boolean;
+  maxW: number;
+  maxH: number;
+  maxFps: number;
+}
+
+/** The video element: CSS pixels, devicePixelRatio, display mode, refresh rate. */
+export interface Viewport {
+  w: number;
+  h: number;
+  dpr: number;
+  fullscreen: boolean;
+  pip: boolean;
+  refreshHz: number;
+}
+
+export type EngineEndReason =
+  | "stopped"
+  | "sourceClosed"
+  | "ticketRejected"
+  | "serverEnded"
+  | "network"
+  | "deviceLost"
+  | "unsupported"
+  | "internal";
+
+export type ShareSource =
+  // rect: the monitor's bounds in physical pixels (screen.dipToScreenRect).
+  | { kind: "display"; displayId: string; rect: { x: number; y: number; w: number; h: number } }
+  // hwnd in decimal, from Electron's window:<hwnd>:0 source id.
+  | { kind: "window"; hwnd: string };
+
+export interface SharePreset {
+  width: number;
+  height: number;
+  fps: number;
+  maxBitrateKbps: number;
+}
+
+// --- commands (stdin) --------------------------------------------------------
+
+export interface ProbeCommand {
+  type: "probe";
+  id?: string;
+}
+
+export interface StartShareCommand {
+  type: "startShare";
+  id?: string;
+  shareId: string;
+  ticket: string;
+  controlUrl: string;
+  source: ShareSource;
+  preset: SharePreset;
+  audio: boolean;
+  roomKind: "room" | "call";
+  /** DM frame key, base64. Stays in the engine. */
+  e2eeKey?: string | null;
+}
+
+export interface StopShareCommand {
+  type: "stopShare";
+  id?: string;
+  shareId: string;
+}
+
+export interface WatchCommand {
+  type: "watch";
+  id?: string;
+  shareId: string;
+  ticket: string;
+  controlUrl: string;
+  e2eeKey?: string | null;
+  decode: CodecCap[];
+  viewport: Viewport;
+}
+
+export interface UnwatchCommand {
+  type: "unwatch";
+  id?: string;
+  shareId: string;
+}
+
+/** Figures since the previous report, not cumulative. */
+export interface ViewerReportCommand {
+  type: "viewerReport";
+  id?: string;
+  shareId: string;
+  viewport: Viewport;
+  decodeMsP95: number;
+  droppedFrames: number;
+  freezes: number;
+}
+
+export type EngineCommand =
+  | ProbeCommand
+  | StartShareCommand
+  | StopShareCommand
+  | WatchCommand
+  | UnwatchCommand
+  | ViewerReportCommand;
+
+// --- events (stdout) ---------------------------------------------------------
+
+export interface ReadyEvent {
+  type: "ready";
+  version: string;
+  protocol: typeof ENGINE_PROTOCOL_VERSION;
+  pid: number;
+}
+
+export interface BackendProbe {
+  backend: "nvenc" | "vpl" | "mf" | "software";
+  available: boolean;
+  caps: Record<string, unknown> | null;
+  reason: string | null;
+}
+
+export interface AdapterProbe {
+  /** 16 hex digits. */
+  luid: string;
+  vendor: "nvidia" | "intel" | "amd" | "microsoft" | "other";
+  vendorId: number;
+  deviceId: number;
+  name: string;
+  driverVersion: string | null;
+  isSoftware: boolean;
+  backends: BackendProbe[];
+}
+
+export interface ProbeResultEvent {
+  type: "probeResult";
+  id?: string;
+  caps: {
+    adapters: AdapterProbe[];
+    software: BackendProbe;
+    error: string | null;
+  };
+}
+
+// reason is always set when state is "ended".
+export interface ShareStateEvent {
+  type: "shareState";
+  id?: string;
+  shareId: string;
+  state: "starting" | "live" | "reconnecting" | "ended";
+  reason?: EngineEndReason;
+  message?: string;
+}
+
+export interface WatchStateEvent {
+  type: "watchState";
+  id?: string;
+  shareId: string;
+  state: "connecting" | "watching" | "reconnecting" | "ended";
+  reason?: EngineEndReason;
+  message?: string;
+}
+
+export interface StatsEvent {
+  type: "stats";
+  shares: Record<string, unknown>[];
+  watches: Record<string, unknown>[];
+}
+
+export interface PreviewEvent {
+  type: "preview";
+  shareId: string;
+  /** JPEG, base64. */
+  jpeg: string;
+}
+
+export interface WatchersEvent {
+  type: "watchers";
+  shareId: string;
+  userIds: string[];
+}
+
+export interface EngineErrorEvent {
+  type: "error";
+  id?: string;
+  code: "bad_json" | "line_too_long" | "unknown_command" | "invalid_command" | "not_implemented" | "internal";
+  message: string;
+}
+
+export type EngineEvent =
+  | ReadyEvent
+  | ProbeResultEvent
+  | ShareStateEvent
+  | WatchStateEvent
+  | StatsEvent
+  | PreviewEvent
+  | WatchersEvent
+  | EngineErrorEvent;
