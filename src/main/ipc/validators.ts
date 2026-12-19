@@ -784,7 +784,12 @@ const engineSource = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("window"), hwnd: z.string().regex(/^\d{1,20}$/) }).strict(),
 ]);
 
-const engineE2eeKey = z.string().min(1).max(512).nullable().optional();
+// The DM shared secret: base64 of exactly 32 bytes, the only length the engine takes.
+const engineE2eeKey = z
+  .string()
+  .regex(/^[A-Za-z0-9+/]{43}=$/)
+  .nullable()
+  .optional();
 
 export const screenEngineProbeSchema = z.object({ id: engineId.optional() }).strict();
 
@@ -807,7 +812,9 @@ export const screenEngineStartShareSchema = z
     roomKind: z.enum(["room", "call"]),
     e2eeKey: engineE2eeKey,
   })
-  .strict();
+  .strict()
+  // A 1:1 share without its frame key would reach the server unencrypted end to end.
+  .refine((payload) => payload.roomKind !== "call" || !!payload.e2eeKey);
 
 export const screenEngineStopShareSchema = z.object({ id: engineId.optional(), shareId: engineId }).strict();
 

@@ -129,14 +129,15 @@ const run = async () => {
     viewport,
   };
   const report = { shareId: "s1", viewport, decodeMsP95: 4.5, droppedFrames: 0, freezes: 1 };
+  const KEY = Buffer.alloc(32, 1).toString("base64");
   const cases = [
     ["probe", undefined, "probe"],
     ["probe", { id: "p1" }, "probe"],
     ["start-share", startShare, "startShare"],
-    ["start-share", { ...startShare, source: { kind: "window", hwnd: "1234" }, e2eeKey: "a2V5" }, "startShare"],
+    ["start-share", { ...startShare, source: { kind: "window", hwnd: "1234" }, roomKind: "call", e2eeKey: KEY }, "startShare"],
     ["stop-share", { shareId: "s1" }, "stopShare"],
     ["watch", watch, "watch"],
-    ["watch", { ...watch, id: "w1", e2eeKey: "a2V5" }, "watch"],
+    ["watch", { ...watch, id: "w1", e2eeKey: KEY }, "watch"],
     ["watch", { ...watch, e2eeKey: null }, "watch"],
     ["stop-share", { id: "c2", shareId: "s1" }, "stopShare"],
     ["unwatch", { shareId: "s1" }, "unwatch"],
@@ -174,6 +175,9 @@ const run = async () => {
     ["start-share", { ...startShare, source: { kind: "window", hwnd: "1", extra: true } }],
     ["start-share", { ...startShare, roomKind: "lobby" }],
     ["start-share", { ...startShare, audio: "yes" }],
+    ["start-share", { ...startShare, roomKind: "call" }],
+    ["start-share", { ...startShare, roomKind: "call", e2eeKey: Buffer.alloc(16, 1).toString("base64") }],
+    ["watch", { ...watch, e2eeKey: "a2V5" }],
     ["stop-share", {}],
     ["stop-share", { shareId: "x".repeat(65) }],
     ["probe", { id: 5 }],

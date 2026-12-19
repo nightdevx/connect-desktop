@@ -513,6 +513,13 @@ const run = async () => {
         const refused = await invoke("desktop:screen-engine-start-share", { ...payload, extra: KEY });
         assert.equal(refused.ok, false);
         assert.ok(!JSON.stringify(refused).includes(KEY), "an error answer quoted the frame key");
+        const LONG = Buffer.alloc(600, 9).toString("base64");
+        const tooLong = await invoke("desktop:screen-engine-start-share", { ...payload, e2eeKey: LONG });
+        assert.equal(tooLong.ok, false);
+        assert.ok(!JSON.stringify(tooLong).includes(LONG.slice(0, 40)), "an error answer quoted an over-long key");
+        // a call share without its key never reaches the engine
+        assert.equal((await invoke("desktop:screen-engine-start-share", { ...payload, e2eeKey: null })).ok, false);
+        assert.equal(sent.length, 1, "a refused start reached the engine");
         assert.ok(!JSON.stringify(state.requests).includes(KEY), "the frame key went to the backend");
         assert.ok(!captured.some((line) => line.includes(KEY)), "the frame key was logged");
       } finally {

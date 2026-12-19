@@ -67,10 +67,12 @@ export const followEnginePreviews = (
       return;
     }
     // A refusal only means no preview this time, as for a LiveKit share.
-    void post({ lobbyId: share.lobbyId, image }).then((result) => {
-      if (result.ok) {
-        last = { shareId: share.shareId, image, atMs: now() };
-      }
-    });
+    void post({ lobbyId: share.lobbyId, image })
+      .then((result) => {
+        if (result.ok) {
+          last = { shareId: share.shareId, image, atMs: now() };
+        }
+      })
+      .catch(() => undefined);
   });
 };
