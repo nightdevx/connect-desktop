@@ -32,7 +32,15 @@ export interface ScreenEngineOptions {
   restartWindowMs?: number;
   /** On quit: how long an engine gets to leave after stdin closes before it is killed. */
   quitGraceMs?: number;
+  /** Where the manager's own lines and the engine's stderr go. */
+  logger?: ScreenEngineLogger;
 }
+
+export type ScreenEngineLogger = Pick<Console, "info" | "warn" | "error">;
+
+// Exit code for an argument the engine does not know (engine-ipc.md): a
+// restart would fail the same way.
+const EXIT_BAD_ARGUMENTS = 2;
 
 const LOG_PREFIX = "[ekran-engine]";
 
@@ -43,6 +51,8 @@ export class ScreenEngineManager {
   private health: ScreenEngineHealth = "stopped";
   private crashes: number[] = [];
   private restartTimer: NodeJS.Timeout | null = null;
+  // Rejects the pending restart, so dispose() during the gap settles its waiters.
+  private cancelRestart: ((error: Error) => void) | null = null;
   private disposed = false;
   private readonly restoreHooks = new Set<RestoreHook>();
   private readonly eventListeners = new Set<(event: EngineEvent) => void>();
@@ -57,6 +67,7 @@ export class ScreenEngineManager {
       maxRestarts: 5,
       restartWindowMs: 60_000,
       quitGraceMs: 1_000,
+      logger: console,
       ...options,
     };
   }
@@ -116,6 +127,8 @@ export class ScreenEngineManager {
       clearTimeout(this.restartTimer);
       this.restartTimer = null;
     }
+    this.cancelRestart?.(new Error("screen engine disposed"));
+    this.cancelRestart = null;
     this.setHealth("stopped");
     const child = this.child;
     if (!child || child.exitCode !== null || child.signalCode !== null) {
@@ -165,13 +178,20 @@ export class ScreenEngineManager {
 
       // A write to an engine that just died: its exit handles it.
       child.stdin.on("error", () => undefined);
-      createInterface({ input: child.stderr }).on("line", (line) => console.info(LOG_PREFIX, line));
+      createInterface({ input: child.stderr }).on("line", (line) => this.log.info(LOG_PREFIX, line));
       createInterface({ input: child.stdout }).on("line", (line) => {
+        // Closing down: a late ready or event changes nothing.
+        if (this.disposed) {
+          return;
+        }
         let event: EngineEvent;
         try {
           event = JSON.parse(line) as EngineEvent;
         } catch {
-          console.warn(LOG_PREFIX, "dropped a line that is not JSON");
+          event = null as unknown as EngineEvent;
+        }
+        if (typeof event !== "object" || event === null || Array.isArray(event)) {
+          this.log.warn(LOG_PREFIX, "dropped a line that is not a JSON object");
           return;
         }
         if (!ready) {
@@ -186,26 +206,26 @@ export class ScreenEngineManager {
           resolve(event);
           return;
         }
-        for (const listener of this.eventListeners) {
-          listener(event);
-        }
+        this.notify(this.eventListeners, event);
       });
 
       let gone = false;
-      const onGone = (detail: string): void => {
+      const onGone = (detail: string, fatal: boolean): void => {
         if (gone) {
           return;
         }
         gone = true;
         fail(`exited before ready (${detail})`);
-        this.onExit(child, detail);
+        this.onExit(child, detail, fatal);
       };
-      child.once("error", (error) => onGone(error.message));
-      child.once("exit", (code, signal) => onGone(`code ${code ?? signal}`));
+      // A spawn error (no binary, no permission) or a refused argument fails
+      // the same way every time: no restart loop.
+      child.once("error", (error) => onGone(error.message, true));
+      child.once("exit", (code, signal) => onGone(`code ${code ?? signal}`, code === EXIT_BAD_ARGUMENTS));
     });
   }
 
-  private onExit(child: ChildProcessWithoutNullStreams, detail: string): void {
+  private onExit(child: ChildProcessWithoutNullStreams, detail: string, fatal: boolean): void {
     if (this.child !== child) {
       return;
     }
@@ -213,13 +233,13 @@ export class ScreenEngineManager {
     if (this.disposed) {
       return;
     }
-    console.warn(LOG_PREFIX, `exited: ${detail}`);
+    this.log.warn(LOG_PREFIX, `exited: ${detail}`);
 
     const now = Date.now();
     this.crashes = this.crashes.filter((at) => now - at < this.options.restartWindowMs);
     this.crashes.push(now);
-    if (this.crashes.length > this.options.maxRestarts) {
-      console.error(LOG_PREFIX, `gave up after ${this.crashes.length} crashes`);
+    if (fatal || this.crashes.length > this.options.maxRestarts) {
+      this.log.error(LOG_PREFIX, fatal ? "cannot run, not restarting" : `gave up after ${this.crashes.length} crashes`);
       this.starting = null;
       this.setHealth("unhealthy");
       return;
@@ -227,16 +247,13 @@ export class ScreenEngineManager {
 
     this.setHealth("restarting");
     const restart = new Promise<void>((resolve, reject) => {
+      this.cancelRestart = reject;
       this.restartTimer = setTimeout(() => {
         this.restartTimer = null;
-        if (this.disposed) {
-          reject(new Error("screen engine disposed"));
-        } else {
-          resolve();
-        }
+        this.cancelRestart = null;
+        resolve();
       }, this.options.restartDelayMs);
-    })
-      .then(() => this.launch());
+    }).then(() => this.launch());
     this.starting = this.track(restart);
     // After `starting` resolves, not inside it: a hook's own send() waits on it.
     void restart.then(() => this.runRestoreHooks(), () => undefined);
@@ -247,7 +264,7 @@ export class ScreenEngineManager {
       try {
         await hook();
       } catch (error) {
-        console.warn(LOG_PREFIX, "a restore hook failed", error);
+        this.log.warn(LOG_PREFIX, "a restore hook failed", error);
       }
     }
   }
@@ -257,8 +274,21 @@ export class ScreenEngineManager {
       return;
     }
     this.health = health;
-    for (const listener of this.healthListeners) {
-      listener(health);
+    this.notify(this.healthListeners, health);
+  }
+
+  // A listener that throws is logged and skipped; the others still hear it.
+  private notify<T>(listeners: Set<(value: T) => void>, value: T): void {
+    for (const listener of [...listeners]) {
+      try {
+        listener(value);
+      } catch (error) {
+        this.log.warn(LOG_PREFIX, "a listener failed", error);
+      }
     }
+  }
+
+  private get log(): ScreenEngineLogger {
+    return this.options.logger;
   }
 }

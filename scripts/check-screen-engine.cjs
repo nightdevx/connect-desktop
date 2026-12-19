@@ -8,7 +8,14 @@
 //   - gives up after repeated crashes: an engine that dies on every start is
 //     not respawned forever; the manager reports itself unhealthy;
 //   - kills engine on quit: dispose() closes stdin (the engine's signal to
-//     exit), kills one that does not go, and never restarts it;
+//     exit), kills one that does not go, never restarts it, and ignores a
+//     ready that arrives after it started;
+//   - dispose during restart gap rejects pending send: nothing waits forever
+//     on a restart that will not come;
+//   - a silent engine or one with another protocol fails its start and is
+//     killed; lines that are not JSON objects are dropped; a throwing listener
+//     does not stop the others; a missing binary or exit code 2 (bad
+//     arguments) goes straight to unhealthy, with no restart loop;
 //   - protocol types match engine-ipc.schema.json: every command and event
 //     type in the TS mirror has the schema's fields, optionality and literal
 //     values, read from the TypeScript compiler, against the committed copy
@@ -28,14 +35,25 @@ const projectRoot = path.join(__dirname, "..");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const { ScreenEngineManager } = require(path.join(projectRoot, "dist/main/ekran-engine/manager.js"));
 
-// argv[2]: "normal" | "ignore-eof" | "crash-on-start"; argv[3]: a file that
-// gets one line per start.
+// argv[2]: the mode below; argv[3]: a file that gets the pid of every start.
+//   normal          ready at once, answers probe and startShare, leaves on EOF
+//   ignore-eof      as normal, but stays after EOF
+//   crash-on-start  exits 101 at once
+//   bad-args        exits 2 at once, as the engine does for an unknown argument
+//   silent          never says ready
+//   wrong-protocol  says ready with protocol 2
+//   junk-first      writes lines that are not JSON objects, then ready
+//   slow-ready      says ready after 300 ms and stays after EOF
 const FAKE_ENGINE = `
 const mode = process.argv[2];
-if (process.argv[3]) require("node:fs").appendFileSync(process.argv[3], "start\\n");
+if (process.argv[3]) require("node:fs").appendFileSync(process.argv[3], process.pid + "\\n");
 if (mode === "crash-on-start") process.exit(101);
+if (mode === "bad-args") process.exit(2);
 const write = (event) => process.stdout.write(JSON.stringify(event) + "\\n");
-write({ type: "ready", version: "0.0.0-fake", protocol: 1, pid: process.pid });
+const ready = () => write({ type: "ready", version: "0.0.0-fake", protocol: mode === "wrong-protocol" ? 2 : 1, pid: process.pid });
+if (mode === "junk-first") process.stdout.write("null\\n[1]\\n\\"text\\"\\nnot json\\n");
+if (mode === "slow-ready") setTimeout(ready, 300);
+else if (mode !== "silent") ready();
 let buffer = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
@@ -51,10 +69,11 @@ process.stdin.on("data", (chunk) => {
     }
   }
 });
+const stays = mode === "ignore-eof" || mode === "slow-ready" || mode === "silent";
 process.stdin.on("end", () => {
-  if (mode !== "ignore-eof") process.exit(0);
+  if (!stays) process.exit(0);
 });
-if (mode === "ignore-eof") setInterval(() => {}, 1000);
+if (stays) setInterval(() => {}, 1000);
 `;
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ct-screen-engine-"));
@@ -79,8 +98,17 @@ const waitFor = async (predicate, timeoutMs, what) => {
   assert.fail(`timed out waiting for ${what}`);
 };
 
+// The manager's warnings would drown the results; a case that needs them passes its own.
+const silent = { info() {}, warn() {}, error() {} };
 const managerFor = (mode, options = {}, starts) =>
-  new ScreenEngineManager({ command: process.execPath, args: [fakeEngine, mode, ...(starts ? [starts] : [])], ...options });
+  new ScreenEngineManager({
+    command: process.execPath,
+    args: [fakeEngine, mode, ...(starts ? [starts] : [])],
+    logger: silent,
+    ...options,
+  });
+const startsFile = (name) => path.join(tmp, `${name}.txt`);
+const pidsIn = (file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map(Number) : []);
 
 const cases = [];
 const test = (name, run) => cases.push({ name, run });
@@ -125,8 +153,8 @@ test("restarts engine within 3s after crash", async () => {
 });
 
 test("gives up after repeated crashes", async () => {
-  const starts = path.join(tmp, "starts.txt");
-  const countStarts = () => (fs.existsSync(starts) ? fs.readFileSync(starts, "utf8").split("\n").filter(Boolean).length : 0);
+  const starts = startsFile("crash-loop");
+  const countStarts = () => pidsIn(starts).length;
   const manager = managerFor("crash-on-start", { restartDelayMs: 10, maxRestarts: 3, restartWindowMs: 60_000 }, starts);
   await assert.rejects(manager.ensureStarted());
   await waitFor(() => manager.getHealth() === "unhealthy", 5000, "unhealthy");
@@ -159,8 +187,87 @@ test("kills engine on quit", async () => {
   await sleep(200);
   assert.ok(!restarted.includes("restarting"), "a disposed engine was restarted");
 
+  // A ready that arrives after dispose() started changes nothing.
+  const late = managerFor("slow-ready", { quitGraceMs: 600 });
+  const lateStart = late.ensureStarted();
+  await sleep(50);
+  const lateGone = late.dispose();
+  await assert.rejects(lateStart, "a start pending at dispose() did not fail");
+  await lateGone;
+  assert.equal(late.getHealth(), "stopped", "a late ready revived a disposed manager");
+
   // Never started: nothing to do.
   await managerFor("normal").dispose();
+});
+
+test("dispose during restart gap rejects pending send", async () => {
+  const manager = managerFor("normal", { restartDelayMs: 1000 });
+  const { pid } = await manager.ensureStarted();
+  process.kill(pid);
+  await waitFor(() => manager.getHealth() === "restarting", 2000, "restarting");
+  const pending = manager.send({ type: "probe", id: "gap" });
+  const waiting = manager.ensureStarted();
+  const at = Date.now();
+  await manager.dispose();
+  await assert.rejects(pending, /disposed/);
+  await assert.rejects(waiting, /disposed/);
+  assert.ok(Date.now() - at < 500, "pending callers waited for the restart timer");
+});
+
+test("fails a start when the engine does not say ready in time", async () => {
+  const starts = startsFile("silent");
+  const manager = managerFor("silent", { readyTimeoutMs: 300, maxRestarts: 0 }, starts);
+  await assert.rejects(manager.ensureStarted(), /ready in time/);
+  await waitFor(() => manager.getHealth() === "unhealthy", 2000, "unhealthy");
+  await waitFor(() => !isAlive(pidsIn(starts)[0]), 2000, "the silent engine to be killed");
+  await manager.dispose();
+});
+
+test("rejects an engine that speaks another protocol", async () => {
+  const starts = startsFile("wrong-protocol");
+  const manager = managerFor("wrong-protocol", { maxRestarts: 0 }, starts);
+  await assert.rejects(manager.ensureStarted(), /unexpected protocol/);
+  await waitFor(() => !isAlive(pidsIn(starts)[0]), 2000, "the engine to be killed");
+  await manager.dispose();
+});
+
+test("drops lines that are not objects and survives throwing listeners", async () => {
+  const warnings = [];
+  const manager = managerFor("junk-first", { logger: { ...silent, warn: (...args) => warnings.push(args.join(" ")) } });
+  const ready = await manager.ensureStarted();
+  assert.equal(ready.type, "ready", "lines before ready were not skipped");
+  assert.equal(warnings.filter((line) => /not a JSON object/.test(line)).length, 4, "not every bad line was dropped");
+
+  const heard = [];
+  manager.onEvent(() => {
+    throw new Error("listener bug");
+  });
+  manager.onEvent((event) => heard.push(event));
+  manager.onHealth(() => {
+    throw new Error("listener bug");
+  });
+  await manager.send({ type: "probe", id: "after-throw" });
+  await waitFor(() => heard.some((event) => event.id === "after-throw"), 1000, "the second listener");
+  await manager.dispose(); // health "stopped" reaches the throwing listener
+  assert.ok(warnings.some((line) => /a listener failed/.test(line)), "the listener failure was not logged");
+});
+
+test("does not restart an engine that cannot run", async () => {
+  const missing = new ScreenEngineManager({ command: path.join(tmp, "no-such-engine.exe"), logger: silent });
+  const health = [];
+  missing.onHealth((state) => health.push(state));
+  await assert.rejects(missing.ensureStarted());
+  await waitFor(() => missing.getHealth() === "unhealthy", 1000, "unhealthy for a missing binary");
+  assert.ok(!health.includes("restarting"), "a missing binary was restarted");
+  await missing.dispose();
+
+  const starts = startsFile("bad-args");
+  const refused = managerFor("bad-args", { restartDelayMs: 10 }, starts);
+  await assert.rejects(refused.ensureStarted());
+  await waitFor(() => refused.getHealth() === "unhealthy", 1000, "unhealthy for exit code 2");
+  await sleep(200);
+  assert.equal(pidsIn(starts).length, 1, "an engine that refused its arguments was restarted");
+  await refused.dispose();
 });
 
 // --- protocol ----------------------------------------------------------------
@@ -255,9 +362,21 @@ test("protocol types match engine-ipc.schema.json", async () => {
   assert.deepEqual(literalSet(version, "version"), [schema.$defs.ready.properties.protocol.const], "ENGINE_PROTOCOL_VERSION");
 });
 
+// A case whose promise never settles leaves node with nothing to wait for, and
+// node would exit 0 halfway through. Fail unless the loop finished.
+let current = null;
+process.exitCode = 1;
+process.on("beforeExit", () => {
+  if (current) {
+    console.error(`  FAIL  ${current}: hung (a promise never settled)`);
+    process.exit(1);
+  }
+});
+
 (async () => {
   let failed = 0;
   for (const { name, run } of cases) {
+    current = name;
     try {
       await run();
       console.log(`  ok  ${name}`);
@@ -266,7 +385,9 @@ test("protocol types match engine-ipc.schema.json", async () => {
       console.error(`  FAIL  ${name}\n${error.stack}`);
     }
   }
+  current = null;
   fs.rmSync(tmp, { recursive: true, force: true });
   if (failed) process.exit(1);
+  process.exitCode = 0;
   console.log(`screen-engine self-check passed (${cases.length} cases)`);
 })();
