@@ -726,3 +726,114 @@ type _DirectMessageBody = Bound<
   ContractDrift<z.output<typeof sendDirectMessageSchema>, Chat.SendLobbyMessageRequest, "peerUserId">
 >;
 type _EditMessageBody = Bound<ContractDrift<z.output<typeof messageEditSchema>, Chat.EditMessageRequest, "messageId">>;
+
+// --- screen engine bridge ----------------------------------------------------
+// The renderer is less trusted than main: every command is rebuilt from these
+// schemas (strict, so a field the engine does not know is an error, not
+// something passed on). Limits are generous; the engine checks the rest.
+
+const engineText = (max: number) => z.string().min(1).max(max);
+const engineId = engineText(64);
+const engineInt = (min: number, max: number) => z.number().int().min(min).max(max);
+const engineCount = z.number().int().min(0).max(1_000_000_000);
+
+const engineControlUrl = engineText(2048).refine((value) => {
+  try {
+    return ["ws:", "wss:"].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}, "controlUrl must be a ws or wss URL");
+
+const engineViewport = z
+  .object({
+    w: z.number().min(0).max(16384),
+    h: z.number().min(0).max(16384),
+    dpr: z.number().gt(0).max(16),
+    fullscreen: z.boolean(),
+    pip: z.boolean(),
+    refreshHz: z.number().gt(0).max(1000),
+  })
+  .strict();
+
+const engineSource = z.discriminatedUnion("kind", [
+  z
+    .object({
+      kind: z.literal("display"),
+      displayId: engineText(128),
+      rect: z
+        .object({
+          x: engineInt(-100_000, 100_000),
+          y: engineInt(-100_000, 100_000),
+          w: engineInt(1, 100_000),
+          h: engineInt(1, 100_000),
+        })
+        .strict(),
+    })
+    .strict(),
+  z.object({ kind: z.literal("window"), hwnd: z.string().regex(/^\d{1,20}$/) }).strict(),
+]);
+
+const engineE2eeKey = z.string().min(1).max(512).nullable().optional();
+
+export const screenEngineProbeSchema = z.object({ id: engineId.optional() }).strict();
+
+export const screenEngineStartShareSchema = z
+  .object({
+    id: engineId.optional(),
+    shareId: engineId,
+    ticket: engineText(4096),
+    controlUrl: engineControlUrl,
+    source: engineSource,
+    preset: z
+      .object({
+        width: engineInt(1, 8192),
+        height: engineInt(1, 8192),
+        fps: engineInt(1, 60),
+        maxBitrateKbps: engineInt(1, 200_000),
+      })
+      .strict(),
+    audio: z.boolean(),
+    roomKind: z.enum(["room", "call"]),
+    e2eeKey: engineE2eeKey,
+  })
+  .strict();
+
+export const screenEngineStopShareSchema = z.object({ id: engineId.optional(), shareId: engineId }).strict();
+
+export const screenEngineWatchSchema = z
+  .object({
+    id: engineId.optional(),
+    shareId: engineId,
+    ticket: engineText(4096),
+    controlUrl: engineControlUrl,
+    e2eeKey: engineE2eeKey,
+    decode: z
+      .array(
+        z
+          .object({
+            codec: z.enum(["h264", "hevc", "av1"]),
+            hw: z.boolean(),
+            maxW: engineInt(1, 16384),
+            maxH: engineInt(1, 16384),
+            maxFps: engineInt(1, 240),
+          })
+          .strict(),
+      )
+      .max(8),
+    viewport: engineViewport,
+  })
+  .strict();
+
+export const screenEngineUnwatchSchema = screenEngineStopShareSchema;
+
+export const screenEngineViewerReportSchema = z
+  .object({
+    id: engineId.optional(),
+    shareId: engineId,
+    viewport: engineViewport,
+    decodeMsP95: z.number().min(0).max(100_000),
+    droppedFrames: engineCount,
+    freezes: engineCount,
+  })
+  .strict();

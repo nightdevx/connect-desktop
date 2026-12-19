@@ -1,0 +1,241 @@
+#!/usr/bin/env node
+// Handler unit tests for the screen engine IPC bridge
+// (src/main/ipc/handlers/screen-engine-handlers.ts), run against the built
+// handler with a fake manager and a fake electron (no engine, no window).
+//
+//   - registers exactly the channels listed in IPC_INVOKE_CHANNELS;
+//   - refuses a call from a page that is not the app's own;
+//   - validation: wrong shapes, unknown fields, bad URLs and out of range
+//     numbers are a VALIDATION_ERROR and nothing reaches the engine;
+//   - forwarding: a valid payload reaches manager.send with the right `type`
+//     and only its known fields;
+//   - events and health go to the attached page only, not to other pages;
+//     a destroyed page gets nothing;
+//   - no engine (off Windows) is a typed error; no payload is logged.
+//
+//   node scripts/check-screen-engine-ipc.cjs   (after build:main)
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const Module = require("node:module");
+const path = require("node:path");
+
+const projectRoot = path.join(__dirname, "..");
+
+// --- fake electron -----------------------------------------------------------
+const handlers = new Map();
+const fakeElectron = {
+  ipcMain: {
+    handle: (channel, listener) => handlers.set(channel, listener),
+    removeHandler: (channel) => handlers.delete(channel),
+    on: () => undefined,
+    removeAllListeners: () => undefined,
+  },
+  app: { isPackaged: false, getAppPath: () => projectRoot, getPath: () => projectRoot, getVersion: () => "0.0.0" },
+  BrowserWindow: { getAllWindows: () => [], fromWebContents: () => null },
+};
+const originalLoad = Module._load;
+Module._load = function (request, ...rest) {
+  return request === "electron" ? fakeElectron : originalLoad.call(this, request, ...rest);
+};
+
+const { registerScreenEngineHandlers, SCREEN_ENGINE_EVENT_CHANNEL, SCREEN_ENGINE_HEALTH_CHANNEL } = require(
+  path.join(projectRoot, "dist/main/ipc/handlers/screen-engine-handlers.js"),
+);
+
+// --- fakes -------------------------------------------------------------------
+const makeEngine = () => {
+  const engine = {
+    sent: [],
+    health: "ready",
+    eventListeners: new Set(),
+    healthListeners: new Set(),
+    getHealth: () => engine.health,
+    send: async (command) => {
+      engine.sent.push(command);
+    },
+    onEvent: (l) => (engine.eventListeners.add(l), () => engine.eventListeners.delete(l)),
+    onHealth: (l) => (engine.healthListeners.add(l), () => engine.healthListeners.delete(l)),
+    emit: (event) => engine.eventListeners.forEach((l) => l(event)),
+    emitHealth: (health) => engine.healthListeners.forEach((l) => l(health)),
+  };
+  return engine;
+};
+const makePage = () => {
+  const page = { messages: [], destroyed: false };
+  page.isDestroyed = () => page.destroyed;
+  page.send = (channel, payload) => page.messages.push([channel, payload]);
+  return page;
+};
+const APP_URL = "file:///app/index.html";
+const invoke = (channel, payload, page = defaultPage, url = APP_URL) =>
+  handlers.get(channel)({ sender: page, senderFrame: { url } }, payload);
+
+let engine = makeEngine();
+const defaultPage = makePage();
+const logged = [];
+for (const level of ["log", "info", "warn", "error"]) {
+  console[level] = (...args) => logged.push(args.join(" "));
+}
+
+const run = async () => {
+  registerScreenEngineHandlers({ getEngine: () => engine });
+
+  // registration matches the list in index.ts
+  const indexSource = fs.readFileSync(path.join(projectRoot, "src/main/ipc/index.ts"), "utf8");
+  const listed = [...indexSource.match(/IPC_INVOKE_CHANNELS = \[([\s\S]*?)\] as const/)[1].matchAll(/"(desktop:screen-engine-[^"]+)"/g)].map(
+    (m) => m[1],
+  );
+  assert.deepEqual([...handlers.keys()].sort(), listed.sort(), "registered channels equal the listed ones");
+  assert.equal(listed.length, 7);
+  assert.ok(indexSource.includes("registerScreenEngineHandlers();"), "registerIpcHandlers calls it");
+
+  // untrusted sender
+  await assert.rejects(async () => invoke("desktop:screen-engine-probe", {}, defaultPage, "https://evil.example/"), /refused/);
+  assert.equal(engine.sent.length, 0);
+
+  // valid payloads
+  const viewport = { w: 1280, h: 720, dpr: 1.5, fullscreen: false, pip: false, refreshHz: 60 };
+  const startShare = {
+    id: "c1",
+    shareId: "s1",
+    ticket: "SECRET-TICKET",
+    controlUrl: "wss://example.invalid/ctl",
+    source: { kind: "display", displayId: "d0", rect: { x: 0, y: 0, w: 1920, h: 1080 } },
+    preset: { width: 1920, height: 1080, fps: 60, maxBitrateKbps: 8000 },
+    audio: true,
+    roomKind: "room",
+    e2eeKey: null,
+  };
+  const watch = {
+    shareId: "s1",
+    ticket: "SECRET-TICKET",
+    controlUrl: "ws://example.invalid/ctl",
+    decode: [{ codec: "h264", hw: true, maxW: 3840, maxH: 2160, maxFps: 60 }],
+    viewport,
+  };
+  const report = { shareId: "s1", viewport, decodeMsP95: 4.5, droppedFrames: 0, freezes: 1 };
+  const cases = [
+    ["probe", undefined, "probe"],
+    ["probe", { id: "p1" }, "probe"],
+    ["start-share", startShare, "startShare"],
+    ["start-share", { ...startShare, source: { kind: "window", hwnd: "1234" }, e2eeKey: "a2V5" }, "startShare"],
+    ["stop-share", { shareId: "s1" }, "stopShare"],
+    ["watch", watch, "watch"],
+    ["unwatch", { shareId: "s1" }, "unwatch"],
+    ["viewer-report", report, "viewerReport"],
+  ];
+  for (const [name, payload, type] of cases) {
+    engine.sent.length = 0;
+    const result = await invoke(`desktop:screen-engine-${name}`, payload);
+    assert.equal(result.ok, true, `${name} accepted: ${JSON.stringify(result)}`);
+    assert.equal(engine.sent.length, 1);
+    assert.deepEqual(engine.sent[0], { ...(payload ?? {}), type }, `${name} forwarded with its type`);
+  }
+
+  // a `type` from the renderer cannot choose the command
+  engine.sent.length = 0;
+  let result = await invoke("desktop:screen-engine-stop-share", { shareId: "s1", type: "startShare" });
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "VALIDATION_ERROR");
+  assert.equal(engine.sent.length, 0);
+
+  // rejected shapes: nothing reaches the engine
+  const bad = [
+    ["start-share", undefined],
+    ["start-share", "text"],
+    ["start-share", null],
+    ["start-share", { ...startShare, extra: 1 }],
+    ["start-share", { ...startShare, ticket: "" }],
+    ["start-share", { ...startShare, controlUrl: "https://example.invalid" }],
+    ["start-share", { ...startShare, controlUrl: "not a url" }],
+    ["start-share", { ...startShare, preset: { ...startShare.preset, fps: 120 } }],
+    ["start-share", { ...startShare, preset: { ...startShare.preset, width: 1.5 } }],
+    ["start-share", { ...startShare, source: { kind: "window", hwnd: "0x10" } }],
+    ["start-share", { ...startShare, source: { kind: "display", displayId: "d0", rect: { x: 0, y: 0, w: 0, h: 5 } } }],
+    ["start-share", { ...startShare, source: { kind: "window", hwnd: "1", extra: true } }],
+    ["start-share", { ...startShare, roomKind: "lobby" }],
+    ["start-share", { ...startShare, audio: "yes" }],
+    ["stop-share", {}],
+    ["stop-share", { shareId: "x".repeat(65) }],
+    ["probe", { id: 5 }],
+    ["probe", { other: 1 }],
+    ["watch", { ...watch, decode: [{ codec: "vp9", hw: true, maxW: 1, maxH: 1, maxFps: 1 }] }],
+    ["watch", { ...watch, decode: Array(9).fill(watch.decode[0]) }],
+    ["watch", { ...watch, viewport: { ...viewport, dpr: 0 } }],
+    ["watch", { ...watch, viewport: { ...viewport, extra: 1 } }],
+    ["viewer-report", { ...report, droppedFrames: -1 }],
+    ["viewer-report", { ...report, freezes: 1.5 }],
+    ["viewer-report", { ...report, decodeMsP95: "fast" }],
+    ["unwatch", { shareId: 7 }],
+  ];
+  for (const [name, payload] of bad) {
+    const label = `${name} ${JSON.stringify(payload)}`.slice(0, 90);
+    const outcome = await invoke(`desktop:screen-engine-${name}`, payload);
+    assert.equal(outcome.ok, false, `rejected: ${label}`);
+    assert.equal(outcome.error.code, "VALIDATION_ERROR", `typed error: ${label}`);
+  }
+  assert.equal(engine.sent.length, 0, "no invalid command reached the engine");
+
+  // an engine error comes back as a result, not a throw
+  engine.send = async () => {
+    throw new Error("screen engine exited");
+  };
+  result = await invoke("desktop:screen-engine-stop-share", { shareId: "s1" });
+  assert.equal(result.ok, false);
+  assert.match(result.error.message, /exited/);
+  engine.send = async (command) => void engine.sent.push(command);
+
+  // events: only the attached page hears them
+  const other = makePage();
+  const attached = await invoke("desktop:screen-engine-attach", undefined, defaultPage);
+  assert.deepEqual(attached, { ok: true, data: { health: "ready" } });
+  const event = { type: "shareState", shareId: "s1", state: "live" };
+  engine.emit(event);
+  engine.emitHealth("restarting");
+  assert.deepEqual(defaultPage.messages.slice(-2), [
+    [SCREEN_ENGINE_EVENT_CHANNEL, event],
+    [SCREEN_ENGINE_HEALTH_CHANNEL, "restarting"],
+  ]);
+  assert.equal(other.messages.length, 0, "a page that never attached hears nothing");
+
+  // a second page that attaches takes over; the first one stops hearing
+  await invoke("desktop:screen-engine-attach", undefined, other);
+  const before = defaultPage.messages.length;
+  engine.emit(event);
+  assert.equal(defaultPage.messages.length, before);
+  assert.deepEqual(other.messages, [[SCREEN_ENGINE_EVENT_CHANNEL, event]]);
+  assert.equal(engine.eventListeners.size, 1, "the manager is wired once");
+
+  // a destroyed page is skipped
+  other.destroyed = true;
+  engine.emit(event);
+  assert.equal(other.messages.length, 1);
+
+  // a new manager (after a dispose) is wired too
+  const second = makeEngine();
+  engine = second;
+  const fresh = makePage();
+  await invoke("desktop:screen-engine-attach", undefined, fresh);
+  second.emit(event);
+  assert.deepEqual(fresh.messages, [[SCREEN_ENGINE_EVENT_CHANNEL, event]]);
+
+  // no engine on this system
+  registerScreenEngineHandlers({ getEngine: () => null });
+  result = await invoke("desktop:screen-engine-probe", {});
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "SCREEN_ENGINE_UNAVAILABLE");
+  result = await invoke("desktop:screen-engine-attach");
+  assert.equal(result.error.code, "SCREEN_ENGINE_UNAVAILABLE");
+
+  assert.ok(!logged.some((line) => line.includes("SECRET-TICKET")), "a ticket never reaches a log line");
+  process.stdout.write("screen-engine-ipc self-check passed\n");
+};
+
+run().then(
+  () => process.exit(0),
+  (error) => {
+    console.error = () => undefined;
+    process.stderr.write(`${error.stack || error}\n`);
+    process.exit(1);
+  },
+);

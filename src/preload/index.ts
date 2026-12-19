@@ -11,6 +11,8 @@ const USER_DIRECTORY_EVENT_CHANNEL = "desktop:user-directory-event";
 const WINDOW_STATE_EVENT_CHANNEL = "desktop:window-state-changed";
 const SYSTEM_RESUMED_EVENT_CHANNEL = "desktop:system-resumed";
 const UPDATE_EVENT_CHANNEL = "desktop:update-event";
+const SCREEN_ENGINE_EVENT_CHANNEL = "desktop:screen-engine-event";
+const SCREEN_ENGINE_HEALTH_CHANNEL = "desktop:screen-engine-health";
 const SESSION_EXPIRED_CHANNEL = "desktop:session-expired";
 const EMAIL_VERIFICATION_REQUIRED_CHANNEL = "desktop:email-verification-required";
 
@@ -54,6 +56,8 @@ const subscribeLobbyStream = createFanOut<never>(LOBBY_STREAM_EVENT_CHANNEL);
 const subscribeUserDirectory = createFanOut<never>(USER_DIRECTORY_EVENT_CHANNEL);
 const subscribeDirectMessages = createFanOut<never>(DIRECT_MESSAGES_EVENT_CHANNEL);
 const subscribeSystemResumed = createFanOut<never>(SYSTEM_RESUMED_EVENT_CHANNEL);
+const subscribeScreenEngineEvent = createFanOut<never>(SCREEN_ENGINE_EVENT_CHANNEL);
+const subscribeScreenEngineHealth = createFanOut<never>(SCREEN_ENGINE_HEALTH_CHANNEL);
 
 // The three streams' events come straight from the stream host, the utility
 // process that holds their sockets, over a MessagePort: main is not on the
@@ -351,6 +355,16 @@ const desktopApi: DesktopApi = {
     ipcRenderer.invoke("desktop:window-attention", payload),
   getWindowState: async () => ipcRenderer.invoke("desktop:window-state"),
   onSystemResumed: (listener) => subscribeSystemResumed(listener),
+  screenEngineAttach: async () => ipcRenderer.invoke("desktop:screen-engine-attach"),
+  screenEngineProbe: async (payload) => ipcRenderer.invoke("desktop:screen-engine-probe", payload),
+  screenEngineStartShare: async (payload) => ipcRenderer.invoke("desktop:screen-engine-start-share", payload),
+  screenEngineStopShare: async (payload) => ipcRenderer.invoke("desktop:screen-engine-stop-share", payload),
+  screenEngineWatch: async (payload) => ipcRenderer.invoke("desktop:screen-engine-watch", payload),
+  screenEngineUnwatch: async (payload) => ipcRenderer.invoke("desktop:screen-engine-unwatch", payload),
+  screenEngineViewerReport: async (payload) =>
+    ipcRenderer.invoke("desktop:screen-engine-viewer-report", payload),
+  onScreenEngineEvent: (listener) => subscribeScreenEngineEvent(listener),
+  onScreenEngineHealth: (listener) => subscribeScreenEngineHealth(listener),
   onWindowStateChanged: (listener) => {
     const wrappedListener = (
       _event: Electron.IpcRendererEvent,

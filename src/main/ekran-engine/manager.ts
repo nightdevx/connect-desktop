@@ -6,6 +6,7 @@ import {
   type EngineEvent,
   type ReadyEvent,
 } from "../../shared/screen-engine-protocol";
+import type { ScreenEngineHealth } from "../../shared/screen-engine-bridge";
 
 // Supervises the screen engine (ekran-engine.exe): spawns it, checks its
 // `ready` handshake, passes commands and events, restarts it when it dies and
@@ -15,7 +16,7 @@ import {
 // Shaped like ipc/stream-host-client.ts: a crash fails nothing silently, a new
 // process comes after a short delay, and a crash loop is not respawned forever.
 
-export type ScreenEngineHealth = "stopped" | "starting" | "ready" | "restarting" | "unhealthy";
+export type { ScreenEngineHealth };
 
 /** Runs after a restarted engine's handshake: re-issue the commands it lost. */
 export type RestoreHook = () => void | Promise<void>;

@@ -71,6 +71,16 @@ import type {
 } from "./minigames";
 import type { MusicCatalog, MusicDJ, MusicState } from "./music";
 import type { WatchSnapshot, WatchState } from "./watch";
+import type {
+  ScreenEngineHealth,
+  ScreenEngineProbePayload,
+  ScreenEngineStartSharePayload,
+  ScreenEngineStopSharePayload,
+  ScreenEngineUnwatchPayload,
+  ScreenEngineViewerReportPayload,
+  ScreenEngineWatchPayload,
+} from "./screen-engine-bridge";
+import type { EngineEvent } from "./screen-engine-protocol";
 
 export interface ApiErrorPayload {
   code: string;
@@ -1081,6 +1091,19 @@ export interface DesktopApi {
   onFreeGamesUpdated: (
     listener: (snapshot: FreeGamesSnapshot) => void,
   ) => () => void;
+  // The screen engine bridge. attach() subscribes this page to the engine's
+  // events and health (they go to the attached page only) and answers with the
+  // current health. A command is accepted once main has handed it to the
+  // engine; its outcome comes back as an event.
+  screenEngineAttach: () => Promise<DesktopResult<{ health: ScreenEngineHealth }>>;
+  screenEngineProbe: (payload?: ScreenEngineProbePayload) => Promise<DesktopResult<{ sent: true }>>;
+  screenEngineStartShare: (payload: ScreenEngineStartSharePayload) => Promise<DesktopResult<{ sent: true }>>;
+  screenEngineStopShare: (payload: ScreenEngineStopSharePayload) => Promise<DesktopResult<{ sent: true }>>;
+  screenEngineWatch: (payload: ScreenEngineWatchPayload) => Promise<DesktopResult<{ sent: true }>>;
+  screenEngineUnwatch: (payload: ScreenEngineUnwatchPayload) => Promise<DesktopResult<{ sent: true }>>;
+  screenEngineViewerReport: (payload: ScreenEngineViewerReportPayload) => Promise<DesktopResult<{ sent: true }>>;
+  onScreenEngineEvent: (listener: (event: EngineEvent) => void) => () => void;
+  onScreenEngineHealth: (listener: (health: ScreenEngineHealth) => void) => () => void;
   onHotkey: (listener: (event: DesktopHotkeyEvent) => void) => () => void;
   getWindowState: () => Promise<DesktopResult<DesktopWindowState>>;
   onWindowStateChanged: (

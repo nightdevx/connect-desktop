@@ -8,6 +8,7 @@ import { registerMusicHandlers } from "./handlers/music-handlers";
 import { registerWatchHandlers } from "./handlers/watch-handlers";
 import { registerMediaDiagnosticsHandlers } from "./handlers/media-diagnostics-handlers";
 import { registerGuildHandlers } from "./handlers/guild-handlers";
+import { registerScreenEngineHandlers } from "./handlers/screen-engine-handlers";
 import {
   streamHub,
   getSessionStore,
@@ -227,6 +228,13 @@ const IPC_INVOKE_CHANNELS = [
   "desktop:admin-create-invite",
   "desktop:admin-delete-invite",
   "desktop:guilds",
+  "desktop:screen-engine-attach",
+  "desktop:screen-engine-probe",
+  "desktop:screen-engine-start-share",
+  "desktop:screen-engine-stop-share",
+  "desktop:screen-engine-watch",
+  "desktop:screen-engine-unwatch",
+  "desktop:screen-engine-viewer-report",
 ] as const;
 
 const clearIpcInvokeHandlers = (): void => {
@@ -267,6 +275,7 @@ export function registerIpcHandlers(): void {
   registerWatchHandlers();
   registerMediaDiagnosticsHandlers();
   registerGuildHandlers();
+  registerScreenEngineHandlers();
 
   // Every page load asks for its port to the stream host (see the preload).
   // A listener rather than a handler: the answer is a port, posted back.
