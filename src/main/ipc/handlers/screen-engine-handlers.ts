@@ -63,6 +63,8 @@ const wired = new WeakSet<ScreenEngineManager>();
 const liveShares = new Set<string>();
 const liveWatches = new Set<string>();
 
+// The manager commands last went to; live shares and watches run on it.
+let currentEngine: ScreenEngineManager | null = null;
 // Unhooks the current owner's page listeners.
 let releaseOwner: (() => void) | null = null;
 // The feature-change subscription of the last registration.
@@ -72,10 +74,17 @@ let releaseFeatureChange: (() => void) | null = null;
 // kill) or closed: its shares and watches go with it. The new page knows
 // nothing of them and has no stop button, so an engine left running would
 // keep broadcasting the screen.
-const endOwnerSessions = (engine: ScreenEngineManager): void => {
+const endOwnerSessions = (): void => {
   releaseOwner?.();
   releaseOwner = null;
   owner = null;
+  // The engine of the moment, not the one at attach: the probe can have closed
+  // that one and a share started on a new one since. Nothing live: no engine
+  // is touched (or started).
+  const engine = currentEngine;
+  if (!engine || (liveShares.size === 0 && liveWatches.size === 0)) {
+    return;
+  }
   for (const shareId of liveShares) {
     void engine.send({ type: "stopShare", shareId }).catch(() => undefined);
   }
@@ -86,16 +95,16 @@ const endOwnerSessions = (engine: ScreenEngineManager): void => {
   liveWatches.clear();
 };
 
-const setOwner = (page: WebContents, engine: ScreenEngineManager): void => {
+const setOwner = (page: WebContents): void => {
   if (page === owner) {
     return;
   }
   releaseOwner?.();
   owner = page;
-  const onGone = (): void => endOwnerSessions(engine);
+  const onGone = (): void => endOwnerSessions();
   const onNavigation = (details: { isMainFrame: boolean; isSameDocument: boolean }): void => {
     if (details.isMainFrame && !details.isSameDocument) {
-      endOwnerSessions(engine);
+      endOwnerSessions();
     }
   };
   page.on("render-process-gone", onGone);
@@ -179,6 +188,7 @@ export function registerScreenEngineHandlers(
     if (!engine) {
       throw unavailable();
     }
+    currentEngine = engine;
     if (!wired.has(engine)) {
       wired.add(engine);
       engine.onEvent(onEngineEvent);
@@ -200,7 +210,7 @@ export function registerScreenEngineHandlers(
         if ("controlUrl" in fields && typeof fields.controlUrl === "string") {
           requireSecureControlUrl(fields.controlUrl);
           // A share or a watch: its events go to this page from now on.
-          setOwner(event.sender, engine);
+          setOwner(event.sender);
         }
         await engine.send({ ...fields, type } as EngineCommand);
         track?.(fields);
@@ -216,7 +226,7 @@ export function registerScreenEngineHandlers(
     try {
       const engine = requireEngine();
       const health = engine.getHealth();
-      setOwner(event.sender, engine);
+      setOwner(event.sender);
       return ok({ health, ekranShare: isFeatureEnabled() });
     } catch (error) {
       return fail(error);

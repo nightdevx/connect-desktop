@@ -18,8 +18,9 @@
 //   - an unhealthy engine gets no command (no restart behind the user's back),
 //     and a crash ends the shares and watches it was running (reason internal);
 //   - the owner's page crashing, navigating (a reload) or closing stops its
-//     shares and watches; a new owner inherits none, and a page that is no
-//     longer the owner is not watched;
+//     shares and watches, on the engine they run on even if it was replaced
+//     after attach; a new owner inherits none, a page with nothing live sends
+//     nothing, and a page that is no longer the owner is not watched;
 //   - a flag flip with no health change still reaches the owner as a health event.
 //
 //   node scripts/check-screen-engine-ipc.cjs   (after build:main)
@@ -354,6 +355,38 @@ const run = async () => {
     gone.emitHealth("restarting");
     assert.deepEqual(reloaded.messages, [[SCREEN_ENGINE_HEALTH_CHANNEL, "restarting"]], `${name}: the new owner inherited stale shares`);
   }
+  // the engine was swapped after attach (the probe closed A, the share runs on
+  // B): the page going away stops the share on B
+  for (const [name, fire] of Object.entries(pageEvents)) {
+    const first = makeEngine();
+    engine = first;
+    const swapped = makePage();
+    await invoke("desktop:screen-engine-attach", undefined, swapped);
+    first.send = async () => {
+      throw new Error("screen engine disposed");
+    };
+    const second = makeEngine();
+    engine = second;
+    await invoke("desktop:screen-engine-start-share", { ...startShare, shareId: "sb" }, swapped);
+    fire(swapped);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(
+      second.sent.filter((c) => c.type === "stopShare"),
+      [{ type: "stopShare", shareId: "sb" }],
+      `${name}: the stop went to the closed engine, the share on the new one kept running`,
+    );
+  }
+  // nothing live: a page going away touches no engine
+  {
+    const idle = makeEngine();
+    engine = idle;
+    const idlePage = makePage();
+    await invoke("desktop:screen-engine-attach", undefined, idlePage);
+    idlePage.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(idle.sent.length, 0, "a page without shares sent commands on its way out");
+  }
+
   // a page that is no longer the owner is unhooked
   {
     const handover = makeEngine();
