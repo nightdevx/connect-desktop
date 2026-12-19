@@ -9,12 +9,16 @@
 //     recovers, and onChange fires for each flip. The probe closes an engine
 //     it started and leaves one that was already running;
 //   - probe result attached to diagnostics: the media diagnostics get the
-//     probe's adapters without LUID and name, and the reason when it failed.
+//     probe's adapters without LUID and name, and the reason when it failed;
+//   - media diagnostics context carries ekranCaps: the built
+//     desktop:media-diagnostics-context handler (fake electron) answers with
+//     the registered feature's caps, a null before the probe, never undefined.
 //
 // A fake engine stands in for the manager: nothing is spawned or captured.
 //
 //   node scripts/check-screen-engine-flag.cjs   (after build:main)
 const assert = require("node:assert/strict");
+const Module = require("node:module");
 const path = require("node:path");
 
 const {
@@ -151,7 +155,10 @@ const tests = {
     for (const mode of ["error", "silent", "start-fails", "send-fails"]) {
       const engine = fakeEngine(mode);
       const { feature, state } = makeFeature(engine, 22631);
+      let flips = 0;
+      feature.onChange(() => (flips += 1));
       await feature.probe();
+      assert.equal(flips, 0, `${mode}: a failed probe told the sockets to reconnect`);
       assert.equal(feature.features(BASE), BASE, `${mode}: token present after a failed probe`);
       assert.equal(state.disposed, 1, `${mode}: engine left running`);
       assert.equal(engine.listenerCount(), 0, `${mode}: listener left behind`);
@@ -220,6 +227,59 @@ const tests = {
       assert.match(caps.error, /19041/);
     }
   },
+};
+
+// The built handler, with an electron that answers every call with nothing.
+const loadDiagnosticsContextHandler = () => {
+  const handlers = new Map();
+  const fakeElectron = {
+    ipcMain: { handle: (channel, listener) => handlers.set(channel, listener), on: () => undefined },
+    app: {
+      getVersion: () => "0.0.0",
+      getGPUFeatureStatus: () => ({}),
+      getGPUInfo: async () => ({ gpuDevice: [] }),
+      getPath: () => process.cwd(),
+      isPackaged: false,
+      getAppPath: () => process.cwd(),
+      on: () => undefined,
+      whenReady: () => new Promise(() => undefined),
+    },
+    BrowserWindow: { getAllWindows: () => [], fromWebContents: () => null },
+    dialog: {},
+    net: {},
+  };
+  const originalLoad = Module._load;
+  Module._load = function (request, ...rest) {
+    return request === "electron" ? fakeElectron : originalLoad.call(this, request, ...rest);
+  };
+  try {
+    const { registerMediaDiagnosticsHandlers } = require(
+      path.join(__dirname, "..", "dist/main/ipc/handlers/media-diagnostics-handlers.js"),
+    );
+    registerMediaDiagnosticsHandlers();
+  } finally {
+    Module._load = originalLoad;
+  }
+  const listener = handlers.get("desktop:media-diagnostics-context");
+  assert.ok(listener, "the context handler was not registered");
+  return () => listener({ senderFrame: { url: "file:///app/index.html" } });
+};
+
+tests["media diagnostics context carries ekranCaps"] = async () => {
+  const ask = loadDiagnosticsContextHandler();
+  setScreenFeature(null);
+  let answer = await ask();
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.ok("ekranCaps" in answer.data && answer.data.ekranCaps === null, "ekranCaps is not null before the probe");
+
+  const { feature } = makeFeature(fakeEngine("ok"), 22631);
+  setScreenFeature(feature);
+  await feature.probe();
+  answer = await ask();
+  assert.notEqual(answer.data.ekranCaps, undefined, "ekranCaps missing from the context answer");
+  assert.equal(answer.data.ekranCaps.enabled, true);
+  assert.equal(answer.data.ekranCaps.adapters[0].vendorId, 0x10de);
+  setScreenFeature(null);
 };
 
 (async () => {
