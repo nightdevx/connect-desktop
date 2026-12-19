@@ -596,6 +596,33 @@ for (const verdict of deriveVerdicts(
   assert.equal(diagnosticsEntryBytes({ name: "ğ" }), 13, "entry size must count UTF-8 bytes, as the server does");
 }
 
+// --- own screen-share engine fields (schema v4) ---------------------------
+{
+  const diag = require(path.join(projectRoot, "dist", "shared", "media-diagnostics.js"));
+  const summary = diag.accumulateEkranStats(
+    diag.accumulateEkranStats(
+      null,
+      [{ encoder: "nvenc", codec: "h264", encodeMs: 4, fps: 60, bitrateBps: 8e6, estimateBps: 9e6, lossPct: 1, fecPct: 5, nacks: 3, ltrRecoveries: 1, keyFrames: 2 }],
+      [],
+    ),
+    [{ encodeMs: 6, fps: 58, nacks: 7 }],
+    [{ decodeMs: 2, frameIntervalMs: 16, freezeMs: 120, freezes: 1 }],
+  );
+  assert.equal(summary.engine.encoder, "nvenc", "ekran summary lost the encoder name");
+  assert.equal(summary.engine.codec, "h264", "ekran summary lost the codec");
+  assert.equal(summary.engine.encodeMs.n, 2, "ekran encode ms is not accumulated");
+  assert.equal(summary.engine.encodeMs.max, 6, "ekran encode ms max is wrong");
+  assert.equal(summary.engine.nacks, 7, "ekran counters must keep the latest value");
+  assert.equal(summary.engine.keyFrames, 2, "ekran counter dropped when a later row omits it");
+  assert.equal(summary.viewer.freezeMs, 120, "ekran viewer freeze ms missing");
+  assert.equal(diag.accumulateEkranStats(null, [], []), null, "an empty stats event must leave the summary empty");
+  assert.ok(shared.includes("ekran?:"), "MediaDiagnosticsSummary lost the ekran field");
+  assert.ok(collector.includes("ekran: this.ekran"), "buildSummary no longer carries the ekran fields");
+  assert.ok(shared.includes("ekranCaps: EkranCaps | null"), "client lost ekranCaps");
+  assert.ok(Number(tsVersion[1]) >= 4, "ekran fields need schema v4");
+  console.log("summary includes ekran fields: ok");
+}
+
 console.log(
   `media-diagnostics self-check passed (schema v${tsVersion[1]}, ${tags.length} problem tags, ${crossRepo})`,
 );
