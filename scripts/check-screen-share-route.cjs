@@ -17,7 +17,11 @@
 //   - falls back when the engine share never goes live: an ended state, a
 //     refused command or a timeout before `live` is false, and a timed-out
 //     share is stopped;
-//   - engine service calls never throw: a rejected invoke is a typed failure.
+//   - engine service calls never throw: a rejected invoke is a typed failure;
+//   - call attributes: with the flag off no setAttributes is ever sent; a
+//     re-created session's call room still gets ct.ekran at connect; a flag
+//     flip reaches a call room that is up, with no health event, and a key is
+//     withdrawn only where it was sent.
 //
 // Main's half runs from the tsc build with a fake electron; the renderer's
 // half is built with Vite, as the other renderer checks do.
@@ -51,7 +55,7 @@ const { registerScreenEngineHandlers } = require(path.join(projectRoot, "dist/ma
 const { toShareSource } = require(path.join(projectRoot, "dist/shared/screen-engine-source.js"));
 const { DesktopApiError } = require(path.join(projectRoot, "dist/main/clients/base-client.js"));
 
-const page = { isDestroyed: () => false, send: () => undefined };
+const page = { isDestroyed: () => false, send: () => undefined, on: () => undefined, off: () => undefined };
 const invoke = (channel, payload) => handlers.get(channel)({ sender: page, senderFrame: { url: "file:///app/index.html" } }, payload);
 
 const DISPLAYS = [
@@ -96,24 +100,34 @@ const buildRenderer = async () => {
   fs.mkdirSync(cacheRoot, { recursive: true });
   const outDir = fs.mkdtempSync(path.join(cacheRoot, "ct-screen-share-route-"));
   const featureDir = path.join(projectRoot, "src/renderer/src/features/screen-share");
-  await build({
-    root: projectRoot,
-    logLevel: "error",
-    configFile: false,
-    resolve: { alias: { "@shared": path.join(projectRoot, "src/shared") } },
-    build: {
-      outDir,
-      emptyOutDir: true,
-      ssr: true,
-      lib: {
-        entry: { routing: path.join(featureDir, "provider-routing.ts"), service: path.join(featureDir, "engine-service.ts") },
-        formats: ["es"],
-        fileName: (_format, name) => `${name}.mjs`,
+  const streamDir = path.join(projectRoot, "src/renderer/src/features/livekit/services/stream");
+  try {
+    await build({
+      root: projectRoot,
+      logLevel: "error",
+      configFile: false,
+      resolve: { alias: { "@shared": path.join(projectRoot, "src/shared") } },
+      build: {
+        outDir,
+        emptyOutDir: true,
+        ssr: true,
+        lib: {
+          entry: {
+            routing: path.join(featureDir, "provider-routing.ts"),
+            service: path.join(featureDir, "engine-service.ts"),
+            attributes: path.join(streamDir, "call-attributes.ts"),
+          },
+          formats: ["es"],
+          fileName: (_format, name) => `${name}.mjs`,
+        },
       },
-    },
-  });
-  const load = (name) => import(pathToFileURL(path.join(outDir, `${name}.mjs`)).href);
-  return { routing: await load("routing"), service: await load("service") };
+    });
+    const load = (name) => import(pathToFileURL(path.join(outDir, `${name}.mjs`)).href);
+    return { routing: await load("routing"), service: await load("service"), attributes: await load("attributes") };
+  } finally {
+    // Loaded by now; node_modules is shared with the main checkout, so nothing stays behind.
+    fs.rmSync(outDir, { recursive: true, force: true });
+  }
 };
 
 const okTicket = (source = { kind: "display", displayId: "2779098405", rect: DISPLAYS[1].rect }) => ({
@@ -134,7 +148,8 @@ const routeDeps = (overrides = {}) => {
 const SHARE = { lobbyId: "night", sourceId: "screen:1:0", displayId: "2779098405" };
 
 const run = async () => {
-  const { routing, service } = await buildRenderer();
+  const { routing, service, attributes } = await buildRenderer();
+  const { setCallAttribute, followCallAttributes } = attributes;
   const { chooseShareProvider, startEkranShare, EKRAN_CALL_ATTRIBUTE } = routing;
   assert.equal(EKRAN_CALL_ATTRIBUTE, "ct.ekran");
 
@@ -194,15 +209,17 @@ const run = async () => {
         assert.deepEqual(route, { provider: "livekit", reason: "ticket" }, `status ${statusCode}`);
       }
       // an unhealthy engine, an off flag or no engine at all never asks for a ticket
-      for (const attach of [
-        { ok: true, data: { health: "unhealthy", ekranShare: true } },
-        { ok: true, data: { health: "ready", ekranShare: false } },
-        { ok: false, error: { code: "SCREEN_ENGINE_UNAVAILABLE", message: "x", statusCode: 503 } },
+      for (const [attach, reason] of [
+        [{ ok: true, data: { health: "unhealthy", ekranShare: true } }, "engine"],
+        [{ ok: true, data: { health: "ready", ekranShare: false } }, "flag"],
+        [{ ok: false, error: { code: "SCREEN_ENGINE_UNAVAILABLE", message: "x", statusCode: 503 } }, "flag"],
       ]) {
-        const { deps, calls } = routeDeps({ attach: async () => attach });
-        const route = await chooseShareProvider(SHARE, deps);
-        assert.deepEqual(route, { provider: "livekit", reason: "engine" }, JSON.stringify(attach));
-        assert.equal(calls.tickets.length, 0);
+        for (const lobbyId of ["night", "call_abc"]) {
+          const { deps, calls } = routeDeps({ attach: async () => attach, peerSupportsEkran: () => false });
+          const route = await chooseShareProvider({ ...SHARE, lobbyId }, deps);
+          assert.deepEqual(route, { provider: "livekit", reason }, `${lobbyId} ${JSON.stringify(attach)}`);
+          assert.equal(calls.tickets.length, 0);
+        }
       }
       // a ticket without a mapped source is no use for a publish
       {
@@ -255,7 +272,7 @@ const run = async () => {
       {
         const { deps, calls } = routeDeps({ peerSupportsEkran: () => false });
         assert.deepEqual(await chooseShareProvider(call, deps), { provider: "livekit", reason: "peer" });
-        assert.equal(calls.attach + calls.tickets.length, 0, "a peer without the feature still reached the engine or the backend");
+        assert.equal(calls.tickets.length, 0, "a peer without the feature still reached the backend");
       }
       {
         const { deps, calls } = routeDeps({ callFrameKey: async () => null });
@@ -323,6 +340,40 @@ const run = async () => {
       }
     },
 
+    "call attributes: nothing sent with the flag off": async () => {
+      setCallAttribute("ct.ekran", null);
+      const room = fakeRoom();
+      const stop = followCallAttributes(room);
+      setCallAttribute("ct.ekran", null); // what the hook writes when not capable
+      stop();
+      assert.deepEqual(room.sent, [], "a call room connect sent attributes with the flag off");
+    },
+
+    "call attributes: a re-created session still advertises": async () => {
+      setCallAttribute("ct.ekran", "1");
+      const before = fakeRoom();
+      followCallAttributes(before)();
+      // a new session object, a new call room: it reads the store at connect
+      const after = fakeRoom();
+      const stop = followCallAttributes(after);
+      assert.deepEqual(before.sent, [{ "ct.ekran": "1" }]);
+      assert.deepEqual(after.sent, [{ "ct.ekran": "1" }]);
+      stop();
+      setCallAttribute("ct.ekran", null);
+      assert.deepEqual(after.sent, [{ "ct.ekran": "1" }], "a room that was left still heard the store");
+    },
+
+    "call attributes: a flag flip reaches the room without a health event": async () => {
+      setCallAttribute("ct.ekran", null);
+      const room = fakeRoom();
+      const stop = followCallAttributes(room);
+      setCallAttribute("ct.ekran", "1");
+      setCallAttribute("ct.ekran", "1"); // no change, nothing sent
+      setCallAttribute("ct.ekran", null);
+      assert.deepEqual(room.sent, [{ "ct.ekran": "1" }, { "ct.ekran": "" }]);
+      stop();
+    },
+
     "engine service calls never throw": async () => {
       const rejecting = async () => {
         throw new Error("No handler registered for 'desktop:screen-engine-stop-share'");
@@ -375,6 +426,11 @@ const startPayload = () => ({
   roomKind: "room",
   e2eeKey: null,
 });
+function fakeRoom() {
+  const room = { sent: [] };
+  room.localParticipant = { setAttributes: async (attributes) => void room.sent.push({ ...attributes }) };
+  return room;
+}
 function fakeEngineService(startAnswer = { ok: true, data: { sent: true } }) {
   const engine = {
     listeners: new Set(),

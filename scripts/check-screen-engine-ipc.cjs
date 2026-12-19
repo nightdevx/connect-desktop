@@ -16,10 +16,15 @@
 //     or a watch makes a page the owner, and a destroyed owner is dropped;
 //   - a plain ws: control URL is refused in a packaged build;
 //   - an unhealthy engine gets no command (no restart behind the user's back),
-//     and a crash ends the shares and watches it was running (reason internal).
+//     and a crash ends the shares and watches it was running (reason internal);
+//   - the owner's page crashing, navigating (a reload) or closing stops its
+//     shares and watches; a new owner inherits none, and a page that is no
+//     longer the owner is not watched;
+//   - a flag flip with no health change still reaches the owner as a health event.
 //
 //   node scripts/check-screen-engine-ipc.cjs   (after build:main)
 const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
 const fs = require("node:fs");
 const Module = require("node:module");
 const path = require("node:path");
@@ -66,7 +71,7 @@ const makeEngine = () => {
   return engine;
 };
 const makePage = () => {
-  const page = { messages: [], destroyed: false };
+  const page = Object.assign(new EventEmitter(), { messages: [], destroyed: false });
   page.isDestroyed = () => page.destroyed;
   page.send = (channel, payload) => page.messages.push([channel, payload]);
   return page;
@@ -84,8 +89,10 @@ for (const level of ["log", "info", "warn", "error"]) {
 
 const run = async () => {
   // Twice, as after a reload: the manager must still be wired once.
-  registerScreenEngineHandlers({ getEngine: () => engine });
-  registerScreenEngineHandlers({ getEngine: () => engine });
+  let featureListener = () => undefined;
+  const onFeatureChange = (listener) => ((featureListener = listener), () => (featureListener = () => undefined));
+  registerScreenEngineHandlers({ getEngine: () => engine, onFeatureChange });
+  registerScreenEngineHandlers({ getEngine: () => engine, onFeatureChange });
 
   // registration matches the list in index.ts
   const indexSource = fs.readFileSync(path.join(projectRoot, "src/main/ipc/index.ts"), "utf8");
@@ -133,6 +140,7 @@ const run = async () => {
     ["stop-share", { id: "c2", shareId: "s1" }, "stopShare"],
     ["unwatch", { shareId: "s1" }, "unwatch"],
     ["viewer-report", report, "viewerReport"],
+    ["viewer-report", { ...report, id: "r1" }, "viewerReport"],
   ];
   for (const [name, payload, type] of cases) {
     engine.sent.length = 0;
@@ -300,6 +308,65 @@ const run = async () => {
       assert.equal(refused.error.code, "SCREEN_ENGINE_UNHEALTHY");
     }
     assert.equal(wiredOnce.sent.length, 0);
+  }
+
+  // a flag flip with no health change: the owner hears the current health
+  {
+    const flagEngine = makeEngine();
+    engine = flagEngine;
+    const flagPage = makePage();
+    await invoke("desktop:screen-engine-attach", undefined, flagPage);
+    flagPage.messages.length = 0;
+    featureListener();
+    assert.deepEqual(flagPage.messages, [[SCREEN_ENGINE_HEALTH_CHANNEL, "ready"]], "a flag flip did not reach the owner");
+  }
+
+  // the owner's page goes away: its shares and watches stop with it
+  const pageEvents = {
+    "render-process-gone": (page) => page.emit("render-process-gone", {}, { reason: "crashed" }),
+    "did-start-navigation": (page) => page.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false }),
+    destroyed: (page) => page.emit("destroyed"),
+  };
+  for (const [name, fire] of Object.entries(pageEvents)) {
+    const gone = makeEngine();
+    engine = gone;
+    const crashed = makePage();
+    await invoke("desktop:screen-engine-attach", undefined, crashed);
+    await invoke("desktop:screen-engine-start-share", { ...startShare, shareId: "sx" }, crashed);
+    await invoke("desktop:screen-engine-watch", { ...watch, shareId: "wx" }, crashed);
+    // not a page change: an in-page navigation or a subframe
+    crashed.emit("did-start-navigation", { isMainFrame: true, isSameDocument: true });
+    crashed.emit("did-start-navigation", { isMainFrame: false, isSameDocument: false });
+    assert.equal(gone.sent.filter((c) => c.type === "stopShare").length, 0, "an in-page navigation stopped the share");
+    fire(crashed);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(
+      gone.sent.filter((c) => c.type === "stopShare" || c.type === "unwatch"),
+      [{ type: "stopShare", shareId: "sx" }, { type: "unwatch", shareId: "wx" }],
+      `${name}: the share outlived its page`,
+    );
+    for (const event of Object.keys(pageEvents)) {
+      assert.equal(crashed.listenerCount(event), 0, `${name}: still listening for ${event}`);
+    }
+    // the reloaded page owns nothing: a later crash ends nothing in its name
+    const reloaded = makePage();
+    await invoke("desktop:screen-engine-attach", undefined, reloaded);
+    gone.emitHealth("restarting");
+    assert.deepEqual(reloaded.messages, [[SCREEN_ENGINE_HEALTH_CHANNEL, "restarting"]], `${name}: the new owner inherited stale shares`);
+  }
+  // a page that is no longer the owner is unhooked
+  {
+    const handover = makeEngine();
+    engine = handover;
+    const first = makePage();
+    const second = makePage();
+    await invoke("desktop:screen-engine-attach", undefined, first);
+    await invoke("desktop:screen-engine-attach", undefined, second);
+    await invoke("desktop:screen-engine-start-share", { ...startShare, shareId: "sy" }, second);
+    assert.equal(first.listenerCount("did-start-navigation"), 0, "the old owner is still watched");
+    first.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+    assert.equal(handover.sent.filter((c) => c.type === "stopShare").length, 0, "the old owner's reload stopped the new owner's share");
+    second.emit("destroyed");
   }
 
   // no engine on this system

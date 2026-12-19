@@ -1,4 +1,5 @@
 export { LiveKitMediaSession } from "./stream-manager";
+export { setCallAttribute } from "./call-attributes";
 export {
   MediaStatsCollector,
   EMPTY_MEDIA_STATS,

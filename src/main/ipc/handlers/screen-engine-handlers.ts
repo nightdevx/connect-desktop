@@ -37,6 +37,8 @@ export interface ScreenEngineHandlerDeps {
   /** The monitors, bounds in physical pixels. */
   displays?: () => EngineDisplay[];
   requestTicket?: (body: EkranTicketRequest) => Promise<EkranTicket>;
+  /** Runs the listener when `ekran-share` joins or leaves the client's features. */
+  onFeatureChange?: (listener: () => void) => () => void;
 }
 
 const liveDisplays = (): EngineDisplay[] =>
@@ -60,6 +62,51 @@ const wired = new WeakSet<ScreenEngineManager>();
 // took them with it, and their owner is told so.
 const liveShares = new Set<string>();
 const liveWatches = new Set<string>();
+
+// Unhooks the current owner's page listeners.
+let releaseOwner: (() => void) | null = null;
+// The feature-change subscription of the last registration.
+let releaseFeatureChange: (() => void) | null = null;
+
+// The owner's page crashed, navigated (a reload after a crash or a freeze
+// kill) or closed: its shares and watches go with it. The new page knows
+// nothing of them and has no stop button, so an engine left running would
+// keep broadcasting the screen.
+const endOwnerSessions = (engine: ScreenEngineManager): void => {
+  releaseOwner?.();
+  releaseOwner = null;
+  owner = null;
+  for (const shareId of liveShares) {
+    void engine.send({ type: "stopShare", shareId }).catch(() => undefined);
+  }
+  for (const shareId of liveWatches) {
+    void engine.send({ type: "unwatch", shareId }).catch(() => undefined);
+  }
+  liveShares.clear();
+  liveWatches.clear();
+};
+
+const setOwner = (page: WebContents, engine: ScreenEngineManager): void => {
+  if (page === owner) {
+    return;
+  }
+  releaseOwner?.();
+  owner = page;
+  const onGone = (): void => endOwnerSessions(engine);
+  const onNavigation = (details: { isMainFrame: boolean; isSameDocument: boolean }): void => {
+    if (details.isMainFrame && !details.isSameDocument) {
+      endOwnerSessions(engine);
+    }
+  };
+  page.on("render-process-gone", onGone);
+  page.on("did-start-navigation", onNavigation);
+  page.on("destroyed", onGone);
+  releaseOwner = () => {
+    page.off("render-process-gone", onGone);
+    page.off("did-start-navigation", onNavigation);
+    page.off("destroyed", onGone);
+  };
+};
 
 const deliver = (channel: string, payload: unknown): void => {
   if (owner?.isDestroyed()) {
@@ -119,6 +166,12 @@ export function registerScreenEngineHandlers(
   const requestTicket =
     deps.requestTicket ??
     ((body: EkranTicketRequest) => withAccessToken((token) => backendClient.media.createEkranTicket(token, body)));
+  const onFeatureChange = deps.onFeatureChange ?? ((listener: () => void) => screenFeature.onChange(listener));
+
+  // A flag flip with no health change: the owner re-reads attach on a health
+  // event, so it gets one with the current health.
+  releaseFeatureChange?.();
+  releaseFeatureChange = onFeatureChange(() => deliver(SCREEN_ENGINE_HEALTH_CHANNEL, deps.getEngine()?.getHealth() ?? "stopped"));
 
   // A manager made after a dispose is a new object: wire each one once.
   const requireEngine = (): ScreenEngineManager => {
@@ -147,7 +200,7 @@ export function registerScreenEngineHandlers(
         if ("controlUrl" in fields && typeof fields.controlUrl === "string") {
           requireSecureControlUrl(fields.controlUrl);
           // A share or a watch: its events go to this page from now on.
-          owner = event.sender;
+          setOwner(event.sender, engine);
         }
         await engine.send({ ...fields, type } as EngineCommand);
         track?.(fields);
@@ -161,8 +214,9 @@ export function registerScreenEngineHandlers(
   // client feature; starts nothing.
   handle("desktop:screen-engine-attach", async (event) => {
     try {
-      const health = requireEngine().getHealth();
-      owner = event.sender;
+      const engine = requireEngine();
+      const health = engine.getHealth();
+      setOwner(event.sender, engine);
       return ok({ health, ekranShare: isFeatureEnabled() });
     } catch (error) {
       return fail(error);

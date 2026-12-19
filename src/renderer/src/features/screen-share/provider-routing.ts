@@ -18,7 +18,8 @@ import type { EngineEvent, ShareSource } from "@shared/screen-engine-protocol";
 export const EKRAN_CALL_ATTRIBUTE = "ct.ekran";
 
 export type ShareRoute =
-  | { provider: "livekit"; reason: "peer" | "engine" | "e2ee" | "ticket" }
+  // flag: this client has no ekran-share (or no engine at all).
+  | { provider: "livekit"; reason: "flag" | "engine" | "peer" | "e2ee" | "ticket" }
   | {
       provider: "ekran";
       ticket: ScreenEngineTicket & { source: ShareSource };
@@ -41,13 +42,16 @@ export const chooseShareProvider = async (
   share: { lobbyId: string; sourceId: string; displayId: string | null },
   deps: ShareRouteDeps,
 ): Promise<ShareRoute> => {
+  const engine = (await deps.attach()).data;
+  if (!engine?.ekranShare) {
+    return { provider: "livekit", reason: "flag" };
+  }
+  if (engine.health === "unhealthy") {
+    return { provider: "livekit", reason: "engine" };
+  }
   const isCall = share.lobbyId.startsWith(CALL_PREFIX);
   if (isCall && !deps.peerSupportsEkran()) {
     return { provider: "livekit", reason: "peer" };
-  }
-  const engine = (await deps.attach()).data;
-  if (!engine?.ekranShare || engine.health === "unhealthy") {
-    return { provider: "livekit", reason: "engine" };
   }
   // A 1:1 share is end-to-end encrypted on LiveKit; without the key it stays there.
   const e2eeKey = isCall ? await deps.callFrameKey() : null;

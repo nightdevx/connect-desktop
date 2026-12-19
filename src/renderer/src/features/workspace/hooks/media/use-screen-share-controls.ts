@@ -5,6 +5,7 @@ import {
 } from "@shared/desktop-api-types";
 import {
   resolveScreenContentMode,
+  setCallAttribute,
   type LiveKitMediaSession,
 } from "@/features/livekit";
 import {
@@ -343,7 +344,10 @@ export const useScreenShareControls = ({
         },
       );
       if (route.provider === "livekit") {
-        logLiveKitDebug("stream-manager", "share-route", { provider: "livekit", reason: route.reason });
+        // Nothing written while this client has no ekran-share: today's path, unchanged.
+        if (route.reason !== "flag") {
+          logLiveKitDebug("stream-manager", "share-route", { provider: "livekit", reason: route.reason });
+        }
         return false;
       }
       if (isCancelled()) {
@@ -810,15 +814,17 @@ export const useScreenShareControls = ({
   );
 
   // In a 1:1 call the other side sends its share to the engine only when this
-  // side says it can take one: said while this client has ekran-share,
-  // withdrawn when the engine's health takes it away.
+  // side says it can take one: said while this client has ekran-share, taken
+  // back when the flag or the engine's health takes it away. Main sends a
+  // health event on every flag flip too. Call rooms pick it up themselves
+  // (call-attributes.ts), whichever session object is current.
   useEffect(() => {
     let active = true;
     const advertise = (): void => {
       void screenEngineService.attach().then((engine) => {
         const capable = !!engine.data?.ekranShare && engine.data.health !== "unhealthy";
         if (active) {
-          liveKitSessionRef.current?.setCallAttributes({ [EKRAN_CALL_ATTRIBUTE]: capable ? "1" : "" });
+          setCallAttribute(EKRAN_CALL_ATTRIBUTE, capable ? "1" : null);
         }
       });
     };
@@ -828,7 +834,7 @@ export const useScreenShareControls = ({
       active = false;
       off();
     };
-  }, [liveKitSessionRef]);
+  }, []);
 
   useEffect(() => {
     const session = liveKitSessionRef.current;

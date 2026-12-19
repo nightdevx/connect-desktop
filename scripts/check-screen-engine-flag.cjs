@@ -379,7 +379,7 @@ const loadBuilt = (relativePath, registerName, ...registerArgs) => {
   return (channel, payload) => {
     const listener = handlers.get(channel);
     assert.ok(listener, `${channel} was not registered`);
-    const page = { isDestroyed: () => false, send: () => undefined };
+    const page = { isDestroyed: () => false, send: () => undefined, on: () => undefined, off: () => undefined };
     return listener({ sender: page, senderFrame: { url: "file:///app/index.html" } }, payload);
   };
 };

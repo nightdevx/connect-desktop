@@ -7,6 +7,7 @@ import {
 } from "livekit-client";
 import { logLiveKitDebug } from "@/services/debug-log";
 import { createCallEncryptionOptions, startCallEncryption } from "./call-e2ee";
+import { followCallAttributes } from "./call-attributes";
 import { RECONNECT_POLICY } from "./reconnect-policy";
 import { mediaDiagnostics } from "@/services/media-diagnostics";
 import { LiveKitMicrophoneController } from "../mic";
@@ -121,10 +122,8 @@ export class LiveKitMediaSession {
   // in a lobby, which is not encrypted.
   private callEncryptionCleanup: (() => void) | null = null;
   private callEncryptionWorker: Worker | null = null;
-  // What this side says about itself in a 1:1 call room, the only room whose
-  // token lets a participant set its own attributes. Sent on every call
-  // connect; an empty value removes the key.
-  private callAttributes: Record<string, string> = {};
+  // Keeps the call room's own attributes in step (call-attributes.ts).
+  private callAttributesCleanup: (() => void) | null = null;
 
   private readonly speaking: SpeakingMonitor;
   private readonly participantMedia: ParticipantMediaTracker;
@@ -476,9 +475,7 @@ export class LiveKitMediaSession {
         if (this.ctx.room !== room || generation !== this.roomGeneration) {
           return;
         }
-        if (Object.keys(this.callAttributes).length > 0) {
-          this.sendCallAttributes(room, this.callAttributes);
-        }
+        this.callAttributesCleanup = followCallAttributes(room);
       }
 
       // A moderator move announced itself with expectRoomChange() so the old
@@ -733,25 +730,10 @@ export class LiveKitMediaSession {
     this.subscriptions.setScreenSubscription(identity, watch);
   }
 
-  /** Keeps these attributes for 1:1 call rooms and sends them now if one is up. */
-  public setCallAttributes(attributes: Record<string, string>): void {
-    this.callAttributes = { ...this.callAttributes, ...attributes };
-    const room = this.ctx.room;
-    if (room?.state === ConnectionState.Connected && this.currentLobbyId?.startsWith("call_")) {
-      this.sendCallAttributes(room, attributes);
-    }
-  }
-
   /** Whether everyone else in the room, at least one participant, carries this attribute value. */
   public remoteParticipantsHaveAttribute(key: string, value: string): boolean {
     const remotes = [...(this.ctx.room?.remoteParticipants.values() ?? [])];
     return remotes.length > 0 && remotes.every((participant) => participant.attributes?.[key] === value);
-  }
-
-  // Merged by the server with what is there (the encryption key stays). A
-  // failure only means the other side keeps using LiveKit for its shares.
-  private sendCallAttributes(room: Room, attributes: Record<string, string>): void {
-    void room.localParticipant.setAttributes(attributes).catch(() => undefined);
   }
 
   public setEncoderOverloadHandler(handler: (() => void) | null): void {
@@ -911,6 +893,8 @@ export class LiveKitMediaSession {
   }
 
   private endCallEncryption(): void {
+    this.callAttributesCleanup?.();
+    this.callAttributesCleanup = null;
     this.callEncryptionCleanup?.();
     this.callEncryptionCleanup = null;
     this.callEncryptionWorker?.terminate();
