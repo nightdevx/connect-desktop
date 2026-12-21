@@ -115,7 +115,11 @@ export interface DecodeFailedCommand {
   /** The u8 stream id (codec epoch). */
   stream: number;
   frameNo: number;
-  /** The decoder was reset or reconfigured: every LTR it held is gone. false for a plain drop. */
+  /**
+   * true: the decoder was reset or rebuilt and holds no reference frame, so the
+   * engine forgets the stream's LTRs. false: frames were dropped (decode queue
+   * full) with the references intact, so LTR recovery still works.
+   */
   reset: boolean;
 }
 
@@ -144,14 +148,6 @@ export interface ReadyEvent {
   version: string;
   protocol: typeof ENGINE_PROTOCOL_VERSION;
   pid: number;
-  /** The loopback WebSocket the renderer reads frames from; absent when it could not bind. */
-  frameChannel?: FrameChannelInfo;
-}
-
-/** Port on 127.0.0.1 and this engine run's token (64 hex digits). */
-export interface FrameChannelInfo {
-  port: number;
-  token: string;
 }
 
 export interface BackendProbe {

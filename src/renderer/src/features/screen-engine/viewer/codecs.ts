@@ -14,10 +14,13 @@ const VIDEO_CODECS = Object.keys(CODEC_STRINGS) as CodecName[];
 
 export const isVideoCodec = (codec: string): codec is CodecName => Object.hasOwn(CODEC_STRINGS, codec);
 
-/** The decoder config for one of the engine's codecs. */
-export const decoderConfig = (codec: CodecName): VideoDecoderConfig => ({
+/** The decoder config for one of the engine's codecs; the preference is the one its cap was found with. */
+export const decoderConfig = (
+  codec: CodecName,
+  hardwareAcceleration: HardwareAcceleration = "prefer-hardware",
+): VideoDecoderConfig => ({
   codec: CODEC_STRINGS[codec],
-  hardwareAcceleration: "prefer-hardware",
+  hardwareAcceleration,
   optimizeForLatency: true,
 });
 
@@ -43,8 +46,7 @@ export async function queryDecodeCaps(
     search: for (const hw of [true, false]) {
       for (const [maxW, maxH] of SIZES) {
         const config: VideoDecoderConfig = {
-          ...decoderConfig(codec),
-          hardwareAcceleration: hw ? "prefer-hardware" : "prefer-software",
+          ...decoderConfig(codec, hw ? "prefer-hardware" : "prefer-software"),
           codedWidth: maxW,
           codedHeight: maxH,
         };

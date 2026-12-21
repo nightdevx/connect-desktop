@@ -5,6 +5,7 @@ import { decoderConfig, isVideoCodec, sniffCodec } from "./codecs";
 /** The part of VideoDecoder this uses; tests pass a fake. */
 export interface DecoderLike {
   readonly state: CodecState;
+  readonly decodeQueueSize: number;
   configure(config: VideoDecoderConfig): void;
   decode(chunk: EncodedVideoChunk): void;
   close(): void;
@@ -15,29 +16,43 @@ export interface FrameDecoderDeps {
   createChunk?: (init: EncodedVideoChunkInit) => EncodedVideoChunk;
   /** A decoded picture; the receiver owns it and must close it. */
   onFrame: (frame: VideoFrame) => void;
-  /** Tells the engine a frame was not decoded, which asks for recovery. */
-  decodeFailed: (stream: number, frameNo: number) => void;
+  /**
+   * Tells the engine a frame was not decoded, which asks for recovery. `reset`:
+   * the decoder was rebuilt and holds no reference (LTR) frame any more.
+   */
+  decodeFailed: (stream: number, frameNo: number, reset: boolean) => void;
   /** A codec failed this many times in a row without one picture: this machine cannot decode it. */
   codecFailed: (codec: CodecName) => void;
+  /** The preference the caps found for a codec; unknown means prefer-hardware. */
+  preference?: (codec: CodecName) => HardwareAcceleration | undefined;
 }
 
 export const CODEC_FAILURE_LIMIT = 3;
+/** Chunks the decoder may hold; beyond, deltas are dropped instead of building lag. */
+export const MAX_DECODE_QUEUE = 3;
 
 /**
- * The engine's video frames of one share into pictures. A new stream id is a
- * new codec epoch (F2.5) and waits for its key frame; a decoder error asks
- * for recovery, and the next key frame builds a new decoder. The engine hands over only decodable
- * frames, so a delta before the key frame means the key never came.
+ * The engine's video frames of one share into pictures. A new decoder, and a
+ * new stream id (a codec epoch, F2.5), waits for a key frame and skips deltas
+ * until then: a late page can be handed old queued frames first. A decoder
+ * error asks for recovery, and the next key frame builds a new decoder. A
+ * decoder that falls behind drops deltas until a key or recovery frame.
  */
 export class FrameDecoder {
   private decoder: DecoderLike | null = null;
+  private hardware: HardwareAcceleration = "prefer-hardware";
+  // The current decoder showed a picture: its config works on this machine.
+  private pictured = false;
   private codec: CodecName | null = null;
   private stream = -1;
-  private needKey = true;
-  // A delta while waiting for the key was already reported.
+  // "key": no usable decoder state; "keyOrRecovery": deltas dropped, references intact.
+  private wait: "none" | "key" | "keyOrRecovery" = "key";
+  // A delta of this wait was already reported.
   private asked = false;
   private lastFrameNo = 0;
   private failures = 0;
+  // Codecs whose preferred config failed before one picture: built with no-preference.
+  private readonly noPreference = new Set<CodecName>();
   private closed = false;
 
   constructor(private readonly deps: FrameDecoderDeps) {}
@@ -48,29 +63,48 @@ export class FrameDecoder {
     }
     if (frame.stream !== this.stream) {
       this.stream = frame.stream;
-      this.needKey = true;
+      this.wait = "key";
       this.asked = false;
+      this.lastFrameNo = frame.frameNo;
     }
     if (frame.kind === "key") {
+      this.lastFrameNo = frame.frameNo;
       // The label can trail a codec change; the bitstream cannot.
       const codec = sniffCodec(frame.data) ?? frame.codec;
       if (codec !== this.codec || !this.decoder || this.decoder.state === "closed") {
         this.rebuild(codec);
+        if (!this.decoder) {
+          return; // the failure is reported
+        }
       }
-      this.needKey = false;
+      this.wait = "none";
       this.asked = false;
       this.decode(frame, "key");
-      if (codec !== frame.codec && !this.closed) {
-        this.deps.decodeFailed(frame.stream, frame.frameNo);
+      if (codec !== frame.codec && this.decoder) {
+        this.report(frame.frameNo, true);
       }
       return;
     }
-    if (this.needKey) {
+    if (this.wait === "key") {
       // A recovery frame leans on a reference a fresh decoder lacks: each is a miss.
       if (frame.kind === "recovery" || !this.asked) {
         this.asked = true;
-        this.deps.decodeFailed(frame.stream, frame.frameNo);
+        this.report(frame.frameNo, true);
       }
+      return;
+    }
+    if (this.wait === "keyOrRecovery") {
+      if (frame.kind === "recovery") {
+        this.wait = "none";
+        this.asked = false;
+        this.decode(frame, "delta");
+      }
+      return;
+    }
+    if (frame.kind === "delta" && (this.decoder?.decodeQueueSize ?? 0) > MAX_DECODE_QUEUE) {
+      this.wait = "keyOrRecovery";
+      this.asked = true;
+      this.report(frame.frameNo, false);
       return;
     }
     this.decode(frame, "delta");
@@ -81,18 +115,28 @@ export class FrameDecoder {
     this.closeDecoder();
   }
 
+  private report(frameNo: number, reset: boolean): void {
+    if (!this.closed) {
+      this.deps.decodeFailed(this.stream, frameNo, reset);
+    }
+  }
+
   private rebuild(codec: CodecName): void {
     this.closeDecoder();
     if (codec !== this.codec) {
       this.failures = 0;
     }
     this.codec = codec;
+    const hardware = this.noPreference.has(codec)
+      ? "no-preference"
+      : (this.deps.preference?.(codec) ?? "prefer-hardware");
     const decoder = this.deps.createDecoder({
       output: (picture) => {
         if (this.decoder !== decoder || this.closed) {
           picture.close();
           return;
         }
+        this.pictured = true;
         this.failures = 0;
         this.deps.onFrame(picture);
       },
@@ -104,10 +148,17 @@ export class FrameDecoder {
       },
     });
     this.decoder = decoder;
+    this.hardware = hardware;
+    this.pictured = false;
     try {
-      decoder.configure(decoderConfig(codec));
+      decoder.configure(decoderConfig(codec, hardware));
     } catch {
-      this.fail();
+      if (hardware !== "no-preference") {
+        this.noPreference.add(codec);
+        this.rebuild(codec);
+      } else {
+        this.fail();
+      }
     }
   }
 
@@ -131,11 +182,17 @@ export class FrameDecoder {
     if (this.closed || !this.codec) {
       return;
     }
+    // A preferred config that never showed a picture gets one try with no-preference first.
+    const retry = this.hardware !== "no-preference" && !this.pictured;
     this.closeDecoder();
-    this.failures += 1;
-    this.needKey = true;
+    this.wait = "key";
     this.asked = true;
-    this.deps.decodeFailed(this.stream, this.lastFrameNo);
+    this.report(this.lastFrameNo, true);
+    if (retry) {
+      this.noPreference.add(this.codec);
+      return;
+    }
+    this.failures += 1;
     if (this.failures === CODEC_FAILURE_LIMIT) {
       this.deps.codecFailed(this.codec);
     }

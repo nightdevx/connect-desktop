@@ -144,6 +144,7 @@ const run = async () => {
     ["viewer-report", report, "viewerReport"],
     ["viewer-report", { ...report, id: "r1" }, "viewerReport"],
     ["decode-failed", { shareId: "s1", stream: 3, frameNo: 4_294_967_295, reset: true }, "decodeFailed"],
+    ["decode-failed", { id: "f1", shareId: "s1", stream: 0, frameNo: 0, reset: false }, "decodeFailed"],
     ["decode-caps", { shareId: "s1", decode: watch.decode }, "decodeCaps"],
     ["decode-caps", { id: "d1", shareId: "s1", decode: [] }, "decodeCaps"],
   ];
@@ -223,16 +224,6 @@ const run = async () => {
   const other = makePage();
   const attached = await invoke("desktop:screen-engine-attach", undefined, defaultPage);
   assert.deepEqual(attached, { ok: true, data: { health: "ready", ekranShare: false } });
-
-  // frame channel: port and token of the running engine, nothing without one
-  const frameChannel = { port: 50000, token: "ab".repeat(32) };
-  engine.ensureStarted = async () => ({ type: "ready", version: "0", protocol: 1, pid: 1, frameChannel });
-  assert.deepEqual(await invoke("desktop:screen-engine-frame-channel"), { ok: true, data: frameChannel });
-  engine.ensureStarted = async () => ({ type: "ready", version: "0", protocol: 1, pid: 1 });
-  const noChannel = await invoke("desktop:screen-engine-frame-channel");
-  assert.equal(noChannel.ok, false);
-  assert.equal(noChannel.error.code, "SCREEN_ENGINE_NO_FRAME_CHANNEL");
-  assert.ok(!logged.some((line) => line.includes(frameChannel.token)), "the frame channel token was logged");
   const event = { type: "shareState", shareId: "s1", state: "live" };
   engine.emit(event);
   engine.emitHealth("restarting");

@@ -8,11 +8,15 @@
 //   - reports hw decode caps: the startup query asks prefer-hardware first
 //     and names the largest size; a codec only software decodes is hw false;
 //     a codec nothing decodes is left out;
-//   - recovers from decoder error: an error reports the frame to the engine,
-//     drops deltas until a key frame (reporting the gap once, each recovery
-//     frame again), and the key frame builds a new decoder; a stale label
-//     after a codec change is corrected from the bitstream and reported; a
-//     codec that keeps failing is given up.
+//   - recovers from decoder error: a late start skips deltas until a key
+//     frame; an error reports the frame with reset, drops deltas until a key
+//     frame (the gap reported once, each recovery frame again) and the key
+//     frame builds a new decoder; a full decode queue drops deltas until a
+//     key or recovery frame, reported once without reset; a stale label is
+//     corrected from the bitstream and reported once; a software-only cap
+//     opens with prefer-software, and a refused config retries once with
+//     no-preference before it counts; a codec that keeps failing is given up
+//     at the limit.
 //
 // Built with Vite, as the other renderer checks are; WebCodecs is faked.
 //
@@ -95,7 +99,6 @@ test("reports_hw_decode_caps", async ({ codecs }) => {
   const isConfigSupported = async (config) => {
     asked.push(config);
     assert.equal(config.optimizeForLatency, true);
-    if (config.codec === "boom") throw new TypeError("bad");
     return { supported: !!support[`${config.codec}/${config.hardwareAcceleration}/${config.codedWidth}`], config };
   };
   const caps = await codecs.queryDecodeCaps(isConfigSupported);
@@ -118,7 +121,7 @@ test("reports_hw_decode_caps", async ({ codecs }) => {
 });
 
 test("recovers_from_decoder_error", ({ decoder: mod }) => {
-  const decoders = [];
+  let decoders = [];
   const failed = [];
   const givenUp = [];
   const shown = [];
@@ -126,6 +129,7 @@ test("recovers_from_decoder_error", ({ decoder: mod }) => {
     const d = {
       init,
       state: "unconfigured",
+      decodeQueueSize: 0,
       configs: [],
       chunks: [],
       configure: (config) => (d.configs.push(config), (d.state = "configured")),
@@ -142,13 +146,15 @@ test("recovers_from_decoder_error", ({ decoder: mod }) => {
     decoders.push(d);
     return d;
   };
-  const fd = new mod.FrameDecoder({
-    createDecoder,
-    createChunk: (init) => init,
-    onFrame: (picture) => shown.push(picture),
-    decodeFailed: (stream, frameNo) => failed.push([stream, frameNo]),
-    codecFailed: (codec) => givenUp.push(codec),
-  });
+  const makeDecoder = (deps = {}) =>
+    new mod.FrameDecoder({
+      createDecoder,
+      createChunk: (init) => init,
+      onFrame: (picture) => shown.push(picture),
+      decodeFailed: (stream, frameNo, reset) => failed.push([stream, frameNo, reset]),
+      codecFailed: (codec) => givenUp.push(codec),
+      ...deps,
+    });
   const frame = (frameNo, kind, extra = {}) => ({
     shareId: "s1",
     stream: 1,
@@ -159,58 +165,90 @@ test("recovers_from_decoder_error", ({ decoder: mod }) => {
     data: kind === "key" ? H264_KEY : DELTA,
     ...extra,
   });
+  const types = (d) => d.chunks.map((c) => c.type);
+  let fd = makeDecoder();
 
   // audio and cursor frames never reach a decoder
   fd.push(frame(0, "key", { codec: "opus" }));
   fd.push(frame(0, "delta", { codec: "cursor" }));
   assert.equal(decoders.length, 0);
 
-  fd.push(frame(1, "key"));
+  // late start: old deltas before the first key are skipped, the gap reported once
+  fd.push(frame(1, "delta"));
   fd.push(frame(2, "delta"));
+  assert.deepEqual(failed, [[1, 1, true]]);
+  assert.equal(decoders.length, 0);
+  failed.length = 0;
+
+  fd.push(frame(3, "key"));
+  fd.push(frame(4, "delta"));
   assert.equal(decoders.length, 1);
   assert.deepEqual(decoders[0].configs[0], { codec: "avc1.640034", hardwareAcceleration: "prefer-hardware", optimizeForLatency: true });
-  assert.deepEqual(decoders[0].chunks.map((c) => [c.type, c.timestamp]), [["key", 16_667], ["delta", 33_334]]);
+  assert.deepEqual(decoders[0].chunks.map((c) => [c.type, c.timestamp]), [["key", 50_001], ["delta", 66_668]]);
   decoders[0].emit();
   assert.equal(shown.length, 1);
   assert.deepEqual(failed, []);
 
-  // the error: reported with the last frame handed over, deltas wait for a key
+  // the decoder falls behind: deltas dropped until a recovery frame, reported once without reset
+  decoders[0].decodeQueueSize = mod.MAX_DECODE_QUEUE + 1;
+  fd.push(frame(5, "delta"));
+  fd.push(frame(6, "delta"));
+  assert.deepEqual(failed, [[1, 5, false]]);
+  assert.deepEqual(types(decoders[0]), ["key", "delta"]);
+  decoders[0].decodeQueueSize = 0;
+  fd.push(frame(7, "delta"));
+  assert.deepEqual(types(decoders[0]), ["key", "delta"], "still waiting for a key or recovery frame");
+  fd.push(frame(8, "recovery"));
+  fd.push(frame(9, "delta"));
+  assert.deepEqual(types(decoders[0]), ["key", "delta", "delta", "delta"], "the recovery frame resyncs on the same decoder");
+  assert.equal(decoders.length, 1);
+  failed.length = 0;
+
+  // the error: reported with the last frame handed over and reset, deltas wait for a key
   decoders[0].breakDown();
-  assert.deepEqual(failed, [[1, 2]]);
-  fd.push(frame(3, "delta"));
-  fd.push(frame(4, "delta"));
-  assert.deepEqual(failed, [[1, 2]], "the gap is already reported");
-  fd.push(frame(5, "recovery"));
-  assert.deepEqual(failed, [[1, 2], [1, 5]], "a recovery frame a new decoder cannot use is a miss");
-  fd.push(frame(6, "key"));
+  assert.deepEqual(failed, [[1, 9, true]]);
+  fd.push(frame(10, "delta"));
+  fd.push(frame(11, "delta"));
+  assert.deepEqual(failed, [[1, 9, true]], "the gap is already reported");
+  fd.push(frame(12, "recovery"));
+  assert.deepEqual(failed, [[1, 9, true], [1, 12, true]], "a recovery frame a new decoder cannot use is a miss");
+  fd.push(frame(13, "key"));
   assert.equal(decoders.length, 2, "the key frame builds a new decoder");
-  assert.equal(decoders[1].state, "configured");
-  assert.deepEqual(decoders[1].chunks.map((c) => c.type), ["key"]);
-  fd.push(frame(7, "recovery"));
-  assert.deepEqual(decoders[1].chunks.map((c) => c.type), ["key", "delta"], "a recovery frame decodes as a delta");
+  assert.equal(decoders[1].configs[0].hardwareAcceleration, "prefer-hardware", "it had shown a picture: no fallback");
+  assert.deepEqual(types(decoders[1]), ["key"]);
+  fd.push(frame(14, "recovery"));
+  assert.deepEqual(types(decoders[1]), ["key", "delta"], "a recovery frame decodes as a delta");
   // a picture of the broken decoder is dropped
   const stale = decoders[0].emit();
   assert.equal(stale.closed, true);
   assert.equal(shown.length, 1);
 
-  // a codec change whose key frame still says h264: the bitstream wins, and it is reported
+  // a codec change whose key frame still says h264: the bitstream wins, reported with reset
   fd.push(frame(0, "key", { stream: 2, data: HEVC_KEY }));
   assert.equal(decoders.length, 3);
   assert.equal(decoders[2].configs[0].codec, "hvc1.1.6.L153.B0");
-  assert.deepEqual(failed.at(-1), [2, 0]);
+  assert.deepEqual(failed.at(-1), [2, 0, true]);
 
   // a synchronous decode throw is an error too
+  decoders[2].emit();
   decoders[2].decode = () => {
     throw new Error("bad chunk");
   };
   failed.length = 0;
   fd.push(frame(1, "delta", { stream: 2, codec: "hevc" }));
-  assert.deepEqual(failed, [[2, 1]]);
+  assert.deepEqual(failed, [[2, 1, true]]);
   assert.equal(decoders[2].state, "closed");
 
-  // hevc keeps failing without one picture: given up once, after the limit
-  for (let n = 2; n < 2 + mod.CODEC_FAILURE_LIMIT; n++) {
-    fd.push(frame(n, "key", { stream: 2, codec: "hevc", data: HEVC_KEY }));
+  // hevc keeps failing without one picture: the first rebuild gets its
+  // no-preference try uncounted, then failures count up to the limit exactly
+  const hevcKey = (n) => fd.push(frame(n, "key", { stream: 2, codec: "hevc", data: HEVC_KEY }));
+  hevcKey(2);
+  assert.equal(decoders.at(-1).configs[0].hardwareAcceleration, "prefer-hardware");
+  decoders.at(-1).breakDown();
+  for (let n = 2; n <= mod.CODEC_FAILURE_LIMIT; n++) {
+    assert.deepEqual(givenUp, [], "not before the limit");
+    hevcKey(n + 1);
+    assert.equal(decoders.at(-1).configs[0].hardwareAcceleration, "no-preference");
     decoders.at(-1).breakDown();
   }
   assert.deepEqual(givenUp, ["hevc"]);
@@ -220,6 +258,60 @@ test("recovers_from_decoder_error", ({ decoder: mod }) => {
   fd.close();
   fd.push(frame(9, "key", { stream: 3 }));
   assert.deepEqual([decoders.length, failed.length], before);
+
+  // a software-only cap opens with prefer-software; a refusal before any picture
+  // retries with no-preference without counting toward the limit
+  decoders = [];
+  failed.length = 0;
+  fd = makeDecoder({ preference: (codec) => (codec === "av1" ? "prefer-software" : undefined) });
+  fd.push(frame(0, "key", { codec: "av1", data: AV1_KEY }));
+  assert.equal(decoders[0].configs[0].hardwareAcceleration, "prefer-software");
+  decoders[0].breakDown(); // NotSupportedError arrives through the error callback
+  assert.deepEqual(failed, [[1, 0, true]]);
+  for (let n = 1; n <= mod.CODEC_FAILURE_LIMIT; n++) {
+    fd.push(frame(n * 10, "key", { codec: "av1", data: AV1_KEY }));
+    assert.equal(decoders.at(-1).configs[0].hardwareAcceleration, "no-preference");
+    if (n < mod.CODEC_FAILURE_LIMIT) decoders.at(-1).breakDown();
+  }
+  assert.deepEqual(givenUp, ["hevc"], "the fallback try is not a failure");
+  decoders.at(-1).emit();
+  assert.equal(shown.length, 3, "the no-preference decoder shows pictures");
+
+  // configure throws: retried at once with no-preference, the key frame decodes
+  let throws = 0;
+  const throwingCreate = (init) => {
+    const d = createDecoder(init);
+    d.configure = (config) => {
+      d.configs.push(config);
+      if (throws > 0) {
+        throws -= 1;
+        throw new TypeError("refused");
+      }
+      d.state = "configured";
+    };
+    return d;
+  };
+  decoders = [];
+  failed.length = 0;
+  throws = 1;
+  fd = makeDecoder({ createDecoder: throwingCreate });
+  fd.push(frame(0, "key"));
+  assert.deepEqual(decoders.map((d) => d.configs[0].hardwareAcceleration), ["prefer-hardware", "no-preference"]);
+  assert.deepEqual(types(decoders[1]), ["key"]);
+  assert.deepEqual(failed, []);
+
+  // both refuse on a new, mislabeled stream: one report, with the new stream's
+  // own frame number, and the deltas after it wait for a key
+  decoders = [];
+  fd = makeDecoder({ createDecoder: throwingCreate });
+  fd.push(frame(500, "key"));
+  fd.push(frame(501, "delta"));
+  throws = 2;
+  fd.push(frame(3, "key", { stream: 6, data: HEVC_KEY }));
+  assert.equal(decoders.length, 3);
+  assert.deepEqual(failed, [[6, 3, true]]);
+  fd.push(frame(4, "delta", { stream: 6 }));
+  assert.deepEqual(failed, [[6, 3, true]]);
 });
 
 const run = async () => {

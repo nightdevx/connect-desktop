@@ -62,8 +62,12 @@ export function startViewerSession(shareId: string, video: HTMLVideoElement, dep
   const decoder = new FrameDecoder({
     createDecoder: deps.createDecoder ?? ((init) => new VideoDecoder(init)),
     onFrame: show,
-    // Every report here follows a decoder reset or rebuild: its LTRs are gone.
-    decodeFailed: (stream, frameNo) => void deps.sendDecodeFailed({ shareId, stream, frameNo, reset: true }),
+    decodeFailed: (stream, frameNo, reset) => void deps.sendDecodeFailed({ shareId, stream, frameNo, reset }),
+    // The preference this codec's cap was found with; none known yet: prefer-hardware.
+    preference: (codec) => {
+      const cap = caps?.find((entry) => entry.codec === codec);
+      return cap ? (cap.hw ? "prefer-hardware" : "prefer-software") : undefined;
+    },
     // The server then sends a stream in a codec still listed.
     codecFailed: (codec) => {
       void deps.decodeCaps().then((startCaps) => {
