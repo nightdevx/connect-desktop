@@ -25,7 +25,9 @@ export const getScreenEngine = (): ScreenEngineManager | null => {
   }
   engine ??= new ScreenEngineManager({
     command: enginePath(),
-    args: ["--log-dir", join(app.getPath("logs"), "ekran-engine")],
+    // Unpackaged, the page comes from the Vite dev server, whose origin the
+    // engine's frame channel refuses unless told (a packaged page is file://).
+    args: ["--log-dir", join(app.getPath("logs"), "ekran-engine"), ...(app.isPackaged ? [] : ["--dev-origins"])],
   });
   screenFeature.watch(engine);
   return engine;
