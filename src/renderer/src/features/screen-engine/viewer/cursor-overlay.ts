@@ -5,6 +5,9 @@ import { decodeCursorMessage, type CursorPosition, type CursorShape } from "./cu
 // Bound on the receiver's shape cache (the sender keeps 64 too).
 const MAX_SHAPES = 64;
 
+/** Messages the page could not use and shapes pushed out of the cache, for the viewer stats. */
+export const cursorStats = { badMessages: 0, evictedShapes: 0 };
+
 const toCanvas = (shape: CursorShape): HTMLCanvasElement => {
   const rgba = new Uint8ClampedArray(shape.bgra.length);
   for (let i = 0; i < rgba.length; i += 4) {
@@ -64,10 +67,13 @@ export function startCursorOverlay(
     const content = contentRect(frame, box, fit);
     const at = placeCursor(position, entry.shape, frame, content, dpr);
     if (at) {
+      ctx.save();
       ctx.beginPath();
       ctx.rect(content.x, content.y, content.width, content.height);
       ctx.clip();
       ctx.drawImage(entry.image, at.x, at.y, at.width, at.height);
+      // The clip must not outlive this draw: the next one may have another picture box.
+      ctx.restore();
     }
   };
 
@@ -76,13 +82,16 @@ export function startCursorOverlay(
       return;
     }
     const message = decodeCursorMessage(frame.data);
-    if (message?.type === "shape") {
+    if (!message) {
+      cursorStats.badMessages += 1;
+    } else if (message.type === "shape") {
       shapes.delete(message.id);
       shapes.set(message.id, { shape: message, image: toCanvas(message) });
       if (shapes.size > MAX_SHAPES) {
         shapes.delete(shapes.keys().next().value as number);
+        cursorStats.evictedShapes += 1;
       }
-    } else if (message?.type === "position") {
+    } else {
       position = message;
     }
     draw();
