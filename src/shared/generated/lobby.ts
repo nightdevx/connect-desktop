@@ -80,6 +80,8 @@ export interface ReapedMember {
   UserID: string;
   Username: string;
 }
+export const ScreenProviderLiveKit = "";
+export const ScreenProviderEkran = "ekran";
 
 //////////
 // source: ws_handler.go
