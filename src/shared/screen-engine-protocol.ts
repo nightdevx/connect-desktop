@@ -69,7 +69,7 @@ export interface StartShareCommand {
   preset: SharePreset;
   audio: boolean;
   roomKind: "room" | "call";
-  /** DM frame key, base64. Stays in the engine. */
+  /** Call frame key (deriveCallKey), base64; required when roomKind is call. Stays in the engine. */
   e2eeKey?: string | null;
 }
 
@@ -206,9 +206,28 @@ export interface WatchStateEvent {
   message?: string;
 }
 
+/**
+ * One share's figures in `stats` (the F7.7 telemetry contract; meanings in the
+ * engine's docs/engine-ipc.md). Rates over about the last second, counters
+ * since the share started. A type, not an interface: it is read as a record.
+ */
+export type EngineShareStats = {
+  shareId: string;
+  encodeMs: number;
+  fps: number;
+  bitrateBps: number;
+  estimateBps: number;
+  lossPct: number;
+  fecPct: number;
+  nacks: number;
+  ltrRecoveries: number;
+  keyFrames: number;
+  skippedFrames: number;
+};
+
 export interface StatsEvent {
   type: "stats";
-  shares: Record<string, unknown>[];
+  shares: EngineShareStats[];
   watches: Record<string, unknown>[];
 }
 

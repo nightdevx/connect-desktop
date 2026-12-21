@@ -91,8 +91,8 @@
                   "properties": {
                     "x": { "$ref": "#/$defs/i32" },
                     "y": { "$ref": "#/$defs/i32" },
-                    "w": { "$ref": "#/$defs/u32" },
-                    "h": { "$ref": "#/$defs/u32" }
+                    "w": { "$ref": "#/$defs/u32", "minimum": 1 },
+                    "h": { "$ref": "#/$defs/u32", "minimum": 1 }
                   }
                 }
               }
@@ -111,16 +111,18 @@
           "type": "object",
           "required": ["width", "height", "fps", "maxBitrateKbps"],
           "properties": {
-            "width": { "$ref": "#/$defs/u32" },
-            "height": { "$ref": "#/$defs/u32" },
-            "fps": { "$ref": "#/$defs/u32" },
-            "maxBitrateKbps": { "$ref": "#/$defs/u32" }
+            "width": { "$ref": "#/$defs/u32", "minimum": 160, "maximum": 7680 },
+            "height": { "$ref": "#/$defs/u32", "minimum": 90, "maximum": 4320 },
+            "fps": { "$ref": "#/$defs/u32", "minimum": 1, "maximum": 60 },
+            "maxBitrateKbps": { "$ref": "#/$defs/u32", "minimum": 100, "maximum": 100000 }
           }
         },
         "audio": { "type": "boolean" },
         "roomKind": { "enum": ["room", "call"] },
-        "e2eeKey": { "type": ["string", "null"], "description": "DM frame key, base64. Never sent to the server." }
-      }
+        "e2eeKey": { "type": ["string", "null"], "description": "Call frame key: base64 of the 32 bytes the desktop derives with HKDF from the DM peers' X25519 shared secret (deriveCallKey); 44 characters in standard base64. Required when roomKind is call. Never sent to the server." }
+      },
+      "if": { "properties": { "roomKind": { "const": "call" } }, "required": ["roomKind"] },
+      "then": { "required": ["e2eeKey"], "properties": { "e2eeKey": { "type": "string" } } }
     },
     "stopShare": {
       "type": "object",
@@ -278,7 +280,27 @@
       "required": ["type", "shares", "watches"],
       "properties": {
         "type": { "const": "stats" },
-        "shares": { "type": "array", "items": { "type": "object" }, "description": "Per-share figures, defined by F4.5." },
+        "shares": {
+          "type": "array",
+          "description": "Per-share figures, the contract with the desktop telemetry (F7.7); meanings in docs/engine-ipc.md.",
+          "items": {
+            "type": "object",
+            "required": ["shareId", "encodeMs", "fps", "bitrateBps", "estimateBps", "lossPct", "fecPct", "nacks", "ltrRecoveries", "keyFrames", "skippedFrames"],
+            "properties": {
+              "shareId": { "$ref": "#/$defs/shareId" },
+              "encodeMs": { "type": "number", "minimum": 0 },
+              "fps": { "type": "number", "minimum": 0 },
+              "bitrateBps": { "type": "integer", "minimum": 0 },
+              "estimateBps": { "type": "integer", "minimum": 0 },
+              "lossPct": { "type": "number", "minimum": 0 },
+              "fecPct": { "type": "number", "minimum": 0 },
+              "nacks": { "type": "integer", "minimum": 0 },
+              "ltrRecoveries": { "type": "integer", "minimum": 0 },
+              "keyFrames": { "type": "integer", "minimum": 0 },
+              "skippedFrames": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
         "watches": { "type": "array", "items": { "type": "object" }, "description": "Per-watch figures: shareId, transport, frames, lostFrames, nacks, fecRecovered, recoveryRequests, rttMs (docs/engine-ipc.md)." }
       }
     },
