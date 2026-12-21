@@ -7,6 +7,7 @@ import { placeCursor } from "./viewer/cursor-map";
 import { startCursorOverlay } from "./viewer/cursor-overlay";
 import { ScreenAudio } from "./viewer/screen-audio";
 import { startViewerSession } from "./viewer/viewer-session";
+import { watchViewport } from "./viewer/viewer-viewport";
 
 // One watched engine share (F7.5): the watch on the engine, the picture, the
 // cursor and the sound. It lives as long as the viewer watches, not as long as
@@ -72,6 +73,43 @@ const park = (): HTMLDivElement => {
   return parking;
 };
 
+/**
+ * Nothing shows the picture (no tile, fullscreen or PiP, or the window is
+ * hidden): the smallest viewport the bridge takes, so the server sends its
+ * smallest and slowest layer. The sound is not layered and plays on.
+ */
+const UNSEEN_VIEWPORT = { w: 0, h: 0, fullscreen: false, pip: false, refreshHz: 1 } as const;
+
+/** How long a new watch of a share waits for the end of its previous watch (the engine's close grace is 500 ms). */
+export const PREVIOUS_WATCH_WAIT_MS = 2_000;
+
+// Shares whose watch was just unwatched, until the engine says it ended. A
+// watch of the same share sent before that would be refused as "already
+// watching", and that ended would end it (here and in main's live watches).
+const closing = new Map<string, Promise<void>>();
+const awaitEnd = (shareId: string): void => {
+  const done = new Promise<void>((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const off = screenEngineService.onEvent((event) => {
+      if (event.type === "watchState" && event.shareId === shareId && event.state === "ended") {
+        finish();
+      }
+    });
+    const finish = (): void => {
+      clearTimeout(timer);
+      off();
+      resolve();
+    };
+    timer = setTimeout(finish, PREVIOUS_WATCH_WAIT_MS);
+  });
+  closing.set(shareId, done);
+  void done.then(() => {
+    if (closing.get(shareId) === done) {
+      closing.delete(shareId);
+    }
+  });
+};
+
 /** Before any tile measures it; the first viewer report replaces it. */
 const startViewport = (): Viewport => ({
   w: 1280,
@@ -109,6 +147,44 @@ export function startEkranWatch(options: EkranWatchOptions): EkranWatch {
   video.addEventListener("resize", changed);
   video.addEventListener("emptied", changed);
 
+  // What the viewer reports say about where the picture is shown. The PiP
+  // window shows a canvas copy (pipStream), never this video, so the window
+  // is found by its source and its size is reported instead.
+  let pipWindow: (EventTarget & { width: number; height: number }) | null = null;
+  let viewportChanged = (): void => undefined;
+  const onPipResize = (): void => viewportChanged();
+  const onEnterPip = (event: Event): void => {
+    const target = event.target as HTMLVideoElement | null;
+    if (!pip || target?.srcObject !== pip.stream) {
+      return;
+    }
+    pipWindow?.removeEventListener("resize", onPipResize);
+    pipWindow = (event as Event & { pictureInPictureWindow: EventTarget & { width: number; height: number } })
+      .pictureInPictureWindow;
+    pipWindow.addEventListener("resize", onPipResize);
+    viewportChanged();
+  };
+  const leavePipWindow = (): void => {
+    if (pipWindow) {
+      pipWindow.removeEventListener("resize", onPipResize);
+      pipWindow = null;
+      viewportChanged();
+    }
+  };
+  const onVisibility = (): void => viewportChanged();
+  document.addEventListener("enterpictureinpicture", onEnterPip, true);
+  document.addEventListener("visibilitychange", onVisibility);
+  const shownViewport = (viewport: Viewport): Viewport => {
+    if (pipWindow) {
+      return { ...viewport, w: Math.round(pipWindow.width), h: Math.round(pipWindow.height), fullscreen: false, pip: true };
+    }
+    // Parked with a picture: no tile shows it (a waiting tile mounts it on the first picture).
+    if (document.visibilityState === "hidden" || (host === null && video.videoWidth > 0)) {
+      return { ...viewport, ...UNSEEN_VIEWPORT };
+    }
+    return viewport;
+  };
+
   // The PiP copy, only while a PiP window shows it.
   let pip: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; stream: MediaStream } | null = null;
   const drawPip = (source: CanvasImageSource, width: number, height: number): void => {
@@ -140,6 +216,11 @@ export function startEkranWatch(options: EkranWatchOptions): EkranWatch {
     sendViewerReport: screenEngineService.viewerReport,
     audio,
     onPicture: (picture) => drawPip(picture, picture.displayWidth, picture.displayHeight),
+    watchViewport: (target, onChange) => {
+      const inner = watchViewport(target, onChange);
+      viewportChanged = onChange;
+      return { read: () => shownViewport(inner.read()), stop: inner.stop };
+    },
   });
   // A cursor move without a new picture redraws the picture the video shows.
   const overlay = startCursorOverlay(shareId, video, cursorCanvas, subscribe, () =>
@@ -152,8 +233,9 @@ export function startEkranWatch(options: EkranWatchOptions): EkranWatch {
       options.onEnded(reason);
     }
   };
+  // Only once this watch was sent: an end before that is the previous watch's.
   const offEvents = screenEngineService.onEvent((event) => {
-    if (event.type === "watchState" && event.shareId === shareId && event.state === "ended") {
+    if (watching && event.type === "watchState" && event.shareId === shareId && event.state === "ended") {
       watching = false;
       end(event.reason ?? "internal");
     }
@@ -171,6 +253,7 @@ export function startEkranWatch(options: EkranWatchOptions): EkranWatch {
       return;
     }
     const decode = await decodeCaps();
+    await closing.get(shareId);
     if (stopped) {
       return;
     }
@@ -194,6 +277,7 @@ export function startEkranWatch(options: EkranWatchOptions): EkranWatch {
   const releasePip = (closeWindow = false): void => {
     const tracks = pip?.stream.getTracks() ?? [];
     pip = null;
+    leavePipWindow();
     for (const track of tracks) {
       track.stop();
       if (closeWindow) {
@@ -208,7 +292,10 @@ export function startEkranWatch(options: EkranWatchOptions): EkranWatch {
     }
     stopped = true;
     offEvents();
+    document.removeEventListener("enterpictureinpicture", onEnterPip, true);
+    document.removeEventListener("visibilitychange", onVisibility);
     if (watching) {
+      awaitEnd(shareId);
       void screenEngineService.unwatch({ shareId });
     }
     releasePip(true);
@@ -227,12 +314,14 @@ export function startEkranWatch(options: EkranWatchOptions): EkranWatch {
       next.appendChild(wrapper);
       host = next;
       void video.play().catch(() => undefined);
+      viewportChanged();
       return () => {
         // Another tile may have taken it meanwhile.
         if (host === next && !stopped) {
           host = null;
           park().appendChild(wrapper);
           void video.play().catch(() => undefined);
+          viewportChanged();
         }
       };
     },

@@ -24,6 +24,8 @@ export interface ViewerSessionDeps {
   audio?: Pick<ScreenAudio, "push" | "showPicture">;
   /** Sees each picture just before it goes to the track; must not keep or close it (F7.5: the PiP copy). */
   onPicture?: (picture: VideoFrame) => void;
+  /** Replaces watchViewport, for an owner that knows more about where the picture is shown (F7.5: PiP copy, hidden). */
+  watchViewport?: typeof watchViewport;
 }
 
 /** Decodes one share's frames into `video` until stopped. */
@@ -66,7 +68,9 @@ export function startViewerSession(shareId: string, video: HTMLVideoElement, dep
   };
 
   const { sendViewerReport } = deps;
-  const viewport = sendViewerReport ? watchViewport(video, () => reporter?.viewportChanged()) : null;
+  const viewport = sendViewerReport
+    ? (deps.watchViewport ?? watchViewport)(video, () => reporter?.viewportChanged())
+    : null;
   const reporter =
     sendViewerReport && viewport
       ? createViewerReporter({

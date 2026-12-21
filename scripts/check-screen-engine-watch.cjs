@@ -14,7 +14,15 @@
 //   - sound follows the controls: per-share volume, mute and the output volume
 //     reach the share's sound, the device reaches the loop;
 //   - the PiP copy: drawn with the cursor, released when the window lets go, and
-//     a watch ending under an open window ends its track.
+//     a watch ending under an open window ends its track;
+//   - pip reports pip size: while the PiP window shows the copy the reports say
+//     pip with the window's size and follow its resize, also with no tile; when
+//     it closes they go back to the tile's;
+//   - quick re-watch survives late ended: a new watch of a share just unwatched
+//     waits for the old watch's end, which does not end the new one;
+//   - hidden share reports smallest viewport: parked with a picture, or the
+//     window hidden, reports 0×0 at the lowest rate; a tile brings the real size
+//     back.
 //
 //   node scripts/check-screen-engine-watch.cjs
 const assert = require("node:assert/strict");
@@ -34,6 +42,7 @@ const FAKES = {
   "./viewer/cursor-overlay": "export const startCursorOverlay = (...a) => globalThis.__fake.cursor(...a);",
   "./viewer/screen-audio": "export class ScreenAudio { constructor() { return globalThis.__fake.audio; } }",
   "./viewer/viewer-session": "export const startViewerSession = (...a) => globalThis.__fake.session(...a);",
+  "./viewer/viewer-viewport": "export const watchViewport = (...a) => globalThis.__fake.viewport(...a);",
 };
 
 const buildWatch = async () => {
@@ -88,6 +97,9 @@ class FakeNode {
   }
   addEventListener(type, fn) {
     (this.listeners[type] ??= []).push(fn);
+  }
+  removeEventListener(type, fn) {
+    this.listeners[type] = (this.listeners[type] ?? []).filter((f) => f !== fn);
   }
   dispatch(type) {
     for (const fn of this.listeners[type] ?? []) fn();
@@ -154,7 +166,14 @@ globalThis.Event = class {
 };
 const canvases = [];
 globalThis.window = { devicePixelRatio: 1 };
+const docListeners = {};
 globalThis.document = {
+  visibilityState: "visible",
+  addEventListener: (type, fn) => (docListeners[type] ??= new Set()).add(fn),
+  removeEventListener: (type, fn) => docListeners[type]?.delete(fn),
+  dispatch: (type, event) => {
+    for (const fn of [...(docListeners[type] ?? [])]) fn(event);
+  },
   body: new FakeNode("body"),
   createElement: (tag) => {
     if (tag === "video") return new FakeVideo();
@@ -222,6 +241,10 @@ const setup = ({ ticketOk = true } = {}) => {
     fake.sessionDeps = deps;
     return () => log.push(["sessionStopped"]);
   };
+  fake.viewport = () => ({
+    read: () => ({ w: 640, h: 360, dpr: 1.25, fullscreen: false, pip: false, refreshHz: 144 }),
+    stop: () => undefined,
+  });
   fake.cursor = (_shareId, _video, _canvas, _subscribe, onCursor) => {
     log.push(["cursor"]);
     fake.cursorChanged = onCursor;
@@ -338,6 +361,101 @@ test("the PiP copy", async ({ startEkranWatch }) => {
   const open = canvases.at(-1);
   watch.stop();
   assert.equal(open.track.ended, 1, "a watch ending under an open window must end its track");
+});
+
+// The session's viewport reader as the watch wraps it, and its change count.
+const readerOf = (fake) => {
+  const changes = { n: 0 };
+  const reader = fake.sessionDeps.watchViewport({}, () => (changes.n += 1));
+  return { reader, changes };
+};
+const videoOf = () => document.body.children.at(-1).children.at(-1).children[0];
+
+test("pip reports pip size", async ({ startEkranWatch }) => {
+  const fake = setup();
+  const watch = startEkranWatch({ shareId: "s_8", room: { kind: "lobby", id: "l1" }, e2eeKey: null, onEnded: () => undefined });
+  const { reader, changes } = readerOf(fake);
+  const video = videoOf();
+  video.videoWidth = 1920;
+  video.videoHeight = 1080;
+  const host = new FakeNode("div");
+  const unmount = watch.mount(host, "tile");
+  assert.deepEqual(reader.read(), { w: 640, h: 360, dpr: 1.25, fullscreen: false, pip: false, refreshHz: 144 }, "a tile reports its own size");
+
+  const copy = watch.pipStream();
+  const pipElement = { srcObject: copy.stream };
+  const pipWindow = new FakeNode("pip-window");
+  pipWindow.width = 1280;
+  pipWindow.height = 720;
+  const before = changes.n;
+  document.dispatch("enterpictureinpicture", { target: { srcObject: {} }, pictureInPictureWindow: pipWindow });
+  assert.equal(reader.read().pip, false, "another stream's PiP window is not this share's");
+  document.dispatch("enterpictureinpicture", { target: pipElement, pictureInPictureWindow: pipWindow });
+  assert.ok(changes.n > before, "opening PiP must send a report");
+  assert.deepEqual(reader.read(), { w: 1280, h: 720, dpr: 1.25, fullscreen: false, pip: true, refreshHz: 144 });
+  pipWindow.width = 400;
+  pipWindow.height = 225;
+  const resized = changes.n;
+  pipWindow.dispatch("resize");
+  assert.ok(changes.n > resized, "a PiP resize must send a report");
+  assert.equal(reader.read().w, 400);
+  unmount();
+  assert.deepEqual([reader.read().w, reader.read().pip], [400, true], "PiP with no tile still reports the window");
+  watch.mount(host, "tile");
+  copy.release();
+  assert.deepEqual(reader.read(), { w: 640, h: 360, dpr: 1.25, fullscreen: false, pip: false, refreshHz: 144 }, "closing PiP goes back to the tile");
+  watch.stop();
+});
+
+test("quick re-watch survives late ended", async ({ startEkranWatch }) => {
+  const fake = setup();
+  fake.releaseTicket();
+  const first = startEkranWatch({ shareId: "s_9", room: { kind: "lobby", id: "l1" }, e2eeKey: null, onEnded: () => assert.fail("first ended") });
+  await flush();
+  first.stop();
+  const ended = [];
+  const second = startEkranWatch({ shareId: "s_9", room: { kind: "lobby", id: "l1" }, e2eeKey: null, onEnded: (r) => ended.push(r) });
+  await flush();
+  await flush();
+  assert.equal(fake.log.filter(([k]) => k === "watch").length, 1, "the new watch must wait for the old one's end");
+  for (const listener of [...fake.events]) listener({ type: "watchState", shareId: "s_9", state: "ended", reason: "stopped" });
+  await flush();
+  await flush();
+  assert.equal(fake.log.filter(([k]) => k === "watch").length, 2, "the old watch's end must let the new watch go");
+  assert.deepEqual(ended, [], "the old watch's end must not end the new watch");
+  for (const listener of [...fake.events]) listener({ type: "watchState", shareId: "s_9", state: "ended", reason: "network" });
+  assert.deepEqual(ended, ["network"], "the new watch's own end still ends it");
+  second.stop();
+});
+
+test("hidden share reports smallest viewport", async ({ startEkranWatch }) => {
+  const fake = setup();
+  const watch = startEkranWatch({ shareId: "s_10", room: { kind: "lobby", id: "l1" }, e2eeKey: null, onEnded: () => undefined });
+  const { reader, changes } = readerOf(fake);
+  const video = videoOf();
+  assert.equal(reader.read().w, 640, "a tile waiting for the first picture is a viewer");
+  video.videoWidth = 1920;
+  video.videoHeight = 1080;
+  const unseen = { w: 0, h: 0, dpr: 1.25, fullscreen: false, pip: false, refreshHz: 1 };
+  assert.deepEqual(reader.read(), unseen, "a picture no tile shows reports the smallest viewport");
+  const host = new FakeNode("div");
+  const before = changes.n;
+  const unmount = watch.mount(host, "tile");
+  assert.ok(changes.n > before, "a tile showing it must send a report");
+  assert.equal(reader.read().w, 640);
+  document.visibilityState = "hidden";
+  const hidden = changes.n;
+  document.dispatch("visibilitychange");
+  assert.ok(changes.n > hidden, "hiding the window must send a report");
+  assert.deepEqual(reader.read(), unseen, "a hidden window reports the smallest viewport");
+  document.visibilityState = "visible";
+  document.dispatch("visibilitychange");
+  assert.equal(reader.read().w, 640, "showing the window again reports the tile");
+  const parked = changes.n;
+  unmount();
+  assert.ok(changes.n > parked, "parking must send a report");
+  assert.deepEqual(reader.read(), unseen);
+  watch.stop();
 });
 
 const run = async () => {

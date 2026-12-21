@@ -810,6 +810,21 @@ export const useScreenShareControls = ({
     }
   }, [screenEnabled]);
 
+  // The shell going away (logout) need not clear screenEnabled first. The call
+  // attribute lives in a module map and would advertise a dead share to the
+  // next call; the engine share would keep sending the screen.
+  useEffect(
+    () => () => {
+      setCallAttribute(EKRAN_SHARE_ATTRIBUTE, null);
+      const shareId = ekranShareIdRef.current;
+      ekranShareIdRef.current = null;
+      if (shareId) {
+        void screenEngineService.stopShare({ shareId });
+      }
+    },
+    [],
+  );
+
   // The engine ended the share (source closed, server, network, an engine
   // crash): the same teardown as a capture whose source ended.
   useEffect(
