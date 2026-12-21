@@ -17,7 +17,7 @@ import {
 } from "./context";
 import { STREAM_PORT_REQUEST_CHANNEL } from "./stream-host-client";
 import { isTrustedSender } from "./handle";
-import { disposeScreenEngine } from "../ekran-engine/instance";
+import { closeScreenEngineForQuit } from "../ekran-engine/instance";
 
 const IPC_INVOKE_CHANNELS = [
   "app:ping",
@@ -251,7 +251,7 @@ const clearIpcInvokeHandlers = (): void => {
 export async function cleanupBeforeAppQuit(): Promise<void> {
   streamHub.stopAll();
   // Alongside the lobby leave: the engine gets its grace period while that runs.
-  const engineClosed = disposeScreenEngine();
+  const engineClosed = closeScreenEngineForQuit();
 
   const current = getSessionStore().get();
   if (current) {

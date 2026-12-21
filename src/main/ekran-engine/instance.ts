@@ -10,6 +10,9 @@ import { ScreenEngineManager } from "./manager";
 // which also runs before an update installs, while the exe must not be running.
 
 let engine: ScreenEngineManager | null = null;
+// Set once the app is quitting or installing an update: an IPC call in that
+// gap must not spawn a new engine the installer then finds running.
+let closing = false;
 
 // The shipped copy (electron-builder.yml, win.extraResources), or in
 // development the one scripts/copy-ekran-engine.mjs writes.
@@ -20,7 +23,7 @@ const enginePath = (): string =>
 
 /** The engine's supervisor; null off Windows, where there is no engine. */
 export const getScreenEngine = (): ScreenEngineManager | null => {
-  if (process.platform !== "win32") {
+  if (process.platform !== "win32" || closing) {
     return null;
   }
   engine ??= new ScreenEngineManager({
@@ -31,6 +34,12 @@ export const getScreenEngine = (): ScreenEngineManager | null => {
   });
   screenFeature.watch(engine);
   return engine;
+};
+
+/** On quit or update: closes the engine for good; getScreenEngine() answers null from now on. */
+export const closeScreenEngineForQuit = (): Promise<void> => {
+  closing = true;
+  return disposeScreenEngine();
 };
 
 /** Closes the engine if one was started; a later getScreenEngine() makes a new one. */
