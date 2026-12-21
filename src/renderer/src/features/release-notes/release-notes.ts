@@ -40,6 +40,16 @@ export const RELEASE_HIGHLIGHT_LABELS: Record<ReleaseHighlightKind, string> = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.4.2",
+    date: "2026-12-21",
+    highlights: [
+      {
+        kind: "new",
+        text: "Ekran paylaşımında yeni bir yöntem deneniyor. Şimdilik yalnız birkaç kişide açık; onların paylaşımını izleyebilmek için bu sürüm gerekiyor.",
+      },
+    ],
+  },
+  {
     version: "0.4.1",
     date: "2026-11-27",
     highlights: [
