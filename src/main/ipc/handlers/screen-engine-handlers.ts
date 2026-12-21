@@ -1,11 +1,12 @@
 import { app, screen, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { release } from "node:os";
+import { isDeepStrictEqual } from "node:util";
 import { DesktopApiError } from "../../backend-client";
 import { MIN_WINDOWS_BUILD, parseWindowsBuild } from "../../ekran-engine/feature";
 import { getScreenEngine, screenFeature } from "../../ekran-engine/instance";
 import type { ScreenEngineManager } from "../../ekran-engine/manager";
 import type { EkranTicket, EkranTicketRequest, ScreenEngineHealth } from "../../../shared/screen-engine-bridge";
-import type { EngineCommand, EngineEvent } from "../../../shared/screen-engine-protocol";
+import type { EngineCommand, EngineEvent, ShareSource } from "../../../shared/screen-engine-protocol";
 import { toShareSource, type EngineDisplay } from "../../../shared/screen-engine-source";
 import { handle } from "../handle";
 import { backendClient, fail, ok, withAccessToken } from "../context";
@@ -64,7 +65,37 @@ const wired = new WeakSet<ScreenEngineManager>();
 // Shares and watches started through here and not yet ended: a crashed engine
 // took them with it, and their owner is told so.
 const liveShares = new Set<string>();
-const liveWatches = new Set<string>();
+// shareId to the watch command's id: a late end of an earlier watch of the
+// same share (another id) leaves the running one here.
+const liveWatches = new Map<string, string | undefined>();
+
+// The tickets main fetched, by kind and shareId (the newest ISSUED_MAX). A
+// start or a watch must carry one unchanged: the control address and the
+// source come from the backend's answer and main's monitor map, never from the
+// page alone, so a script in the page cannot send the screen anywhere else.
+const issued = new Map<string, { ticket: string; controlUrl: string; source: ShareSource | null }>();
+const ISSUED_MAX = 32;
+const remember = (key: string, entry: { ticket: string; controlUrl: string; source: ShareSource | null }): void => {
+  issued.delete(key);
+  issued.set(key, entry);
+  if (issued.size > ISSUED_MAX) {
+    issued.delete(issued.keys().next().value as string);
+  }
+};
+const requireIssued = (
+  kind: "publish" | "watch",
+  fields: { shareId: string; ticket: string; controlUrl: string; source?: ShareSource },
+): void => {
+  const entry = issued.get(`${kind}:${fields.shareId}`);
+  if (
+    !entry ||
+    entry.ticket !== fields.ticket ||
+    entry.controlUrl !== fields.controlUrl ||
+    (kind === "publish" && !isDeepStrictEqual(entry.source, fields.source))
+  ) {
+    throw new DesktopApiError("SCREEN_ENGINE_TICKET_UNKNOWN", 403, "no ticket main issued matches this command");
+  }
+};
 
 // The manager commands last went to; live shares and watches run on it.
 let currentEngine: ScreenEngineManager | null = null;
@@ -91,7 +122,7 @@ const endOwnerSessions = (): void => {
   for (const shareId of liveShares) {
     void engine.send({ type: "stopShare", shareId }).catch(() => undefined);
   }
-  for (const shareId of liveWatches) {
+  for (const shareId of liveWatches.keys()) {
     void engine.send({ type: "unwatch", shareId }).catch(() => undefined);
   }
   liveShares.clear();
@@ -130,15 +161,19 @@ const deliver = (channel: string, payload: unknown): void => {
 const onEngineEvent = (event: EngineEvent): void => {
   if (event.type === "shareState" && event.state === "ended") {
     liveShares.delete(event.shareId);
-  } else if (event.type === "watchState" && event.state === "ended") {
+  } else if (
+    event.type === "watchState" &&
+    event.state === "ended" &&
+    (event.id === undefined || liveWatches.get(event.shareId) === event.id)
+  ) {
     liveWatches.delete(event.shareId);
   }
   deliver(SCREEN_ENGINE_EVENT_CHANNEL, event);
 };
 
-// A crash ends what the engine was running. The manager restarts it, but
-// nothing re-issues a share or a watch: the owner treats them as ended
-// (reason internal) and may start again.
+// A crash ends what the engine was running. The manager restarts it; the
+// owner, told "restarting" first and then that they ended (reason internal),
+// starts them again on the new engine with fresh tickets.
 const onEngineHealth = (health: ScreenEngineHealth): void => {
   deliver(SCREEN_ENGINE_HEALTH_CHANNEL, health);
   if (health !== "restarting" && health !== "unhealthy") {
@@ -147,7 +182,7 @@ const onEngineHealth = (health: ScreenEngineHealth): void => {
   for (const shareId of liveShares) {
     deliver(SCREEN_ENGINE_EVENT_CHANNEL, { type: "shareState", shareId, state: "ended", reason: "internal" });
   }
-  for (const shareId of liveWatches) {
+  for (const shareId of liveWatches.keys()) {
     deliver(SCREEN_ENGINE_EVENT_CHANNEL, { type: "watchState", shareId, state: "ended", reason: "internal" });
   }
   liveShares.clear();
@@ -202,7 +237,12 @@ export function registerScreenEngineHandlers(
 
   // No payload is logged: commands carry tickets and keys.
   const forward =
-    <T extends object>(parse: (payload: unknown) => T, type: EngineCommand["type"], track?: (fields: T) => void) =>
+    <T extends object>(
+      parse: (payload: unknown) => T,
+      type: EngineCommand["type"],
+      track?: (fields: T) => void,
+      verify?: (fields: T) => void,
+    ) =>
     async (event: IpcMainInvokeEvent, payload: unknown) => {
       try {
         const fields = parse(payload);
@@ -212,6 +252,7 @@ export function registerScreenEngineHandlers(
         }
         if ("controlUrl" in fields && typeof fields.controlUrl === "string") {
           requireSecureControlUrl(fields.controlUrl);
+          verify?.(fields);
           // A share or a watch: its events go to this page from now on.
           setOwner(event.sender);
         }
@@ -288,6 +329,7 @@ export function registerScreenEngineHandlers(
         }),
       );
       requireSecureControlUrl(answer.controlUrl);
+      remember(`${request.kind}:${answer.shareId}`, { ticket: answer.ticket, controlUrl: answer.controlUrl, source });
       return ok({ ...answer, source });
     } catch (error) {
       return fail(error);
@@ -297,7 +339,12 @@ export function registerScreenEngineHandlers(
   handle("desktop:screen-engine-probe", forward((p) => screenEngineProbeSchema.parse(p ?? {}), "probe"));
   handle(
     "desktop:screen-engine-start-share",
-    forward((p) => screenEngineStartShareSchema.parse(p), "startShare", ({ shareId }) => liveShares.add(shareId)),
+    forward(
+      (p) => screenEngineStartShareSchema.parse(p),
+      "startShare",
+      ({ shareId }) => liveShares.add(shareId),
+      (fields) => requireIssued("publish", fields),
+    ),
   );
   handle(
     "desktop:screen-engine-stop-share",
@@ -305,7 +352,12 @@ export function registerScreenEngineHandlers(
   );
   handle(
     "desktop:screen-engine-watch",
-    forward((p) => screenEngineWatchSchema.parse(p), "watch", ({ shareId }) => liveWatches.add(shareId)),
+    forward(
+      (p) => screenEngineWatchSchema.parse(p),
+      "watch",
+      ({ shareId, id }) => liveWatches.set(shareId, id),
+      (fields) => requireIssued("watch", fields),
+    ),
   );
   handle(
     "desktop:screen-engine-unwatch",

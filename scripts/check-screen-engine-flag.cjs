@@ -146,6 +146,9 @@ const WATCH_PAYLOAD = {
 const loadHandlers = (_channel, engine) => {
   const invoke = loadBuilt("dist/main/ipc/handlers/screen-engine-handlers.js", "registerScreenEngineHandlers", {
     getEngine: () => engine,
+    isFeatureEnabled: () => true,
+    windowsBuild: () => 22631,
+    requestTicket: async () => ({ ticket: WATCH_PAYLOAD.ticket, controlUrl: WATCH_PAYLOAD.controlUrl, expiresAt: "x", shareId: WATCH_PAYLOAD.shareId }),
   });
   return { invoke };
 };
@@ -262,6 +265,9 @@ const tests = {
       const { invoke } = loadHandlers("desktop:screen-engine-watch", engine);
       const probing = feature.probe();
       await until(() => engine.release !== undefined && engine.sent.some((c) => c.type === "probe"), "the probe command");
+      // Main takes only a watch whose ticket it fetched.
+      const ticket = await invoke("desktop:screen-engine-ticket", { kind: "watch", room: { kind: "lobby", id: "l1" }, shareId: "s1" });
+      assert.equal(ticket.ok, true, JSON.stringify(ticket));
       const answer = await invoke("desktop:screen-engine-watch", WATCH_PAYLOAD);
       assert.equal(answer.ok, true, JSON.stringify(answer));
       assert.ok(engine.sent.some((c) => c.type === "watch"), "the watch did not reach the engine");

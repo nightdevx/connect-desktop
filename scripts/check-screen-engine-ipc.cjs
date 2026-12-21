@@ -15,6 +15,8 @@
 //   - registering twice (a reload) wires a manager once; only attach, a share
 //     or a watch makes a page the owner, and a destroyed owner is dropped;
 //   - a plain ws: control URL is refused in a packaged build;
+//   - a start or a watch goes through only with a ticket main fetched, its
+//     ticket, control URL and (for a share) source unchanged;
 //   - an unhealthy engine gets no command (no restart behind the user's back),
 //     and a crash ends the shares and watches it was running (reason internal);
 //   - the owner's page crashing, navigating (a reload) or closing stops its
@@ -78,8 +80,50 @@ const makePage = () => {
   return page;
 };
 const APP_URL = "file:///app/index.html";
-const invoke = (channel, payload, page = defaultPage, url = APP_URL) =>
+const rawInvoke = (channel, payload, page = defaultPage, url = APP_URL) =>
   handlers.get(channel)({ sender: page, senderFrame: { url } }, payload);
+
+// Main takes a start or a watch only with a ticket it fetched itself, so each
+// one is preceded by that ticket, fetched through the ticket handler with a
+// backend answer and a monitor that match the payload.
+let ticketFeature = false;
+let nextAnswer = null;
+let nextDisplays = [];
+const issue = async (channel, payload) => {
+  const share = channel.endsWith("start-share");
+  if (!payload || typeof payload !== "object" || typeof payload.shareId !== "string" || (share && typeof payload.source !== "object")) {
+    return;
+  }
+  const { source } = payload;
+  const request = share
+    ? {
+        kind: "publish",
+        room: { kind: "lobby", id: "l1" },
+        source:
+          source.kind === "window"
+            ? { id: `window:${source.hwnd}:0`, displayId: null }
+            : { id: "screen:0:0", displayId: source.displayId },
+      }
+    : { kind: "watch", room: { kind: "lobby", id: "l1" }, shareId: payload.shareId };
+  nextAnswer = { ticket: payload.ticket, controlUrl: payload.controlUrl, expiresAt: "x", shareId: payload.shareId };
+  nextDisplays = source?.kind === "display" ? [{ id: source.displayId, rect: source.rect }] : [];
+  const saved = [fakeElectron.app.isPackaged, engine.health];
+  fakeElectron.app.isPackaged = false;
+  engine.health = "ready";
+  ticketFeature = true;
+  try {
+    await rawInvoke("desktop:screen-engine-ticket", request);
+  } finally {
+    [fakeElectron.app.isPackaged, engine.health] = saved;
+    ticketFeature = false;
+  }
+};
+const invoke = async (channel, payload, page = defaultPage, url = APP_URL) => {
+  if (url === APP_URL && /screen-engine-(start-share|watch)$/.test(channel)) {
+    await issue(channel, payload);
+  }
+  return rawInvoke(channel, payload, page, url);
+};
 
 let engine = makeEngine();
 const defaultPage = makePage();
@@ -92,8 +136,16 @@ const run = async () => {
   // Twice, as after a reload: the manager must still be wired once.
   let featureListener = () => undefined;
   const onFeatureChange = (listener) => ((featureListener = listener), () => (featureListener = () => undefined));
-  registerScreenEngineHandlers({ getEngine: () => engine, onFeatureChange });
-  registerScreenEngineHandlers({ getEngine: () => engine, onFeatureChange });
+  const deps = {
+    getEngine: () => engine,
+    onFeatureChange,
+    isFeatureEnabled: () => ticketFeature,
+    windowsBuild: () => 22631,
+    displays: () => nextDisplays,
+    requestTicket: async () => ({ ...nextAnswer }),
+  };
+  registerScreenEngineHandlers(deps);
+  registerScreenEngineHandlers(deps);
 
   // registration matches the list in index.ts
   const indexSource = fs.readFileSync(path.join(projectRoot, "src/main/ipc/index.ts"), "utf8");
@@ -157,6 +209,28 @@ const run = async () => {
     assert.equal(engine.sent.length, 1);
     assert.deepEqual(engine.sent[0], { ...(payload ?? {}), type }, `${name} forwarded with its type`);
   }
+
+  // only with a ticket main fetched, carried unchanged: another control URL,
+  // another source or another ticket is refused and nothing reaches the engine
+  await issue("desktop:screen-engine-start-share", startShare);
+  await issue("desktop:screen-engine-watch", watch);
+  engine.sent.length = 0;
+  for (const [name, payload] of [
+    ["start-share", { ...startShare, shareId: "never-issued" }],
+    ["start-share", { ...startShare, controlUrl: "wss://elsewhere.invalid/ctl" }],
+    ["start-share", { ...startShare, ticket: "OTHER" }],
+    ["start-share", { ...startShare, source: { kind: "window", hwnd: "99" } }],
+    ["start-share", { ...startShare, source: { ...startShare.source, rect: { ...startShare.source.rect, x: 1 } } }],
+    ["watch", { ...watch, controlUrl: "ws://elsewhere.invalid/ctl" }],
+    ["watch", { ...watch, shareId: "never-issued" }],
+  ]) {
+    const refused = await rawInvoke(`desktop:screen-engine-${name}`, payload);
+    assert.equal(refused.ok, false, `${name} without its ticket accepted: ${JSON.stringify(payload).slice(0, 80)}`);
+    assert.equal(refused.error.code, "SCREEN_ENGINE_TICKET_UNKNOWN");
+  }
+  assert.equal(engine.sent.length, 0, "a command without its ticket reached the engine");
+  assert.equal((await rawInvoke("desktop:screen-engine-start-share", startShare)).ok, true, "the issued ticket was refused");
+  await rawInvoke("desktop:screen-engine-stop-share", { shareId: startShare.shareId });
 
   // a `type` from the renderer cannot choose the command
   engine.sent.length = 0;
@@ -320,6 +394,8 @@ const run = async () => {
     await invoke("desktop:screen-engine-watch", { ...watch, shareId: "w1" }, pageA);
     await invoke("desktop:screen-engine-start-share", { ...startShare, shareId: "s2" }, pageA);
     wiredOnce.emit({ type: "shareState", shareId: "s2", state: "ended", reason: "stopped" });
+    // a late end of an earlier watch of w1 (another command id) leaves the running one live
+    wiredOnce.emit({ type: "watchState", id: "earlier", shareId: "w1", state: "ended", reason: "stopped" });
     pageA.messages.length = 0;
     wiredOnce.emitHealth("restarting");
     assert.deepEqual(pageA.messages, [
