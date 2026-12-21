@@ -353,7 +353,12 @@ export function ScreenShareModal({
             )}
           </header>
 
-          <div className="ct-share-quality-row" role="radiogroup" aria-label="Kalite">
+          <div
+            className="ct-share-quality-row"
+            data-many={qualityOptions.length > 6 ? "" : undefined}
+            role="radiogroup"
+            aria-label="Kalite"
+          >
             {qualityOptions.map((option) => {
               // ponytail: marks the preset, does not switch it. Auto-downgrade
               // needs a headroom reading taken while video is actually flowing;
