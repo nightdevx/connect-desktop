@@ -77,15 +77,13 @@ function ThemedApp() {
   // change (light/dark, and the workspace's Odak palette).
   "use no memo";
   const themeMode = useUiStore((state) => state.themeMode);
-  const odakTheme = useUiStore((state) => state.odakTheme);
   const reducedMotion = useSyncExternalStore(subscribeReducedMotion, readReducedMotion);
 
   const antdTheme = useMemo(() => {
     const tokens = readTokens();
 
     return {
-      algorithm:
-        themeMode === "light" && !odakTheme ? theme.defaultAlgorithm : theme.darkAlgorithm,
+      algorithm: theme.darkAlgorithm,
       token: {
         colorPrimary: tokens.accent,
         colorBgBase: tokens.surface0,
@@ -106,7 +104,7 @@ function ThemedApp() {
         controlHeightLG: tokens.controlLg,
         fontFamily: tokens.fontSans,
         fontSize: 13,
-        ...(odakTheme ? ODAK_MOTION : {}),
+        ...ODAK_MOTION,
         motion: !reducedMotion,
       },
       components: {
@@ -153,13 +151,16 @@ function ThemedApp() {
         },
       },
     };
-  }, [themeMode, odakTheme, reducedMotion]);
+    // themeMode is not read inside: it swaps data-theme on <html>, and that
+    // changes what readTokens() reads back, so the theme must be rebuilt.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [themeMode, reducedMotion]);
 
   return (
     // Turkish defaults for antd's own words ("Veri yok", the pager, the
     // date pickers): every other string in the app is Turkish.
-    // No click ripple under Odak: a 2 s fade outside its motion language.
-    <ConfigProvider theme={antdTheme} locale={trTR} wave={{ disabled: odakTheme }}>
+    // No click ripple: a 2 s fade outside Odak's motion language.
+    <ConfigProvider theme={antdTheme} locale={trTR} wave={{ disabled: true }}>
       <AppErrorBoundary>
         <App />
       </AppErrorBoundary>

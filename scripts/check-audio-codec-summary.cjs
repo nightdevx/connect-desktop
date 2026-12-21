@@ -76,8 +76,9 @@ const main = async () => {
     "another codec is named, not hidden",
   );
 
-  const manager = fs.readFileSync(path.join(streamDir, "stream-manager.ts"), "utf8");
-  assert.match(manager, /summarizeAudioCodecs\(/, "LOGGED: stream-manager must summarise the microphone sender's codecs");
+  // The microphone publish lives in the media session's audio part.
+  const manager = fs.readFileSync(path.join(streamDir, "session-audio.ts"), "utf8");
+  assert.match(manager, /summarizeAudioCodecs\(/, "LOGGED: session-audio must summarise the microphone sender's codecs");
   assert.match(manager, /logLiveKitDebug\(\s*"stream-manager",\s*"mic-codec"/, "LOGGED: the summary must be logged as stream-manager / mic-codec");
   assert.match(manager, /getParameters\(\)/, "LOGGED: the codecs must come from the sender's getParameters()");
 

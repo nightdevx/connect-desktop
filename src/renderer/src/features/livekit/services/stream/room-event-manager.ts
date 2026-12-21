@@ -75,6 +75,8 @@ export class RoomEventManager {
       .on(RoomEvent.ParticipantPermissionsChanged, this.handlePermissionsChanged)
       .on(RoomEvent.ConnectionQualityChanged, this.handleConnectionQualityChanged)
       .on(RoomEvent.TrackStreamStateChanged, this.handleTrackStreamStateChanged)
+      // A call peer's own screen system share is an attribute (EKRAN_SHARE_ATTRIBUTE).
+      .on(RoomEvent.ParticipantAttributesChanged, this.updateMediaMap)
       .on(RoomEvent.DataReceived, this.handleDataReceived);
   }
 

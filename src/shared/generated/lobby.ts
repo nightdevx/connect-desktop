@@ -73,12 +73,15 @@ export interface Member {
   screenSharing: boolean;
   cameraProducerId?: string;
   screenProducerId?: string;
+  screenProvider?: string;
   avatarVersion?: string;
 }
 export interface ReapedMember {
   UserID: string;
   Username: string;
 }
+export const ScreenProviderLiveKit = "";
+export const ScreenProviderEkran = "ekran";
 
 //////////
 // source: ws_handler.go

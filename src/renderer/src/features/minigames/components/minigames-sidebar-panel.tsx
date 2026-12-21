@@ -54,10 +54,8 @@ function MinigameGroup({
   const bestScores = useUiStore((state) => state.minigameBestScores);
   const difficulties = useUiStore((state) => state.minigameDifficulty);
   const disabled = useDisabledGames();
-  // Odak's game list has nothing open, so nothing here is marked.
-  const isOdak = useUiStore((state) => state.odakTheme);
-  const browsing = useMinigamesView((state) => state.browsing);
-  const listShown = isOdak && browsing;
+  // The game list has nothing open, so nothing here is marked.
+  const listShown = useMinigamesView((state) => state.browsing);
 
   const visible = entries.filter((entry) => !disabled.includes(entry.id));
 

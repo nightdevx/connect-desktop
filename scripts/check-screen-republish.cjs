@@ -67,7 +67,9 @@ const main = async () => {
 
   // Wiring.
   const manager = fs.readFileSync(path.join(streamDir, "stream-manager.ts"), "utf8");
-  const applyScreen = manager.slice(manager.indexOf("private async applyScreenStateInternal"), manager.indexOf("\n  private ", manager.indexOf("private async applyScreenStateInternal") + 10));
+  const publisher = fs.readFileSync(path.join(streamDir, "screen-publisher.ts"), "utf8");
+  const session = require("./media-session-sources.cjs").all();
+  const applyScreen = publisher.slice(publisher.indexOf("private async applyScreenStateInternal"), publisher.indexOf("\n  private ", publisher.indexOf("private async applyScreenStateInternal") + 10));
   assert.ok(applyScreen.length > 100, "applyScreenStateInternal not found");
   assert.match(applyScreen, /usableScreenTracks\(/, "NEVER DEAD: applyScreenStateInternal must check the stream before publishing");
   assert.match(applyScreen, /desiredScreenEnabled\s*=\s*false/, "ENDS CLEANLY: a dead share must clear the desired state");
@@ -76,7 +78,7 @@ const main = async () => {
   // ROOT CAUSE, owner's decision (2026-11-27): a room switch ends the share on
   // purpose instead of carrying it over.
   assert.match(manager, /room-switch-ends-share/, "ROOT CAUSE: a room switch must end the share on purpose (log 'room-switch-ends-share')");
-  assert.doesNotMatch(manager, /unpublishTrack\([^)]*,\s*false\s*\)/, "ROOT CAUSE: no share is carried over by unpublishing without stopping");
+  assert.doesNotMatch(session, /unpublishTrack\([^)]*,\s*false\s*\)/, "ROOT CAUSE: no share is carried over by unpublishing without stopping");
 
   fs.rmSync(outDir, { recursive: true, force: true });
   console.log("screen-republish check passed (ended video never published, ended audio left out, a dead share ends cleanly, a room switch ends the share on purpose)");

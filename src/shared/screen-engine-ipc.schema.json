@@ -1,0 +1,350 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "engine-ipc.schema.json",
+  "title": "ekran-engine IPC, protocol 1",
+  "description": "One JSON object per line. Commands go to the engine's stdin, events come from its stdout. See engine-ipc.md.",
+  "oneOf": [{ "$ref": "#/$defs/command" }, { "$ref": "#/$defs/event" }],
+  "$defs": {
+    "command": {
+      "oneOf": [
+        { "$ref": "#/$defs/probe" },
+        { "$ref": "#/$defs/startShare" },
+        { "$ref": "#/$defs/stopShare" },
+        { "$ref": "#/$defs/watch" },
+        { "$ref": "#/$defs/unwatch" },
+        { "$ref": "#/$defs/viewerReport" },
+        { "$ref": "#/$defs/decodeFailed" },
+        { "$ref": "#/$defs/decodeCaps" },
+        { "$ref": "#/$defs/selfPreview" }
+      ]
+    },
+    "event": {
+      "oneOf": [
+        { "$ref": "#/$defs/ready" },
+        { "$ref": "#/$defs/probeResult" },
+        { "$ref": "#/$defs/shareState" },
+        { "$ref": "#/$defs/watchState" },
+        { "$ref": "#/$defs/stats" },
+        { "$ref": "#/$defs/preview" },
+        { "$ref": "#/$defs/watchers" },
+        { "$ref": "#/$defs/error" }
+      ]
+    },
+    "id": { "type": "string", "description": "Optional request id, echoed in the direct answer (probeResult or error)." },
+    "shareId": { "type": "string" },
+    "u32": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "i32": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+    "codecCap": {
+      "type": "object",
+      "description": "Same shape as ekran-protocol control::CodecCap.",
+      "required": ["codec", "hw", "maxW", "maxH", "maxFps"],
+      "properties": {
+        "codec": { "enum": ["h264", "hevc", "av1"] },
+        "hw": { "type": "boolean" },
+        "maxW": { "$ref": "#/$defs/u32" },
+        "maxH": { "$ref": "#/$defs/u32" },
+        "maxFps": { "$ref": "#/$defs/u32" }
+      }
+    },
+    "viewport": {
+      "type": "object",
+      "description": "Same shape as ekran-protocol control::Viewport. w and h in CSS pixels, dpr = devicePixelRatio.",
+      "required": ["w", "h", "dpr", "fullscreen", "pip", "refreshHz"],
+      "properties": {
+        "w": { "$ref": "#/$defs/u32" },
+        "h": { "$ref": "#/$defs/u32" },
+        "dpr": { "type": "number" },
+        "fullscreen": { "type": "boolean" },
+        "pip": { "type": "boolean" },
+        "refreshHz": { "$ref": "#/$defs/u32" }
+      }
+    },
+    "endReason": {
+      "enum": ["stopped", "sourceClosed", "ticketRejected", "serverEnded", "network", "deviceLost", "unsupported", "internal"]
+    },
+
+    "probe": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "const": "probe" }, "id": { "$ref": "#/$defs/id" } }
+    },
+    "startShare": {
+      "type": "object",
+      "required": ["type", "shareId", "ticket", "controlUrl", "source", "preset", "audio", "roomKind"],
+      "properties": {
+        "type": { "const": "startShare" },
+        "id": { "$ref": "#/$defs/id" },
+        "shareId": { "$ref": "#/$defs/shareId" },
+        "ticket": { "type": "string" },
+        "controlUrl": { "type": "string" },
+        "source": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["kind", "displayId", "rect"],
+              "properties": {
+                "kind": { "const": "display" },
+                "displayId": { "type": "string", "description": "Electron display_id; informational only." },
+                "rect": {
+                  "type": "object",
+                  "description": "Monitor bounds in physical pixels (Electron screen.dipToScreenRect). The engine captures the monitor whose rcMonitor equals it exactly; no match is an error (invalid_command).",
+                  "required": ["x", "y", "w", "h"],
+                  "properties": {
+                    "x": { "$ref": "#/$defs/i32" },
+                    "y": { "$ref": "#/$defs/i32" },
+                    "w": { "$ref": "#/$defs/u32", "minimum": 1 },
+                    "h": { "$ref": "#/$defs/u32", "minimum": 1 }
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["kind", "hwnd"],
+              "properties": {
+                "kind": { "const": "window" },
+                "hwnd": { "type": "string", "description": "HWND in decimal, from Electron's window:<hwnd>:0 source id." }
+              }
+            }
+          ]
+        },
+        "preset": {
+          "type": "object",
+          "required": ["width", "height", "fps", "maxBitrateKbps"],
+          "properties": {
+            "width": { "$ref": "#/$defs/u32", "minimum": 160, "maximum": 7680 },
+            "height": { "$ref": "#/$defs/u32", "minimum": 90, "maximum": 4320 },
+            "fps": { "$ref": "#/$defs/u32", "minimum": 1, "maximum": 60 },
+            "maxBitrateKbps": { "$ref": "#/$defs/u32", "minimum": 100, "maximum": 100000 }
+          }
+        },
+        "audio": { "type": "boolean" },
+        "roomKind": { "enum": ["room", "call"] },
+        "e2eeKey": { "type": ["string", "null"], "description": "Call frame key: base64 of the 32 bytes the desktop derives with HKDF from the DM peers' X25519 shared secret (deriveCallKey); 44 characters in standard base64. Required when roomKind is call. Never sent to the server." }
+      },
+      "if": { "properties": { "roomKind": { "const": "call" } }, "required": ["roomKind"] },
+      "then": { "required": ["e2eeKey"], "properties": { "e2eeKey": { "type": "string" } } }
+    },
+    "stopShare": {
+      "type": "object",
+      "required": ["type", "shareId"],
+      "properties": { "type": { "const": "stopShare" }, "id": { "$ref": "#/$defs/id" }, "shareId": { "$ref": "#/$defs/shareId" } }
+    },
+    "watch": {
+      "type": "object",
+      "required": ["type", "shareId", "ticket", "controlUrl", "decode", "viewport"],
+      "properties": {
+        "type": { "const": "watch" },
+        "id": { "$ref": "#/$defs/id" },
+        "shareId": { "$ref": "#/$defs/shareId" },
+        "ticket": { "type": "string" },
+        "controlUrl": { "type": "string" },
+        "e2eeKey": { "type": ["string", "null"] },
+        "decode": { "type": "array", "items": { "$ref": "#/$defs/codecCap" } },
+        "viewport": { "$ref": "#/$defs/viewport" }
+      }
+    },
+    "unwatch": {
+      "type": "object",
+      "required": ["type", "shareId"],
+      "properties": { "type": { "const": "unwatch" }, "id": { "$ref": "#/$defs/id" }, "shareId": { "$ref": "#/$defs/shareId" } }
+    },
+    "viewerReport": {
+      "type": "object",
+      "required": ["type", "shareId", "viewport", "decodeMsP95", "droppedFrames", "freezes"],
+      "properties": {
+        "type": { "const": "viewerReport" },
+        "id": { "$ref": "#/$defs/id" },
+        "shareId": { "$ref": "#/$defs/shareId" },
+        "viewport": { "$ref": "#/$defs/viewport" },
+        "decodeMsP95": { "type": "number", "description": "95th percentile decode time since the previous report." },
+        "droppedFrames": { "$ref": "#/$defs/u32", "description": "Since the previous report, not cumulative." },
+        "freezes": { "$ref": "#/$defs/u32", "description": "Since the previous report, not cumulative." }
+      }
+    },
+    "decodeFailed": {
+      "type": "object",
+      "required": ["type", "shareId", "stream", "frameNo", "reset"],
+      "properties": {
+        "type": { "const": "decodeFailed" },
+        "id": { "$ref": "#/$defs/id" },
+        "shareId": { "$ref": "#/$defs/shareId" },
+        "stream": { "type": "integer", "minimum": 0, "maximum": 255, "description": "The stream id (codec epoch) of the frame the viewer could not decode." },
+        "frameNo": { "$ref": "#/$defs/u32" },
+        "reset": { "type": "boolean", "description": "The decoder was reset or reconfigured: every LTR it held is gone. false for a plain drop (e.g. queue overflow)." }
+      }
+    },
+    "decodeCaps": {
+      "type": "object",
+      "required": ["type", "shareId", "decode"],
+      "properties": {
+        "type": { "const": "decodeCaps" },
+        "id": { "$ref": "#/$defs/id" },
+        "shareId": { "$ref": "#/$defs/shareId" },
+        "decode": { "type": "array", "items": { "$ref": "#/$defs/codecCap" } }
+      }
+    },
+    "selfPreview": {
+      "type": "object",
+      "description": "The sharer's own preview (F7.5b): raw NV12 frames of a running share on the frame channel while on. maxWidth/maxHeight are clamped to 16-1280 x 16-720. Unknown or ended shareId: error invalid_command.",
+      "required": ["type", "shareId", "on", "maxWidth", "maxHeight"],
+      "properties": {
+        "type": { "const": "selfPreview" },
+        "id": { "$ref": "#/$defs/id" },
+        "shareId": { "$ref": "#/$defs/shareId" },
+        "on": { "type": "boolean" },
+        "maxWidth": { "$ref": "#/$defs/u32" },
+        "maxHeight": { "$ref": "#/$defs/u32" }
+      }
+    },
+
+    "ready": {
+      "type": "object",
+      "required": ["type", "version", "protocol", "pid"],
+      "properties": {
+        "type": { "const": "ready" },
+        "version": { "type": "string" },
+        "protocol": { "const": 1 },
+        "pid": { "$ref": "#/$defs/u32" },
+        "frameChannel": {
+          "type": "object",
+          "required": ["port", "token"],
+          "description": "Loopback WebSocket the renderer reads frames from (F5.2); absent when it could not bind.",
+          "properties": {
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+            "token": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          }
+        }
+      }
+    },
+    "probeResult": {
+      "type": "object",
+      "required": ["type", "caps"],
+      "properties": {
+        "type": { "const": "probeResult" },
+        "id": { "$ref": "#/$defs/id" },
+        "caps": {
+          "type": "object",
+          "description": "ekran_encode::CapabilityReport (camelCase).",
+          "required": ["adapters", "software", "error"],
+          "properties": {
+            "adapters": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["luid", "vendor", "vendorId", "deviceId", "name", "driverVersion", "isSoftware", "backends"],
+                "properties": {
+                  "luid": { "type": "string", "description": "16 hex digits." },
+                  "vendor": { "enum": ["nvidia", "intel", "amd", "microsoft", "other"] },
+                  "vendorId": { "$ref": "#/$defs/u32" },
+                  "deviceId": { "$ref": "#/$defs/u32" },
+                  "name": { "type": "string" },
+                  "driverVersion": { "type": ["string", "null"] },
+                  "isSoftware": { "type": "boolean" },
+                  "backends": { "type": "array", "items": { "$ref": "#/$defs/backendProbe" } }
+                }
+              }
+            },
+            "software": { "$ref": "#/$defs/backendProbe" },
+            "error": { "type": ["string", "null"] }
+          }
+        }
+      }
+    },
+    "backendProbe": {
+      "type": "object",
+      "required": ["backend", "available", "caps", "reason"],
+      "properties": {
+        "backend": { "enum": ["nvenc", "vpl", "mf", "software"] },
+        "available": { "type": "boolean" },
+        "caps": { "type": ["object", "null"], "description": "ekran_encode::EncoderCaps when available." },
+        "reason": { "type": ["string", "null"] }
+      }
+    },
+    "shareState": {
+      "type": "object",
+      "required": ["type", "shareId", "state"],
+      "properties": {
+        "type": { "const": "shareState" },
+        "id": { "$ref": "#/$defs/id" },
+        "shareId": { "$ref": "#/$defs/shareId" },
+        "state": { "enum": ["starting", "live", "reconnecting", "ended"] },
+        "reason": { "$ref": "#/$defs/endReason" },
+        "message": { "type": "string", "description": "Detail for logs; never a ticket or key." }
+      },
+      "if": { "properties": { "state": { "const": "ended" } } },
+      "then": { "required": ["reason"] }
+    },
+    "watchState": {
+      "type": "object",
+      "required": ["type", "shareId", "state"],
+      "properties": {
+        "type": { "const": "watchState" },
+        "id": { "$ref": "#/$defs/id" },
+        "shareId": { "$ref": "#/$defs/shareId" },
+        "state": { "enum": ["connecting", "watching", "reconnecting", "ended"] },
+        "reason": { "$ref": "#/$defs/endReason" },
+        "message": { "type": "string", "description": "Detail for logs; never a ticket or key." }
+      },
+      "if": { "properties": { "state": { "const": "ended" } } },
+      "then": { "required": ["reason"] }
+    },
+    "stats": {
+      "type": "object",
+      "required": ["type", "shares", "watches"],
+      "properties": {
+        "type": { "const": "stats" },
+        "shares": {
+          "type": "array",
+          "description": "Per-share figures, the contract with the desktop telemetry (F7.7); meanings in docs/engine-ipc.md.",
+          "items": {
+            "type": "object",
+            "required": ["shareId", "encodeMs", "fps", "bitrateBps", "estimateBps", "lossPct", "fecPct", "nacks", "ltrRecoveries", "keyFrames", "skippedFrames"],
+            "properties": {
+              "shareId": { "$ref": "#/$defs/shareId" },
+              "encodeMs": { "type": "number", "minimum": 0 },
+              "fps": { "type": "number", "minimum": 0 },
+              "bitrateBps": { "type": "integer", "minimum": 0 },
+              "estimateBps": { "type": "integer", "minimum": 0 },
+              "lossPct": { "type": "number", "minimum": 0 },
+              "fecPct": { "type": "number", "minimum": 0 },
+              "nacks": { "type": "integer", "minimum": 0 },
+              "ltrRecoveries": { "type": "integer", "minimum": 0 },
+              "keyFrames": { "type": "integer", "minimum": 0 },
+              "skippedFrames": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "watches": { "type": "array", "items": { "type": "object" }, "description": "Per-watch figures: shareId, transport, frames, lostFrames, nacks, fecRecovered, recoveryRequests, rttMs (docs/engine-ipc.md)." }
+      }
+    },
+    "preview": {
+      "type": "object",
+      "required": ["type", "shareId", "jpeg"],
+      "properties": {
+        "type": { "const": "preview" },
+        "shareId": { "$ref": "#/$defs/shareId" },
+        "jpeg": { "type": "string", "description": "JPEG, base64." }
+      }
+    },
+    "watchers": {
+      "type": "object",
+      "required": ["type", "shareId", "userIds"],
+      "properties": {
+        "type": { "const": "watchers" },
+        "shareId": { "$ref": "#/$defs/shareId" },
+        "userIds": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": ["type", "code", "message"],
+      "properties": {
+        "type": { "const": "error" },
+        "id": { "$ref": "#/$defs/id" },
+        "code": { "enum": ["bad_json", "line_too_long", "unknown_command", "invalid_command", "not_implemented", "internal"] },
+        "message": { "type": "string" }
+      }
+    }
+  }
+}

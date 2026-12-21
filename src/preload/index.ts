@@ -9,8 +9,11 @@ const DIRECT_MESSAGES_EVENT_CHANNEL = "desktop:direct-messages-event";
 const LOBBY_STREAM_EVENT_CHANNEL = "desktop:lobbies-stream-event";
 const USER_DIRECTORY_EVENT_CHANNEL = "desktop:user-directory-event";
 const WINDOW_STATE_EVENT_CHANNEL = "desktop:window-state-changed";
+const WINDOW_SHOWN_EVENT_CHANNEL = "desktop:window-shown-changed";
 const SYSTEM_RESUMED_EVENT_CHANNEL = "desktop:system-resumed";
 const UPDATE_EVENT_CHANNEL = "desktop:update-event";
+const SCREEN_ENGINE_EVENT_CHANNEL = "desktop:screen-engine-event";
+const SCREEN_ENGINE_HEALTH_CHANNEL = "desktop:screen-engine-health";
 const SESSION_EXPIRED_CHANNEL = "desktop:session-expired";
 const EMAIL_VERIFICATION_REQUIRED_CHANNEL = "desktop:email-verification-required";
 
@@ -54,6 +57,8 @@ const subscribeLobbyStream = createFanOut<never>(LOBBY_STREAM_EVENT_CHANNEL);
 const subscribeUserDirectory = createFanOut<never>(USER_DIRECTORY_EVENT_CHANNEL);
 const subscribeDirectMessages = createFanOut<never>(DIRECT_MESSAGES_EVENT_CHANNEL);
 const subscribeSystemResumed = createFanOut<never>(SYSTEM_RESUMED_EVENT_CHANNEL);
+const subscribeScreenEngineEvent = createFanOut<never>(SCREEN_ENGINE_EVENT_CHANNEL);
+const subscribeScreenEngineHealth = createFanOut<never>(SCREEN_ENGINE_HEALTH_CHANNEL);
 
 // The three streams' events come straight from the stream host, the utility
 // process that holds their sockets, over a MessagePort: main is not on the
@@ -103,7 +108,21 @@ setInterval(() => {
 
 const STREAMING_LOOPBACK_START_CHANNEL = "streaming:loopback-start";
 const STREAMING_LOOPBACK_STOP_CHANNEL = "streaming:loopback-stop";
-const STREAMING_LOOPBACK_PCM_CHANNEL = "streaming:loopback-pcm";
+// Copies of streaming-contracts.ts: a sandboxed preload cannot import it.
+const STREAMING_LOOPBACK_PORT_CHANNEL = "streaming:loopback-port";
+const LOOPBACK_PORT_MESSAGE_TYPE = "connect:loopback-port";
+
+// The PCM port goes on to the page, which moves it into its AudioWorklet
+// (loopback-audio.ts). contextBridge cannot carry a MessagePort; posting it to
+// this same window can, and only this window's listeners receive it.
+const pageWindow = globalThis as unknown as {
+  postMessage: (message: unknown, targetOrigin: string, transfer: unknown[]) => void;
+};
+ipcRenderer.on(STREAMING_LOOPBACK_PORT_CHANNEL, (event) => {
+  if (event.ports[0]) {
+    pageWindow.postMessage({ type: LOOPBACK_PORT_MESSAGE_TYPE }, "*", [event.ports[0]]);
+  }
+});
 
 
 const desktopApi: DesktopApi = {
@@ -337,6 +356,21 @@ const desktopApi: DesktopApi = {
     ipcRenderer.invoke("desktop:window-attention", payload),
   getWindowState: async () => ipcRenderer.invoke("desktop:window-state"),
   onSystemResumed: (listener) => subscribeSystemResumed(listener),
+  screenEngineAttach: async () => ipcRenderer.invoke("desktop:screen-engine-attach"),
+  screenEngineTicket: async (payload) => ipcRenderer.invoke("desktop:screen-engine-ticket", payload),
+  screenEngineProbe: async (payload) => ipcRenderer.invoke("desktop:screen-engine-probe", payload),
+  screenEngineStartShare: async (payload) => ipcRenderer.invoke("desktop:screen-engine-start-share", payload),
+  screenEngineStopShare: async (payload) => ipcRenderer.invoke("desktop:screen-engine-stop-share", payload),
+  screenEngineWatch: async (payload) => ipcRenderer.invoke("desktop:screen-engine-watch", payload),
+  screenEngineUnwatch: async (payload) => ipcRenderer.invoke("desktop:screen-engine-unwatch", payload),
+  screenEngineViewerReport: async (payload) =>
+    ipcRenderer.invoke("desktop:screen-engine-viewer-report", payload),
+  screenEngineFrameChannel: async () => ipcRenderer.invoke("desktop:screen-engine-frame-channel"),
+  screenEngineDecodeFailed: async (payload) => ipcRenderer.invoke("desktop:screen-engine-decode-failed", payload),
+  screenEngineDecodeCaps: async (payload) => ipcRenderer.invoke("desktop:screen-engine-decode-caps", payload),
+  screenEngineSelfPreview: async (payload) => ipcRenderer.invoke("desktop:screen-engine-self-preview", payload),
+  onScreenEngineEvent: (listener) => subscribeScreenEngineEvent(listener),
+  onScreenEngineHealth: (listener) => subscribeScreenEngineHealth(listener),
   onWindowStateChanged: (listener) => {
     const wrappedListener = (
       _event: Electron.IpcRendererEvent,
@@ -349,6 +383,17 @@ const desktopApi: DesktopApi = {
 
     return () => {
       ipcRenderer.removeListener(WINDOW_STATE_EVENT_CHANNEL, wrappedListener);
+    };
+  },
+  onWindowShownChanged: (listener) => {
+    const wrappedListener = (_event: Electron.IpcRendererEvent, shown: unknown) => {
+      listener(shown === true);
+    };
+
+    ipcRenderer.on(WINDOW_SHOWN_EVENT_CHANNEL, wrappedListener);
+
+    return () => {
+      ipcRenderer.removeListener(WINDOW_SHOWN_EVENT_CHANNEL, wrappedListener);
     };
   },
   setPresence: async (payload) =>
@@ -516,23 +561,6 @@ const streamingApi: StreamingApi = {
     ipcRenderer.invoke(STREAMING_LOOPBACK_START_CHANNEL),
   stopSystemAudioLoopback: async () =>
     ipcRenderer.invoke(STREAMING_LOOPBACK_STOP_CHANNEL),
-  onSystemAudioPcm: (listener) => {
-    const wrappedListener = (
-      _event: Electron.IpcRendererEvent,
-      samples: Float32Array,
-    ) => {
-      listener(samples);
-    };
-
-    ipcRenderer.on(STREAMING_LOOPBACK_PCM_CHANNEL, wrappedListener);
-
-    return () => {
-      ipcRenderer.removeListener(
-        STREAMING_LOOPBACK_PCM_CHANNEL,
-        wrappedListener,
-      );
-    };
-  },
 };
 
 contextBridge.exposeInMainWorld("desktopApi", desktopApi);

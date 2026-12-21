@@ -322,6 +322,10 @@
   grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
 }
 
+:root[data-odak] .ct-modal .ct-share-quality-row[data-many] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 /* --- tooltip text: what it does, its keys, and a reason under it ---------- */
 :root[data-odak] .ct-tip {
   display: flex;

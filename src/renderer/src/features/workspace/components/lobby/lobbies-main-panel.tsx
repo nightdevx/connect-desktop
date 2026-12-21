@@ -78,7 +78,6 @@ interface LobbiesMainPanelProps {
   localScreenStream: MediaStream | null;
   remoteParticipantStreams: ParticipantMediaMap;
   remoteParticipantAudioPreferences: Record<string, RemoteParticipantAudioPreference>;
-  activeSpeakerIds: string[];
   avatarByUserId: Record<string, string | null | undefined>;
   /** Live rosters of every room (the WS snapshot), keyed by lobby id. */
   lobbyMembersById: Record<string, LobbyStateMember[]>;
@@ -165,7 +164,6 @@ export function LobbiesMainPanel({
   localScreenStream,
   remoteParticipantStreams,
   remoteParticipantAudioPreferences,
-  activeSpeakerIds,
   avatarByUserId,
   lobbyMembersById,
   joiningLobbyId,
@@ -255,8 +253,6 @@ export function LobbiesMainPanel({
     currentUserId,
     currentUsername,
     activeLobbyId,
-    activeSpeakerIds,
-    remoteParticipantStreams,
     micEnabled,
     headphoneEnabled,
     cameraEnabled,

@@ -4,10 +4,17 @@ import {
   type ScreenCaptureSourceDescriptor,
 } from "@shared/desktop-api-types";
 import {
+  EKRAN_SHARE_ATTRIBUTE,
   resolveScreenContentMode,
+  setCallAttribute,
   type LiveKitMediaSession,
 } from "@/features/livekit";
 import {
+  EKRAN_CALL_ATTRIBUTE,
+  screenEngineService,
+  startOwnEkranShare,
+  type OwnEkranShare,
+  type OwnEkranShareSpec,
   startScreenCapture,
   startSystemLoopbackAudioTrack,
   stopActiveSystemLoopback,
@@ -18,11 +25,14 @@ import {
   getScreenShareQualityOption,
   getDefaultScreenShareQuality,
   getHigherScreenShareQuality,
-  getLowerScreenShareQuality
+  getLowerScreenShareQuality,
+  toLiveKitScreenShareQuality,
 } from "@/features/screen-share";
+import { setOwnEkranShare } from "@/features/screen-engine";
 import { logLiveKitDebug } from "@/services/debug-log";
 import workspaceService from "../../services";
 import { useStreamPreviewPublisher } from "./use-stream-preview";
+import { followEnginePreviews } from "./stream-preview-poll";
 import { type StreamPreferences } from "../../components/settings/settings-main-panel-types";
 import {
   readStreamPreferences,
@@ -69,6 +79,23 @@ interface LiveScreenShareState {
   stream: MediaStream;
 }
 
+// The same for a share the screen engine runs: the menu's quality and frame
+// rate, from which its preset is made.
+interface EkranShareSpec extends OwnEkranShareSpec {
+  quality: ScreenShareQualityPreset;
+  frameRate: ScreenShareFrameRate;
+}
+
+const ekranPreset = (quality: ScreenShareQualityPreset, frameRate: ScreenShareFrameRate): OwnEkranShareSpec["preset"] => {
+  const dimensions = getScreenShareQualityDimensions(quality);
+  return {
+    width: dimensions.width,
+    height: dimensions.height,
+    fps: frameRate,
+    maxBitrateKbps: Math.round(getScreenShareQualityOption(quality).maxBitrateBps / 1000),
+  };
+};
+
 export const useScreenShareControls = ({
   currentUserId,
   activeLobbyRef,
@@ -101,6 +128,13 @@ export const useScreenShareControls = ({
   const screenEnabledRef = useRef(false);
   screenEnabledRef.current = screenEnabled;
   const liveShareRef = useRef<LiveScreenShareState | null>(null);
+  // The share the screen engine runs, when the new system carries it (there is
+  // no MediaStream then): its id is what stop sends to the engine.
+  const ekranShareIdRef = useRef<string | null>(null);
+  // That share itself: it restarts after an engine crash and for the menu's changes.
+  const ownEkranRef = useRef<OwnEkranShare<EkranShareSpec> | null>(null);
+  // What the menu's source list last showed: a source change needs its monitor.
+  const menuSourcesRef = useRef<ScreenCaptureSourceDescriptor[]>([]);
   // The quality the USER asked for, which is not the same as the one currently
   // published once an overload has stepped it down. It is the ceiling a
   // recovery may climb back to, and nothing but an explicit choice moves it —
@@ -152,7 +186,9 @@ export const useScreenShareControls = ({
   const syncLobbyMediaState = useCallback(
     async (lobbyId: string): Promise<void> => {
       if (lobbyId.startsWith("call_")) return;
-      if (screenEnabledRef.current) {
+      // An engine share is announced by the screen server; this call would
+      // overwrite it as a LiveKit share nobody can watch.
+      if (screenEnabledRef.current && !ekranShareIdRef.current) {
         const result = await workspaceService.setLobbyScreenSharing({
           lobbyId,
           enabled: true,
@@ -205,6 +241,7 @@ export const useScreenShareControls = ({
         kind: rawSource.kind ?? inferredKind,
         displayId: rawSource.displayId || null,
         previewDataUrl: rawSource.previewDataUrl ?? null,
+        sizePx: rawSource.sizePx ?? null,
       };
     });
 
@@ -316,6 +353,97 @@ export const useScreenShareControls = ({
     ],
   );
 
+  // The new system first (provider-routing.ts). False sends the share to
+  // LiveKit as before, without a word to the user: they just get their share.
+  // True means it is live on the engine, or the user stopped it meanwhile.
+  const startedOnEkran = useCallback(
+    async (lobbyId: string, sourceId: string, isCancelled: () => boolean): Promise<boolean> => {
+      const source = screenShareSources.find((candidate) => candidate.id === sourceId);
+      const frameRate = getScreenShareQualityOption(selectedScreenShareQuality).frameRate;
+      const share = await startOwnEkranShare<EkranShareSpec>(
+        {
+          lobbyId,
+          sourceId,
+          displayId: source?.displayId ?? null,
+          quality: selectedScreenShareQuality,
+          frameRate,
+          preset: ekranPreset(selectedScreenShareQuality, frameRate),
+          audio: captureSystemAudio,
+        },
+        {
+          attach: screenEngineService.attach,
+          ticket: screenEngineService.ticket,
+          startShare: screenEngineService.startShare,
+          stopShare: screenEngineService.stopShare,
+          onEvent: screenEngineService.onEvent,
+          onHealth: screenEngineService.onHealth,
+          peerSupportsEkran: () =>
+            liveKitSessionRef.current?.remoteParticipantsHaveAttribute(EKRAN_CALL_ATTRIBUTE, "1") ?? false,
+          // Goes to the engine only; null until both sides hold it keeps the share on LiveKit.
+          callFrameKey: async () => liveKitSessionRef.current?.getCallFrameKey() ?? null,
+        },
+        {
+          // Nothing written while this client has no ekran-share: today's path, unchanged.
+          onRoute: (route) => {
+            if (route.provider === "ekran" || route.reason !== "flag") {
+              logLiveKitDebug("stream-manager", "share-route", route);
+            }
+          },
+          onShareId: (shareId, roomKind) => {
+            ekranShareIdRef.current = shareId;
+            // The own tile shows it from the engine's preview (F7.5b).
+            setOwnEkranShare(shareId);
+            // A call has no roster: the peer finds the share by this attribute.
+            if (roomKind === "call") {
+              setCallAttribute(EKRAN_SHARE_ATTRIBUTE, shareId);
+            }
+          },
+          // The engine ended the share (source closed, server, network, an
+          // engine crash it did not come back from): the same teardown as a
+          // capture whose source ended.
+          onEnded: () => {
+            if (ownEkranRef.current === share) {
+              ownEkranRef.current = null;
+            }
+            ekranShareIdRef.current = null;
+            setOwnEkranShare(null);
+            setScreenEnabled(false);
+            patchLobbyMemberState(currentUserId, { screenSharing: false });
+          },
+        },
+      );
+      if (!share) {
+        return isCancelled();
+      }
+      if (isCancelled()) {
+        share.stop();
+        return true;
+      }
+
+      // No setLobbyScreenSharing: the screen server tells the room, with the
+      // provider viewers need to find the share.
+      ownEkranRef.current = share;
+      ekranShareIdRef.current = share.shareId();
+      setOwnEkranShare(share.shareId());
+      if (share.roomKind() === "call") {
+        setCallAttribute(EKRAN_SHARE_ATTRIBUTE, share.shareId());
+      }
+      setScreenEnabled(true);
+      patchLobbyMemberState(currentUserId, { screenSharing: true });
+      setIsScreenShareModalOpen(false);
+      return true;
+    },
+    [
+      captureSystemAudio,
+      currentUserId,
+      liveKitSessionRef,
+      patchLobbyMemberState,
+      screenShareSources,
+      selectedScreenShareQuality,
+      setScreenEnabled,
+    ],
+  );
+
   const startScreenShareFromModal = useCallback(async (): Promise<void> => {
     const lobbyId = activeLobbyRef.current;
     if (!lobbyId) {
@@ -329,8 +457,10 @@ export const useScreenShareControls = ({
       return;
     }
 
-    const qualityOption = getScreenShareQualityOption(selectedScreenShareQuality);
-    const dimensions = getScreenShareQualityDimensions(selectedScreenShareQuality);
+    // The LiveKit path below; "Ultra 60" only runs on the engine (startedOnEkran).
+    const livekitQuality = toLiveKitScreenShareQuality(selectedScreenShareQuality);
+    const qualityOption = getScreenShareQualityOption(livekitQuality);
+    const dimensions = getScreenShareQualityDimensions(livekitQuality);
 
     // Same cancellation token the swap path uses, for the same reason: every
     // teardown bumps it through setScreenEnabled(false), including the ones the
@@ -343,6 +473,10 @@ export const useScreenShareControls = ({
     setScreenShareModalError(null);
 
     try {
+      if ((await startedOnEkran(lobbyId, selectedSourceId, isCancelled)) || isCancelled()) {
+        return;
+      }
+
       const { stream, warning } = await startScreenCapture({
         frameRate: qualityOption.frameRate,
         resolution: qualityOption.resolution,
@@ -394,12 +528,12 @@ export const useScreenShareControls = ({
 
       liveShareRef.current = {
         sourceId: selectedSourceId,
-        quality: selectedScreenShareQuality,
+        quality: livekitQuality,
         frameRate: qualityOption.frameRate,
         contentMode: selectedScreenShareContentMode,
         stream,
       };
-      qualityCeilingRef.current = selectedScreenShareQuality;
+      qualityCeilingRef.current = livekitQuality;
       setLocalScreenStream(stream);
       setScreenEnabled(true);
       patchLobbyMemberState(currentUserId, { screenSharing: true });
@@ -443,6 +577,7 @@ export const useScreenShareControls = ({
     patchLobbyMemberState,
     setScreenEnabled,
     setStatus,
+    startedOnEkran,
     captureSystemAudio,
     selectedScreenShareSourceId,
     selectedScreenShareQuality,
@@ -630,6 +765,36 @@ export const useScreenShareControls = ({
   );
 
   /**
+   * The menu's change to an engine share: the share starts again with it (the
+   * new one live before the old one stops, so viewers follow it through the
+   * roster). Saved like the LiveKit path saves it.
+   */
+  const changeOnEkran = useCallback(
+    async (change: Partial<Pick<EkranShareSpec, "quality" | "frameRate" | "sourceId" | "displayId" | "audio">>): Promise<void> => {
+      const own = ownEkranRef.current;
+      if (!own) return;
+      const spec = { ...own.spec(), ...change };
+      const changed = await own.change({ ...spec, preset: ekranPreset(spec.quality, spec.frameRate) });
+      if (ownEkranRef.current !== own) {
+        return;
+      }
+      if (!changed) {
+        setStatus("Yayın ayarı uygulanamadı, mevcut yayın sürüyor", "warn");
+        return;
+      }
+      setSelectedScreenShareQuality(spec.quality);
+      if (change.frameRate !== undefined) {
+        persistFrameRate(spec.frameRate);
+      }
+      if (change.audio !== undefined) {
+        setCaptureSystemAudio(spec.audio);
+        onSaveStreamPreferences({ ...streamPreferencesRef.current, captureSystemAudio: spec.audio });
+      }
+    },
+    [onSaveStreamPreferences, persistFrameRate, setStatus],
+  );
+
+  /**
    * Turns system audio on or off on a share that is already running.
    *
    * Audio used to be decided once, in the start dialog: forgetting to tick
@@ -701,8 +866,67 @@ export const useScreenShareControls = ({
     if (!screenEnabled) {
       liveShareRef.current = null;
       qualityCeilingRef.current = null;
+      // An engine share stops here too; the screen server tells the room.
+      ownEkranRef.current?.stop();
+      ownEkranRef.current = null;
+      ekranShareIdRef.current = null;
+      setOwnEkranShare(null);
+      setCallAttribute(EKRAN_SHARE_ATTRIBUTE, null);
     }
   }, [screenEnabled]);
+
+  // The shell going away (logout) need not clear screenEnabled first. The call
+  // attribute lives in a module map and would advertise a dead share to the
+  // next call; the engine share would keep sending the screen.
+  useEffect(
+    () => () => {
+      setCallAttribute(EKRAN_SHARE_ATTRIBUTE, null);
+      ownEkranRef.current?.stop();
+      ownEkranRef.current = null;
+      ekranShareIdRef.current = null;
+      setOwnEkranShare(null);
+    },
+    [],
+  );
+
+  // The engine's previews of an own room share go where a LiveKit share's go
+  // (use-stream-preview.ts). Call rooms have none.
+  useEffect(
+    () =>
+      followEnginePreviews(
+        screenEngineService.onEvent,
+        () => {
+          const shareId = ekranShareIdRef.current;
+          const lobbyId = activeLobbyRef.current;
+          return shareId && lobbyId && !lobbyId.startsWith("call_") ? { shareId, lobbyId } : null;
+        },
+        workspaceService.postStreamPreview,
+      ),
+    [activeLobbyRef],
+  );
+
+  // In a 1:1 call the other side sends its share to the engine only when this
+  // side says it can take one: said while this client has ekran-share, taken
+  // back when the flag or the engine's health takes it away. Main sends a
+  // health event on every flag flip too. Call rooms pick it up themselves
+  // (call-attributes.ts), whichever session object is current.
+  useEffect(() => {
+    let active = true;
+    const advertise = (): void => {
+      void screenEngineService.attach().then((engine) => {
+        const capable = !!engine.data?.ekranShare && engine.data.health !== "unhealthy";
+        if (active) {
+          setCallAttribute(EKRAN_CALL_ATTRIBUTE, capable ? "1" : null);
+        }
+      });
+    };
+    advertise();
+    const off = screenEngineService.onHealth(advertise);
+    return () => {
+      active = false;
+      off();
+    };
+  }, []);
 
   useEffect(() => {
     const session = liveKitSessionRef.current;
@@ -780,30 +1004,48 @@ export const useScreenShareControls = ({
   // every file on the path is owned by something else, so the controls are
   // registered in a module slot instead of threaded through as props.
   useEffect(() => {
+    // An engine share has no capture here: every change restarts it on the
+    // engine (changeOnEkran), and the menu reads what it runs with.
+    const ekran = (): EkranShareSpec | null => ownEkranRef.current?.spec() ?? null;
     return registerLiveScreenShareControls({
-      getQuality: () => liveShareRef.current?.quality ?? selectedScreenShareQuality,
-      getFrameRate: () => liveShareRef.current?.frameRate ?? streamPreferences.frameRate,
-      getSourceId: () => liveShareRef.current?.sourceId ?? null,
+      getQuality: () => ekran()?.quality ?? liveShareRef.current?.quality ?? selectedScreenShareQuality,
+      getFrameRate: () => ekran()?.frameRate ?? liveShareRef.current?.frameRate ?? streamPreferences.frameRate,
+      getSourceId: () => ekran()?.sourceId ?? liveShareRef.current?.sourceId ?? null,
       // Read off the live capture, so the menu shows what is actually being
       // broadcast rather than what the last start dialog was set to.
       isSystemAudioOn: () =>
-        (liveShareRef.current?.stream.getAudioTracks().length ?? 0) > 0,
+        ekran()?.audio ?? (liveShareRef.current?.stream.getAudioTracks().length ?? 0) > 0,
       // Names only: the menu shows no previews, and capturing one of every
       // window is what made the list slow to come up.
-      listSources: async () => (await fetchScreenShareSources({ previews: false })).sources,
+      listSources: async () => {
+        const { sources } = await fetchScreenShareSources({ previews: false });
+        menuSourcesRef.current = sources;
+        return sources;
+      },
       // An explicit pick from the menu is the only thing that moves the ceiling
       // an automatic recovery climbs back to.
       changeQuality: (quality) => {
+        if (ownEkranRef.current) {
+          return changeOnEkran({ quality, frameRate: getScreenShareQualityOption(quality).frameRate });
+        }
         qualityCeilingRef.current = quality;
         return applyLiveScreenShareChange({ quality });
       },
-      changeFrameRate: (frameRate) => applyLiveScreenShareChange({ frameRate }),
-      changeSource: (sourceId) => applyLiveScreenShareChange({ sourceId }),
-      setSystemAudio: applyLiveSystemAudio,
+      changeFrameRate: (frameRate) =>
+        ownEkranRef.current ? changeOnEkran({ frameRate }) : applyLiveScreenShareChange({ frameRate }),
+      changeSource: (sourceId) =>
+        ownEkranRef.current
+          ? changeOnEkran({
+              sourceId,
+              displayId: menuSourcesRef.current.find((source) => source.id === sourceId)?.displayId ?? null,
+            })
+          : applyLiveScreenShareChange({ sourceId }),
+      setSystemAudio: (enabled) => (ownEkranRef.current ? changeOnEkran({ audio: enabled }) : applyLiveSystemAudio(enabled)),
     });
   }, [
     applyLiveScreenShareChange,
     applyLiveSystemAudio,
+    changeOnEkran,
     fetchScreenShareSources,
     selectedScreenShareQuality,
     streamPreferences.frameRate,

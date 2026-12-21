@@ -1,4 +1,5 @@
 export { LiveKitMediaSession } from "./stream-manager";
+export { EKRAN_SHARE_ATTRIBUTE, setCallAttribute } from "./call-attributes";
 export {
   MediaStatsCollector,
   EMPTY_MEDIA_STATS,

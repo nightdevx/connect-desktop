@@ -9,6 +9,7 @@ import {
   MEDIA_DIAGNOSTIC_THRESHOLDS,
   bump,
   deriveVerdicts,
+  accumulateEkranStats,
   pushStat,
   roundStat,
   type MediaDiagnosticsBatch,
@@ -16,6 +17,7 @@ import {
   type MediaDiagnosticsEntry,
   type MediaDiagnosticsEpisode,
   type MediaDiagnosticsIcePathSamples,
+  type MediaDiagnosticsEkranSummary,
   type MediaDiagnosticsInboundVideoSummary,
   type MediaDiagnosticsOutboundVideoSummary,
   type MediaDiagnosticsPrefs,
@@ -44,6 +46,7 @@ const emptyClient = (): MediaDiagnosticsClient => ({
   hardwareSvcCodec: null,
   gpuDevices: null,
   encodeCapabilities: null,
+  ekranCaps: null,
   audioInputCount: null,
   audioOutputCount: null,
 });
@@ -177,6 +180,7 @@ class MediaDiagnosticsCollector {
   private outboundAudioBitrateBps: MediaDiagnosticsStat | null = null;
   private outboundVideo: MediaDiagnosticsOutboundVideoSummary | null = null;
   private inboundVideo: MediaDiagnosticsInboundVideoSummary | null = null;
+  private ekran: MediaDiagnosticsEkranSummary | null = null;
   private inboundAudioConcealmentPct: MediaDiagnosticsStat | null = null;
   private inboundAudioJitterMs: MediaDiagnosticsStat | null = null;
   private packetLossOutboundPct: MediaDiagnosticsStat | null = null;
@@ -235,6 +239,7 @@ class MediaDiagnosticsCollector {
     this.outboundAudioBitrateBps = null;
     this.outboundVideo = null;
     this.inboundVideo = null;
+    this.ekran = null;
     this.inboundAudioConcealmentPct = null;
     this.inboundAudioJitterMs = null;
     this.packetLossOutboundPct = null;
@@ -780,6 +785,14 @@ class MediaDiagnosticsCollector {
     await this.upload(batches);
   }
 
+  /** Feeds one own-engine `stats` event (engine rows; viewer rows once F5 fills them). */
+  public recordEkranStats(
+    shares: Record<string, unknown>[],
+    watches: Record<string, unknown>[],
+  ): void {
+    this.ekran = accumulateEkranStats(this.ekran, shares, watches);
+  }
+
   public buildSummary(): MediaDiagnosticsSummary {
     const summary: MediaDiagnosticsSummary = {
       durationMs: this.durationMs,
@@ -831,6 +844,7 @@ class MediaDiagnosticsCollector {
       episodes: this.buildEpisodes(),
       remotes: this.buildRemotes(),
       verdicts: [],
+      ekran: this.ekran,
       icePathSamples: {
         publisher: { ...this.icePathSamples.publisher },
         subscriber: { ...this.icePathSamples.subscriber },

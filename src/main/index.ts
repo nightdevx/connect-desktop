@@ -54,6 +54,7 @@ if (process.env.SENTRY_DSN && !isDev) {
 }
 import { cleanupBeforeAppQuit, registerIpcHandlers } from "./ipc";
 import { streamHub } from "./ipc/context";
+import { scheduleCapabilityProbe, screenFeature } from "./ekran-engine/instance";
 import { installPictureProtocol, registerPictureScheme } from "./picture-protocol";
 import {
   startFreeGamesPoller,
@@ -100,6 +101,11 @@ if (process.platform === "win32") {
 }
 
 const WINDOW_STATE_EVENT_CHANNEL = "desktop:window-state-changed";
+// Whether the window is on screen: shown and not minimised. The page cannot
+// tell by itself: with backgroundThrottling off, document.visibilityState can
+// stay "visible" while the window is minimised or in the tray. The screen
+// engine's pictures (own preview, watched shares) stop or shrink on it.
+const WINDOW_SHOWN_EVENT_CHANNEL = "desktop:window-shown-changed";
 // Waking from sleep and moving between networks both leave every socket dead
 // with nothing to notice it: the renderer's only OS signal is window
 // online/offline, which does not fire for either. Recovery was incidental — a
@@ -168,6 +174,14 @@ const emitWindowState = (win: BrowserWindow): void => {
     isMaximized: win.isMaximized(),
     isVisible: win.isVisible(),
   });
+};
+
+const emitWindowShown = (win: BrowserWindow): void => {
+  if (win.isDestroyed()) {
+    return;
+  }
+
+  win.webContents.send(WINDOW_SHOWN_EVENT_CHANNEL, win.isVisible() && !win.isMinimized());
 };
 
 const showMainWindowFromTray = (): void => {
@@ -361,6 +375,11 @@ function createMainWindow(): BrowserWindow {
       preload: join(__dirname, "../preload/index.js"),
       contextIsolation: true,
       nodeIntegration: false,
+      // Electron's default since 20, written out so a later webPreferences
+      // change cannot drop it quietly. The preload imports only "electron"
+      // at run time (its other imports are types), which is all a sandboxed
+      // preload may load.
+      sandbox: true,
       // Chromium throttles a hidden window's timers to about one tick a second,
       // then to roughly one a minute after a few minutes. Every lobby timer
       // lives in the renderer — the membership heartbeat and the whole
@@ -396,6 +415,7 @@ function createMainWindow(): BrowserWindow {
   }
 
   win.once("ready-to-show", () => {
+    scheduleCapabilityProbe();
     if (startHiddenInTray) {
       startHiddenInTray = false;
       // maximize() would show it, so that waits for the first show.
@@ -414,8 +434,17 @@ function createMainWindow(): BrowserWindow {
     emitWindowState(win);
   });
 
-  win.on("maximize", () => emitWindowState(win));
-  win.on("unmaximize", () => emitWindowState(win));
+  // Un-minimising does not always come as "restore" (a window minimised while
+  // maximised comes back maximised): these resend the shown signal too.
+  win.on("maximize", () => {
+    emitWindowState(win);
+    emitWindowShown(win);
+  });
+  win.on("unmaximize", () => {
+    emitWindowState(win);
+    emitWindowShown(win);
+  });
+  win.on("focus", () => emitWindowShown(win));
 
   // The system minimise button, a taskbar click or Win+Down: with the tray
   // option on, the window leaves the taskbar instead of staying there minimised.
@@ -424,7 +453,9 @@ function createMainWindow(): BrowserWindow {
     if (getDesktopAppPreferences().minimizeToTray) {
       hideWindowToTray(win);
     }
+    emitWindowShown(win);
   });
+  win.on("restore", () => emitWindowShown(win));
 
   win.on("close", (event) => {
     // Saved on every close, including the one that only hides it to the tray.
@@ -453,11 +484,15 @@ function createMainWindow(): BrowserWindow {
   win.on("show", () => {
     syncTrayWithPreferences();
     emitWindowState(win);
+    emitWindowShown(win);
   });
 
   // The page puts the intro up while the window is hidden and plays it when
   // it shows again (App.tsx).
-  win.on("hide", () => emitWindowState(win));
+  win.on("hide", () => {
+    emitWindowState(win);
+    emitWindowShown(win);
+  });
 
   return win;
 }
@@ -500,6 +535,9 @@ if (hasSingleInstanceLock) {
     // directly whether they survived the suspend rather than waiting for the
     // renderer to.
     powerMonitor.on("resume", () => streamHub.probe());
+    // The sockets announce the client's features at connect: when the screen
+    // probe adds or drops `ekran-share`, open ones reconnect with the new list.
+    screenFeature.onChange(() => streamHub.refreshFeatures());
 
     initializeModularUpdater({
       beforeInstall: cleanupBeforeAppQuit,

@@ -4,6 +4,7 @@ import { writeFile } from "node:fs/promises";
 import { release } from "node:os";
 import { z } from "zod";
 
+import { screenDiagnosticsCaps } from "../../ekran-engine/feature";
 import { backendClient, fail, ok, withAccessToken } from "../context";
 
 const jsonRecord = z.record(z.string(), z.unknown());
@@ -131,6 +132,7 @@ export const registerMediaDiagnosticsHandlers = (): void => {
           gpuCompositing: gpu.gpu_compositing ?? "unknown",
         },
         gpuDevices,
+        ekranCaps: screenDiagnosticsCaps(),
       });
     } catch (error) {
       return fail(error);

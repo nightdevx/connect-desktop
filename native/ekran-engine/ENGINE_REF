@@ -1,0 +1,6 @@
+# Commit of the screen engine repository that release builds compile.
+# Put one 40-character commit SHA on the line below at release time (comment
+# lines starting with # and blank lines are ignored). Until it is filled in,
+# the release workflow refuses to build, so no installer ships without an
+# engine or with a floating branch head.
+ffbb7a072799dea238b8e9352345f039fdccefc0

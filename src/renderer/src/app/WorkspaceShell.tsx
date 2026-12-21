@@ -17,7 +17,7 @@ import {
 } from "@/features/livekit";
 import {
   ScreenShareModal,
-  SCREEN_SHARE_QUALITY_OPTIONS,
+  useScreenShareQualityOptions,
 } from "@/features/screen-share";
 import { soundEffectManager } from "@/features/sound-effects";
 import {
@@ -63,6 +63,7 @@ import { useConversationRouting } from "./workspace-shell/use-conversation-routi
 import { useLobbyMembershipWatchdog } from "./workspace-shell/use-lobby-membership-watchdog";
 import { useCallRoomSync } from "./workspace-shell/use-call-room-sync";
 import { useAudioPreferenceSync } from "./workspace-shell/use-audio-preference-sync";
+import { useEkranWatchSync } from "./workspace-shell/use-ekran-watch-sync";
 import { useDesktopPreferences } from "./workspace-shell/use-desktop-preferences";
 import { useLobbyEmotePlayback } from "./workspace-shell/use-lobby-emote-playback";
 import { useGameActivitySync } from "@/features/minigames";
@@ -369,7 +370,6 @@ function WorkspaceShell({
     setRemoteParticipantAudioPreferences,
     activeNoiseSuppressionMode,
     remoteParticipantAudioPreferencesRef,
-    activeSpeakerIds,
     liveKitConnectionState,
   } = useLivekitSession(
     currentUserId,
@@ -568,13 +568,20 @@ function WorkspaceShell({
     patchLobbyMemberState,
   });
 
+  const screenShareQualityOptions = useScreenShareQualityOptions(
+    isScreenShareModalOpen,
+    activeScreenShareSources.find((source) => source.id === selectedScreenShareSourceId) ?? null,
+    selectedScreenShareQuality,
+    setSelectedScreenShareQuality,
+  );
+
   // ----- SCREEN SHARE WATCHING (opt-in) -----
   const { isWatchingScreen, watchScreen, stopWatchingScreen } =
     useScreenSubscriptions({ liveKitSessionRef, activeLobbyId });
 
   // ----- 1-TO-1 CALL MEMBERS -----
   //
-  // `speaking` is deliberately false on both rows and activeSpeakerIds is not a
+  // `speaking` is deliberately false on both rows and the speaker list is not a
   // dependency. This list is a ROSTER; useLobbyParticipants owns the speaking
   // state and overwrites whatever is set here, so computing it twice only meant
   // rebuilding every member object — and re-rendering every tile in the call —
@@ -602,6 +609,7 @@ function WorkspaceShell({
     if (!peerActuallyInRoom) {
       return [localMember];
     }
+    const peerEkranShareId = remoteParticipantStreams[callState.peerUser.userId]?.ekranShareId;
 
     return [
       localMember,
@@ -623,8 +631,13 @@ function WorkspaceShell({
         // not watch because you were not watching. In a lobby the roster comes
         // from the server so this never showed up; a call has no roster and
         // synthesises its members right here.
+        // Or a share on the own screen system, which a call learns from the
+        // peer's attribute rather than a roster.
         screenSharing:
-          remoteParticipantStreams[callState.peerUser.userId]?.screenAvailable ?? false,
+          (remoteParticipantStreams[callState.peerUser.userId]?.screenAvailable ?? false) ||
+          Boolean(peerEkranShareId),
+        screenProvider: peerEkranShareId ? "ekran" : undefined,
+        screenProducerId: peerEkranShareId ?? undefined,
       }
     ];
   }, [
@@ -891,6 +904,22 @@ function WorkspaceShell({
     const restFallback = openTextRoomId ? [] : lobbyMembers;
     return lobbyMembersById[activeLobbyId] ?? restFallback;
   }, [activeLobbyId, openTextRoomId, lobbyMembersById, lobbyMembers]);
+
+  useEkranWatchSync({
+    activeLobbyId,
+    members: activeLobbyId?.startsWith("call_") ? callMembers : activeLobbyRosterMembers,
+    currentUserId,
+    isWatchingScreen,
+    stopWatchingScreen,
+    preferences: remoteParticipantAudioPreferences,
+    headphoneEnabled,
+    masterVolume: audioPreferences.masterVolume,
+    audioInputDevices,
+    audioOutputDevices,
+    selectedAudioOutputDeviceId: audioPreferences.selectedAudioOutputDeviceId,
+    selectedAudioInputDeviceId: audioPreferences.selectedAudioInputDeviceId,
+    liveKitSessionRef,
+  });
 
   // Who a camera or a screen share reaches: "share" means one person in a call
   // and a whole room in a lobby, and nothing used to say which. Phrased twice —
@@ -1637,7 +1666,6 @@ function WorkspaceShell({
             localScreenStream={localScreenStream}
             remoteParticipantStreams={remoteParticipantStreams}
             remoteParticipantAudioPreferences={remoteParticipantAudioPreferences}
-            activeSpeakerIds={activeSpeakerIds}
             avatarByUserId={avatarByUserId}
             lobbyMembersById={lobbyMembersById}
             settingsSection={settingsSection}
@@ -1785,7 +1813,7 @@ function WorkspaceShell({
         activeSources={activeScreenShareSources}
         selectedSourceId={selectedScreenShareSourceId}
         selectedQuality={selectedScreenShareQuality}
-        qualityOptions={SCREEN_SHARE_QUALITY_OPTIONS}
+        qualityOptions={screenShareQualityOptions}
         contentMode={selectedScreenShareContentMode}
         onChangeContentMode={setSelectedScreenShareContentMode}
         captureSystemAudio={captureSystemAudio}

@@ -1,68 +1,37 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUiStore } from "@/store/ui-store";
-import workspaceService from "../../services";
 import {
   createRecoveryTracker,
   isRecoveredBy,
+  RECOVERED_QUERY_ROOTS,
   type RecoveryStream,
-  type StreamStatus,
 } from "./backend-recovery";
+import { streamReconnect } from "./stream-reconnect";
+
+const STREAMS = Object.keys(RECOVERED_QUERY_ROOTS) as RecoveryStream[];
 
 export function useBackendRecovery(enabled: boolean): void {
   const queryClient = useQueryClient();
   const setStatus = useUiStore((state) => state.setStatus);
-  // One per stream, so each refreshes what it feeds; and one for the
-  // announcement, so three streams coming back together say so once.
-  const trackersRef = useRef<Record<RecoveryStream, ReturnType<typeof createRecoveryTracker>>>({
-    lobby: createRecoveryTracker(),
-    users: createRecoveryTracker(),
-    dm: createRecoveryTracker(),
-  });
-  const announceRef = useRef(createRecoveryTracker());
+  // One watcher for the one socket the three streams share: it coming back
+  // refreshes what each of them feeds and says so once. There used to be one
+  // per stream plus one for the announcement, fed by three subscriptions.
+  const trackerRef = useRef(createRecoveryTracker());
 
   useEffect(() => {
     if (!enabled) {
       return;
     }
 
-    const trackers = trackersRef.current;
-
-    const onStatus = (stream: RecoveryStream, status: StreamStatus): void => {
-      const now = Date.now();
-      if (announceRef.current.observe(status, now)) {
-        setStatus("Sunucu bağlantısı geri geldi.", "ok");
-      }
-      if (!trackers[stream].observe(status, now)) {
+    return streamReconnect.onStatus((status) => {
+      if (!trackerRef.current.observe(status, Date.now())) {
         return;
       }
+      setStatus("Sunucu bağlantısı geri geldi.", "ok");
       void queryClient.invalidateQueries({
-        predicate: (query) => isRecoveredBy(stream, query.queryKey),
+        predicate: (query) => STREAMS.some((stream) => isRecoveredBy(stream, query.queryKey)),
       });
-    };
-
-    const unsubscribers = [
-      workspaceService.onLobbyStreamEvent((event) => {
-        if (event.type === "stream-status") {
-          onStatus("lobby", event.status);
-        }
-      }),
-      workspaceService.onUserDirectoryEvent((event) => {
-        if (event.type === "stream-status") {
-          onStatus("users", event.status);
-        }
-      }),
-      workspaceService.onDirectMessagesEvent((event) => {
-        if (event.type === "stream-status") {
-          onStatus("dm", event.status);
-        }
-      }),
-    ];
-
-    return () => {
-      for (const unsubscribe of unsubscribers) {
-        unsubscribe();
-      }
-    };
+    });
   }, [enabled, queryClient, setStatus]);
 }

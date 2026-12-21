@@ -8,6 +8,7 @@ import { registerMusicHandlers } from "./handlers/music-handlers";
 import { registerWatchHandlers } from "./handlers/watch-handlers";
 import { registerMediaDiagnosticsHandlers } from "./handlers/media-diagnostics-handlers";
 import { registerGuildHandlers } from "./handlers/guild-handlers";
+import { registerScreenEngineHandlers } from "./handlers/screen-engine-handlers";
 import {
   streamHub,
   getSessionStore,
@@ -16,6 +17,7 @@ import {
 } from "./context";
 import { STREAM_PORT_REQUEST_CHANNEL } from "./stream-host-client";
 import { isTrustedSender } from "./handle";
+import { closeScreenEngineForQuit } from "../ekran-engine/instance";
 
 const IPC_INVOKE_CHANNELS = [
   "app:ping",
@@ -226,6 +228,18 @@ const IPC_INVOKE_CHANNELS = [
   "desktop:admin-create-invite",
   "desktop:admin-delete-invite",
   "desktop:guilds",
+  "desktop:screen-engine-attach",
+  "desktop:screen-engine-ticket",
+  "desktop:screen-engine-probe",
+  "desktop:screen-engine-start-share",
+  "desktop:screen-engine-stop-share",
+  "desktop:screen-engine-watch",
+  "desktop:screen-engine-unwatch",
+  "desktop:screen-engine-viewer-report",
+  "desktop:screen-engine-frame-channel",
+  "desktop:screen-engine-decode-failed",
+  "desktop:screen-engine-decode-caps",
+  "desktop:screen-engine-self-preview",
 ] as const;
 
 const clearIpcInvokeHandlers = (): void => {
@@ -236,19 +250,20 @@ const clearIpcInvokeHandlers = (): void => {
 
 export async function cleanupBeforeAppQuit(): Promise<void> {
   streamHub.stopAll();
+  // Alongside the lobby leave: the engine gets its grace period while that runs.
+  const engineClosed = closeScreenEngineForQuit();
 
   const current = getSessionStore().get();
-  if (!current) {
-    return;
+  if (current) {
+    try {
+      await withAccessToken((accessToken) => {
+        return backendClient.lobby.leaveLobby(accessToken, undefined, "quit");
+      });
+    } catch {
+      // Best-effort cleanup; app shutdown should continue even if backend is unreachable.
+    }
   }
-
-  try {
-    await withAccessToken((accessToken) => {
-      return backendClient.lobby.leaveLobby(accessToken, undefined, "quit");
-    });
-  } catch {
-    // Best-effort cleanup; app shutdown should continue even if backend is unreachable.
-  }
+  await engineClosed;
 }
 
 export function registerIpcHandlers(): void {
@@ -265,6 +280,7 @@ export function registerIpcHandlers(): void {
   registerWatchHandlers();
   registerMediaDiagnosticsHandlers();
   registerGuildHandlers();
+  registerScreenEngineHandlers();
 
   // Every page load asks for its port to the stream host (see the preload).
   // A listener rather than a handler: the answer is a port, posted back.

@@ -124,13 +124,7 @@ const main = async () => {
     } else {
       result.mode = "main process";
       const { StreamHub } = require(path.join(DIST, "ipc", "stream-hub.js"));
-      const hub = new StreamHub(server.url, {
-        start: async () => undefined,
-        stop: () => undefined,
-        probe: () => undefined,
-        stopAll: () => undefined,
-        backendAnswers: async () => true,
-      });
+      const hub = new StreamHub(server.url);
       start = () => hub.start("lobby", win.webContents, "harness-token");
     }
 

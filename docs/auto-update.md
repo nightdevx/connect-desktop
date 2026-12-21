@@ -37,6 +37,29 @@ Generated `.env` example:
 
 CT_BACKEND_URL=https://your-backend-url
 
+## Screen engine in release builds
+
+The Windows installer bundles `ekran-engine.exe`. The release workflow builds it
+from the engine's private repository (composite action
+`.github/actions/build-ekran-engine`) before packaging, and fails the release if
+the build, the IPC schema check (the engine's `docs/engine-ipc.schema.json` must
+be byte-identical to `src/shared/screen-engine-ipc.schema.json`) or the copy
+fails. macOS has no engine.
+
+Secrets, in `release-env` (or repository secrets):
+
+- `EKRAN_REPO`: the engine repository as `owner/name`.
+- `EKRAN_DEPLOY_KEY`: the private half of an SSH key pair whose public half is
+  added to the engine repository as a read-only deploy key (no write access).
+
+Commit to build: `native/ekran-engine/ENGINE_REF` holds one commit SHA. Fill it
+at release time; an empty file stops the release.
+
+Test before a release: run the "Engine Dry Run" workflow (Actions tab, Run
+workflow). It builds the engine and schema check only and uploads
+`ekran-engine.exe` as an artifact. Its optional `engine_ref` input tries a commit
+without editing `ENGINE_REF`.
+
 Windows code-signing is disabled for now (`CSC_IDENTITY_AUTO_DISCOVERY=false`).
 
 ## Release workflow behavior

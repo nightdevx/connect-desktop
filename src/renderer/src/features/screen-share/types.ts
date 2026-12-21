@@ -42,7 +42,8 @@ export type ScreenShareQualityPreset =
   | "balanced"
   | "high"
   | "sharp"
-  | "ultra";
+  | "ultra"
+  | "ultra60";
 
 export interface ScreenShareQualityOption {
   id: ScreenShareQualityPreset;
