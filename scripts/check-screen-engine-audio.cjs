@@ -7,6 +7,9 @@
 //     within ±40 ms of its picture on screen; late sound is skipped (counted)
 //     until it is in step again, at most 500 ms of it; no picture yet: sound
 //     plays at once;
+//   - dtx gap keeps sync: a quiet moment in the sound stream (the engine
+//     sends nothing in silence) is filled with silence, paced, so the loop's
+//     input has no hole; sound after it is in step; the filling stops at its cap;
 //   - volume applies: today's per-share control (percent 0–200, muted) maps
 //     to the LiveKit path's gain, ramps over one frame, clips at ±1, and gain
 //     1 passes frames through untouched.
@@ -89,6 +92,8 @@ const makeClock = () => {
 const makeAudioData = ({ timestamp, numberOfFrames = 4, numberOfChannels = 2, planes }) => {
   const data = {
     timestamp,
+    // Stands for 20 ms, as the engine's frames are.
+    duration: 20_000,
     numberOfFrames,
     numberOfChannels,
     sampleRate: 48000,
@@ -114,6 +119,15 @@ const fakeDecoder = (init) => {
   return decoder;
 };
 
+// The loop's silence: the real 960-sample frame, so the checks can tell it from sound.
+const createAudioData = (init) => {
+  assert.equal(init.format, "f32-planar");
+  const n = init.numberOfFrames;
+  const planes = Array.from({ length: init.numberOfChannels }, (_, i) => init.data.slice(i * n, (i + 1) * n));
+  return makeAudioData({ ...init, planes });
+};
+const isSilence = (data) => data.numberOfFrames === 960 && data.planes.every((p) => p.every((x) => x === 0));
+
 const opus = (ptsUs) => ({ shareId: "s", stream: 1, frameNo: 0, kind: "key", codec: "opus", ptsUs, data: new ArrayBuffer(3) });
 
 const cases = [];
@@ -129,10 +143,11 @@ test("av_sync_within_40ms", (mod) => {
     const heard = []; // { pts (ms), at (ms) }
     const shown = []; // { pts (ms), at (ms) }
     const audio = new mod.ScreenAudio({
-      play: (data) => heard.push({ pts: data.timestamp / 1000, at: clock.now() + loopMs }),
+      play: (data) => heard.push({ pts: data.timestamp / 1000, at: clock.now() + loopMs, silent: isSilence(data) }),
       loopLatencyMs: () => loopMs,
       createDecoder: fakeDecoder,
       createChunk: (init) => init,
+      createAudioData,
       now: clock.now,
       setTimer: clock.setTimer,
       clearTimer: clock.clearTimer,
@@ -180,7 +195,7 @@ test("av_sync_within_40ms", (mod) => {
     assert.equal(audio.stats.droppedOverflow, 0);
     // After the first picture (sound before it plays unsynced, by design).
     const firstShown = shown[0].at;
-    const synced = heard.filter((h) => h.at - params.loopMs > firstShown + 100);
+    const synced = heard.filter((h) => !h.silent && h.at - params.loopMs > firstShown + 100);
     assert.ok(synced.length > 100, `enough frames: ${synced.length}`);
     for (const h of synced) {
       const picture = pictureAt(shown, h.at);
@@ -197,7 +212,8 @@ test("av_sync_within_40ms", (mod) => {
   {
     const { audio, heard } = scenario({ loopMs: 40, audioJitterMs: 0, videoJitterMs: 0, decodeMs: 0, audioLagMs: 150 });
     assert.ok(audio.stats.droppedLate > 0 && audio.stats.droppedLate <= 1 + mod.MAX_CATCH_UP_MS / 20, `${audio.stats.droppedLate}`);
-    assert.ok(heard.length >= 150 - 1 - mod.MAX_CATCH_UP_MS / 20, `${heard.length}`);
+    const sound = heard.filter((h) => !h.silent).length;
+    assert.ok(sound >= 150 - 1 - mod.MAX_CATCH_UP_MS / 20, `${sound}`);
   }
 
   // Sound stalls 300 ms then floods in: the backlog is skipped and counted, then in step again.
@@ -206,10 +222,11 @@ test("av_sync_within_40ms", (mod) => {
     const heard = [];
     const shown = [];
     const audio = new mod.ScreenAudio({
-      play: (data) => heard.push({ pts: data.timestamp / 1000, at: clock.now() + 40 }),
+      play: (data) => heard.push({ pts: data.timestamp / 1000, at: clock.now() + 40, silent: isSilence(data) }),
       loopLatencyMs: () => 40,
       createDecoder: fakeDecoder,
       createChunk: (init) => init,
+      createAudioData,
       now: clock.now,
       setTimer: clock.setTimer,
       clearTimer: clock.clearTimer,
@@ -224,8 +241,9 @@ test("av_sync_within_40ms", (mod) => {
     }
     clock.runUntil(3_000);
     assert.ok(audio.stats.droppedLate > 0, "backlog skipped");
-    assert.equal(heard.length + audio.stats.droppedLate, 100, "every frame heard or counted");
-    for (const h of heard.filter((x) => x.pts >= 1_200)) {
+    const sound = heard.filter((h) => !h.silent);
+    assert.equal(sound.length + audio.stats.droppedLate, 100, "every frame heard or counted");
+    for (const h of sound.filter((x) => x.pts >= 1_200)) {
       assert.ok(Math.abs(h.pts - pictureAt(shown, h.at)) <= 40, `in step again at ${h.pts}`);
     }
   }
@@ -239,6 +257,7 @@ test("av_sync_within_40ms", (mod) => {
       loopLatencyMs: () => 40,
       createDecoder: fakeDecoder,
       createChunk: (init) => init,
+      createAudioData,
       now: clock.now,
       setTimer: clock.setTimer,
       clearTimer: clock.clearTimer,
@@ -272,12 +291,7 @@ test("volume_applies", (mod) => {
     loopLatencyMs: () => 40,
     createDecoder: fakeDecoder,
     createChunk: (init) => init,
-    createAudioData: (init) => {
-      assert.equal(init.format, "f32-planar");
-      const n = init.numberOfFrames;
-      const planes = Array.from({ length: init.numberOfChannels }, (_, i) => init.data.slice(i * n, (i + 1) * n));
-      return makeAudioData({ ...init, planes });
-    },
+    createAudioData,
     now: clock.now,
     setTimer: clock.setTimer,
     clearTimer: clock.clearTimer,
@@ -312,6 +326,59 @@ test("volume_applies", (mod) => {
   assert.equal(played[8].closed, false);
   assert.deepEqual(samples(played[8])[0], [0.8, -0.8, 0.4, 0.2], "back to untouched");
   assert.equal(audio.stats.played, 9);
+  audio.close();
+});
+
+test("dtx_gap_keeps_sync", (mod) => {
+  const clock = makeClock();
+  const written = []; // what enters the loop: { pts (ms), at (ms), silent }
+  const shown = [];
+  const audio = new mod.ScreenAudio({
+    play: (data) => written.push({ pts: data.timestamp / 1000, at: clock.now(), silent: isSilence(data) }),
+    loopLatencyMs: () => 40,
+    createDecoder: fakeDecoder,
+    createChunk: (init) => init,
+    createAudioData,
+    now: clock.now,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+  for (let pts = 0; pts < 3_000; pts += 1000 / 60) {
+    const ptsUs = Math.round(pts * 1000);
+    clock.setTimer(
+      () => audio.showPicture({ timestamp: ptsUs, close: () => undefined }, (p) => shown.push({ pts: p.timestamp / 1000, at: clock.now() })),
+      pts + 30,
+    );
+  }
+  // Sound, a quiet moment (nothing but one frame at 1200), sound again.
+  const sent = [];
+  for (let pts = 0; pts < 3_000; pts += 20) {
+    if (pts < 1_000 || pts === 1_200 || pts >= 1_400) {
+      sent.push(pts);
+      clock.setTimer(() => audio.push(opus(pts * 1000)), pts + 30);
+    }
+  }
+  clock.runUntil(3_100);
+
+  const lastReal = written.findLastIndex((w) => !w.silent);
+  const stream = written.slice(0, lastReal + 1);
+  assert.ok(audio.stats.silenceFilled > 0 && stream.some((w) => w.silent), "holes filled");
+  assert.deepEqual(stream.filter((w) => !w.silent).map((w) => w.pts), sent, "every real frame written");
+  for (let i = 1; i < stream.length; i++) {
+    // No hole in pts, and none in time longer than the slack plus a frame.
+    assert.equal(stream[i].pts, stream[i - 1].pts + 20, `pts continuous at ${stream[i].pts}`);
+    assert.ok(stream[i].at - stream[i - 1].at <= mod.FILL_SLACK_MS + 20, `paced at ${stream[i].pts}`);
+  }
+  const pictureAt = (t) => shown.filter((s) => s.at <= t).at(-1).pts;
+  for (const w of stream.filter((x) => !x.silent && x.pts >= 1_200)) {
+    assert.ok(Math.abs(w.pts - pictureAt(w.at + 40)) <= mod.AV_SYNC_TOLERANCE_MS, `in step after the gap at ${w.pts}`);
+  }
+
+  // The stream stops: silence stops after the cap.
+  clock.runUntil(3_100 + mod.SILENCE_FILL_MAX_MS + 1_000);
+  const tail = written.slice(lastReal + 1);
+  assert.ok(tail.every((w) => w.silent));
+  assert.equal(tail.length, mod.SILENCE_FILL_MAX_MS / 20, "capped");
   audio.close();
 });
 

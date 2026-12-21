@@ -59,9 +59,10 @@ export function openAudioLoop(): AudioLoop {
     const offer = await sender.createOffer();
     await sender.setLocalDescription(offer);
     await receiver.setRemoteDescription(offer);
-    const answer = await receiver.createAnswer();
+    // Both ends take the munged answer: the receiver builds its decoder from its own local copy.
+    const answer: RTCSessionDescriptionInit = { type: "answer", sdp: stereoOpus((await receiver.createAnswer()).sdp ?? "") };
     await receiver.setLocalDescription(answer);
-    await sender.setRemoteDescription({ type: "answer", sdp: stereoOpus(answer.sdp ?? "") });
+    await sender.setRemoteDescription(answer);
     play(new MediaStream([await track]));
   };
   // No loop: the share is still heard, only without echo cancellation.

@@ -25,6 +25,18 @@ export const MAX_AUDIO_QUEUE = 25;
 /** Pictures waiting for the sound; beyond, the oldest is shown early (never dropped). */
 export const MAX_HELD_PICTURES = 6;
 
+/** One engine Opus frame (F4.1): 20 ms of 48 kHz stereo. */
+const FRAME_US = 20_000;
+const FRAME_SAMPLES = 960;
+/**
+ * The engine sends nothing in silence (DTX). A hole in the loop's input reads
+ * to its jitter buffer as a delay spike that raises its latency, so a hole
+ * this long past its due time is filled with silence, paced like sound...
+ */
+export const FILL_SLACK_MS = 40;
+/** ...for at most this long after the last real frame: beyond, the stream has stopped. */
+export const SILENCE_FILL_MAX_MS = 10_000;
+
 export const OPUS_CONFIG: AudioDecoderConfig = { codec: "opus", sampleRate: 48_000, numberOfChannels: 2 };
 
 /** Today's per-share screen audio control (percent 0–200, muted) as a gain, mapped as the LiveKit path maps it. */
@@ -104,6 +116,8 @@ export interface ScreenAudioStats {
   decodeErrors: number;
   /** Pictures shown before their wait ended because too many waited. */
   picturesEarly: number;
+  /** Silent frames written into a hole of the sound stream (DTX). */
+  silenceFilled: number;
 }
 
 interface HeldPicture {
@@ -131,7 +145,13 @@ export class ScreenAudio {
   private gain = 1;
   private lastGain = 1;
   private closed = false;
-  readonly stats: ScreenAudioStats = { played: 0, droppedLate: 0, droppedOverflow: 0, decodeErrors: 0, picturesEarly: 0 };
+  readonly stats: ScreenAudioStats = { played: 0, droppedLate: 0, droppedOverflow: 0, decodeErrors: 0, picturesEarly: 0, silenceFilled: 0 };
+  // End (pts) of the last frame written into the loop, and when that end is due there.
+  private writtenUntil: number | null = null;
+  private writtenUntilAt = 0;
+  // Silence written since the last real frame.
+  private filledMs = 0;
+  private fillTimer: unknown = null;
 
   constructor(private readonly deps: ScreenAudioDeps) {
     this.now = deps.now ?? (() => performance.now());
@@ -183,6 +203,7 @@ export class ScreenAudio {
     this.closed = true;
     this.clearTimer(this.audioTimer);
     this.clearTimer(this.pictureTimer);
+    this.clearTimer(this.fillTimer);
     if (this.decoder && this.decoder.state !== "closed") {
       this.decoder.close();
     }
@@ -281,6 +302,67 @@ export class ScreenAudio {
   }
 
   private play(data: AudioData): void {
+    // A hole before this frame (silence the timer has not reached yet) is filled first.
+    if (this.writtenUntil !== null) {
+      const holeUs = data.timestamp - this.writtenUntil;
+      const frames = Math.floor(holeUs / FRAME_US);
+      if (frames > 0 && (frames * FRAME_US) / 1000 <= SILENCE_FILL_MAX_MS - this.filledMs) {
+        for (let i = 0; i < frames; i++) {
+          this.writeSilence(this.writtenUntil + i * FRAME_US);
+        }
+      }
+    }
+    const end = data.timestamp + (data.duration || FRAME_US);
+    // Sound already covered by silence (late after a hole) keeps the later end; another timeline does not.
+    const covered = this.writtenUntil !== null && this.writtenUntil > end && this.writtenUntil - end < RESYNC_MS * 1000;
+    if (!covered) {
+      this.writtenUntil = end;
+      this.writtenUntilAt = this.now() + (end - data.timestamp) / 1000;
+    }
+    this.filledMs = 0;
+    this.scheduleFill();
+    this.writeSound(data);
+  }
+
+  private scheduleFill(): void {
+    this.clearTimer(this.fillTimer);
+    this.fillTimer = null;
+    if (this.closed || this.writtenUntil === null || this.filledMs >= SILENCE_FILL_MAX_MS) {
+      return;
+    }
+    this.fillTimer = this.setTimer(() => this.fillDue(), Math.max(0, this.writtenUntilAt + FILL_SLACK_MS - this.now()));
+  }
+
+  // Silence for each frame overdue by the slack, one per 20 ms after that.
+  private fillDue(): void {
+    this.fillTimer = null;
+    // Sound waiting in the queue fills its own hole when it plays.
+    if (this.closed || this.writtenUntil === null || this.queue.length > 0) {
+      return;
+    }
+    while (this.writtenUntilAt + FILL_SLACK_MS <= this.now() + 0.5 && this.filledMs < SILENCE_FILL_MAX_MS) {
+      this.writeSilence(this.writtenUntil);
+      this.writtenUntil += FRAME_US;
+      this.writtenUntilAt += FRAME_US / 1000;
+      this.filledMs += FRAME_US / 1000;
+    }
+    this.scheduleFill();
+  }
+
+  private writeSilence(ptsUs: number): void {
+    const init: AudioDataInit = {
+      format: "f32-planar",
+      sampleRate: OPUS_CONFIG.sampleRate,
+      numberOfFrames: FRAME_SAMPLES,
+      numberOfChannels: OPUS_CONFIG.numberOfChannels,
+      timestamp: ptsUs,
+      data: new Float32Array(FRAME_SAMPLES * OPUS_CONFIG.numberOfChannels),
+    };
+    this.stats.silenceFilled += 1;
+    this.deps.play(this.deps.createAudioData ? this.deps.createAudioData(init) : new AudioData(init));
+  }
+
+  private writeSound(data: AudioData): void {
     const from = this.lastGain;
     const to = this.gain;
     this.lastGain = to;
