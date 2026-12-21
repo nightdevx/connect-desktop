@@ -434,8 +434,17 @@ function createMainWindow(): BrowserWindow {
     emitWindowState(win);
   });
 
-  win.on("maximize", () => emitWindowState(win));
-  win.on("unmaximize", () => emitWindowState(win));
+  // Un-minimising does not always come as "restore" (a window minimised while
+  // maximised comes back maximised): these resend the shown signal too.
+  win.on("maximize", () => {
+    emitWindowState(win);
+    emitWindowShown(win);
+  });
+  win.on("unmaximize", () => {
+    emitWindowState(win);
+    emitWindowShown(win);
+  });
+  win.on("focus", () => emitWindowShown(win));
 
   // The system minimise button, a taskbar click or Win+Down: with the tray
   // option on, the window leaves the taskbar instead of staying there minimised.

@@ -35,7 +35,8 @@ export interface SelfPreview {
 }
 
 export interface SelfPreviewDeps {
-  send?: (payload: { shareId: string; on: boolean; maxWidth: number; maxHeight: number }) => unknown;
+  /** Resolves whether the engine took it; a refused one is sent again on the next change. */
+  send?: (payload: { shareId: string; on: boolean; maxWidth: number; maxHeight: number }) => Promise<boolean>;
   subscribe?: (shareId: string, onFrame: (frame: EngineFrame) => void) => () => void;
   /** Tests pass a fake clock. */
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -77,7 +78,8 @@ const readPicture = (data: ArrayBuffer): { width: number; height: number; pixels
 const side = (v: number): number => Math.max(16, Math.round(v));
 
 export function startSelfPreview(shareId: string, deps: SelfPreviewDeps = {}): SelfPreview {
-  const send = deps.send ?? ((payload) => void screenEngineService.selfPreview(payload));
+  const send =
+    deps.send ?? ((payload) => screenEngineService.selfPreview(payload).then((result) => result.ok));
   const subscribeFrames = deps.subscribe ?? subscribe;
   const setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
   const clearTimer = deps.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
@@ -106,15 +108,19 @@ export function startSelfPreview(shareId: string, deps: SelfPreviewDeps = {}): S
       return;
     }
     const { width, height, pixels } = picture;
-    const vf = createFrame(pixels, { format: "NV12", codedWidth: width, codedHeight: height, timestamp: frame.ptsUs });
+    let vf: VideoFrame | null = null;
     try {
+      vf = createFrame(pixels, { format: "NV12", codedWidth: width, codedHeight: height, timestamp: frame.ptsUs });
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
       }
       ctx.drawImage(vf, 0, 0, width, height);
+    } catch {
+      // A picture the platform refuses is skipped; the next one replaces it.
+      return;
     } finally {
-      vf.close();
+      vf?.close();
     }
     if (!drawn) {
       drawn = true;
@@ -127,7 +133,8 @@ export function startSelfPreview(shareId: string, deps: SelfPreviewDeps = {}): S
   let pipWindow: (EventTarget & { width: number; height: number }) | null = null;
 
   // What the engine was told last, and the pending coalesced update.
-  let sent: { on: boolean; maxWidth: number; maxHeight: number } = { on: false, maxWidth: 0, maxHeight: 0 };
+  // null: the last command failed, so the next change sends whatever is wanted then.
+  let sent: { on: boolean; maxWidth: number; maxHeight: number } | null = { on: false, maxWidth: 0, maxHeight: 0 };
   let pending: unknown = null;
   let unsubscribe: (() => void) | null = null;
 
@@ -138,7 +145,8 @@ export function startSelfPreview(shareId: string, deps: SelfPreviewDeps = {}): S
       : host
         ? { w: host.clientWidth, h: host.clientHeight }
         : null;
-    if (stopped || !size || !windowShown()) {
+    // A PiP window stays on screen while the app window is minimised or in the tray.
+    if (stopped || !size || (!pipWindow && !windowShown())) {
       return { on: false, maxWidth: 0, maxHeight: 0 };
     }
     return {
@@ -150,15 +158,23 @@ export function startSelfPreview(shareId: string, deps: SelfPreviewDeps = {}): S
 
   const flush = (): void => {
     pending = null;
+    if (stopped) {
+      return;
+    }
     const next = wanted();
     if (next.on) {
       unsubscribe ??= subscribeFrames(shareId, draw);
     }
     const same =
-      next.on === sent.on && (!next.on || (next.maxWidth === sent.maxWidth && next.maxHeight === sent.maxHeight));
+      sent !== null &&
+      next.on === sent.on &&
+      (!next.on || (next.maxWidth === sent.maxWidth && next.maxHeight === sent.maxHeight));
     if (!same) {
       sent = next;
-      send({ shareId, ...next });
+      void send({ shareId, ...next }).then(
+        (ok) => !ok && sent === next && (sent = null),
+        () => sent === next && (sent = null),
+      );
     }
     if (!next.on && unsubscribe) {
       unsubscribe();
@@ -172,6 +188,18 @@ export function startSelfPreview(shareId: string, deps: SelfPreviewDeps = {}): S
   };
 
   const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync);
+  // Another monitor's scale without a resize: the box in device pixels changes.
+  let dprQuery: MediaQueryList | null = null;
+  const onDpr = (): void => {
+    watchDpr();
+    sync();
+  };
+  const watchDpr = (): void => {
+    dprQuery?.removeEventListener("change", onDpr);
+    dprQuery = typeof matchMedia === "function" ? matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`) : null;
+    dprQuery?.addEventListener("change", onDpr);
+  };
+  watchDpr();
   const offShown = onWindowShownChange(sync);
   const onPipResize = (): void => sync();
   const onEnterPip = (event: Event): void => {
@@ -218,6 +246,7 @@ export function startSelfPreview(shareId: string, deps: SelfPreviewDeps = {}): S
     unsubscribe?.();
     unsubscribe = null;
     resize?.disconnect();
+    dprQuery?.removeEventListener("change", onDpr);
     offShown();
     document.removeEventListener("enterpictureinpicture", onEnterPip, true);
     document.removeEventListener("fullscreenchange", sync);

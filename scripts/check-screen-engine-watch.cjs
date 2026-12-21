@@ -31,7 +31,9 @@
 //     its size in device pixels (capped 1280×720, coalesced), NV12 frames are
 //     drawn through a VideoFrame that is always closed, bad frames are dropped;
 //     a minimised window, or no tile and no PiP, turns it off; PiP keeps it on
-//     at the window's size; stop sends nothing more.
+//     at the window's size, also with the window minimised; a new pixel ratio
+//     resends the box; a refused command is sent again on the next change;
+//     stop sends nothing more.
 //
 //   node scripts/check-screen-engine-watch.cjs
 const assert = require("node:assert/strict");
@@ -506,8 +508,14 @@ test("own tile shows engine preview", async ({ startSelfPreview }) => {
   const timers = [];
   const made = [];
   let onFrame = null;
+  let refuse = false;
+  const dprListeners = [];
+  globalThis.matchMedia = () => ({
+    addEventListener: (_type, fn) => dprListeners.push(fn),
+    removeEventListener: () => undefined,
+  });
   const preview = startSelfPreview("own_1", {
-    send: (payload) => sent.push(payload),
+    send: async (payload) => (sent.push(payload), !refuse),
     subscribe: (shareId, fn) => {
       assert.equal(shareId, "own_1");
       onFrame = fn;
@@ -568,6 +576,25 @@ test("own tile shows engine preview", async ({ startSelfPreview }) => {
   document.dispatch("fullscreenchange");
   tick();
   assert.deepEqual(last(), { shareId: "own_1", on: true, maxWidth: 1280, maxHeight: 720 }, "fullscreen, capped at 1280×720");
+  host.clientWidth = 800;
+  host.clientHeight = 450;
+  document.dispatch("fullscreenchange");
+  tick();
+  window.devicePixelRatio = 1;
+  dprListeners.at(-1)();
+  tick();
+  assert.deepEqual(last(), { shareId: "own_1", on: true, maxWidth: 800, maxHeight: 450 }, "a new pixel ratio alone resends the box");
+  window.devicePixelRatio = 1.5;
+  dprListeners.at(-1)();
+  refuse = true;
+  tick();
+  await flush();
+  refuse = false;
+  const refused = sent.length;
+  document.dispatch("fullscreenchange");
+  tick();
+  assert.equal(sent.length, refused + 1, "a refused command is sent again on the next change");
+  assert.deepEqual(last(), { shareId: "own_1", on: true, maxWidth: 1200, maxHeight: 675 });
 
   windowShownListener(false);
   tick();
@@ -593,12 +620,18 @@ test("own tile shows engine preview", async ({ startSelfPreview }) => {
   document.dispatch("enterpictureinpicture", { target: { srcObject: pip.stream }, pictureInPictureWindow: pipWindow });
   tick();
   assert.deepEqual(last(), { shareId: "own_1", on: true, maxWidth: 480, maxHeight: 270 }, "PiP keeps it on at its size");
+  const withPip = sent.length;
+  windowShownListener(false);
+  tick();
+  assert.equal(sent.length, withPip, "with PiP open, a minimised window keeps it on");
+  windowShownListener(true);
   const before = sent.length;
   preview.stop();
   tick();
   assert.equal(canvas.track.ended, 1, "stopping under an open PiP window closes it");
   assert.equal(sent.length, before, "the share's end stops the engine side; stop sends nothing");
   window.devicePixelRatio = 1;
+  delete globalThis.matchMedia;
 });
 
 const run = async () => {
