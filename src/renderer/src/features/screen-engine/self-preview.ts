@@ -31,6 +31,12 @@ export interface SelfPreview {
   onChange: (listener: () => void) => () => void;
   /** The picture for a PiP window; release() lets it go. */
   pipStream: () => { stream: MediaStream; release: () => void };
+  /**
+   * The tile's rule for an own preview nobody looks at (the window shown but
+   * not focused, lobby-participant-tile.tsx previewSuspended): no pictures,
+   * the last one stays. A PiP window keeps it on.
+   */
+  setSuspended: (suspended: boolean) => void;
   stop: () => void;
 }
 
@@ -91,6 +97,7 @@ export function startSelfPreview(shareId: string, deps: SelfPreviewDeps = {}): S
 
   let stopped = false;
   let drawn = false;
+  let suspended = false;
   let host: HTMLElement | null = null;
   const listeners = new Set<() => void>();
   const changed = (): void => {
@@ -146,7 +153,7 @@ export function startSelfPreview(shareId: string, deps: SelfPreviewDeps = {}): S
         ? { w: host.clientWidth, h: host.clientHeight }
         : null;
     // A PiP window stays on screen while the app window is minimised or in the tray.
-    if (stopped || !size || (!pipWindow && !windowShown())) {
+    if (stopped || !size || (!pipWindow && (!windowShown() || suspended))) {
       return { on: false, maxWidth: 0, maxHeight: 0 };
     }
     return {
@@ -274,6 +281,12 @@ export function startSelfPreview(shareId: string, deps: SelfPreviewDeps = {}): S
       };
     },
     hasPicture: () => drawn,
+    setSuspended: (next) => {
+      if (next !== suspended) {
+        suspended = next;
+        sync();
+      }
+    },
     onChange: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -281,6 +294,11 @@ export function startSelfPreview(shareId: string, deps: SelfPreviewDeps = {}): S
     pipStream: () => {
       releasePip();
       pip = canvas.captureStream();
+      // The stream gives no frame until the next draw, and a still screen
+      // sends none: the last picture drawn again gives the PiP window its first.
+      if (ctx && drawn) {
+        ctx.drawImage(canvas, 0, 0);
+      }
       const stream = pip;
       return { stream, release: () => (pip === stream ? releasePip() : undefined) };
     },

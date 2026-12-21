@@ -33,7 +33,8 @@
 //     a minimised window, or no tile and no PiP, turns it off; PiP keeps it on
 //     at the window's size, also with the window minimised; a new pixel ratio
 //     resends the box; a refused command is sent again on the next change;
-//     stop sends nothing more.
+//     the tile's suspend rule (shown, not focused) turns it off unless PiP shows
+//     it; a PiP stream gets the last picture drawn again; stop sends nothing more.
 //
 //   node scripts/check-screen-engine-watch.cjs
 const assert = require("node:assert/strict");
@@ -663,6 +664,12 @@ test("own tile shows engine preview", async ({ startSelfPreview }) => {
   windowShownListener(true);
   tick();
   assert.equal(last().on, true, "shown again, on again");
+  preview.setSuspended(true);
+  tick();
+  assert.equal(last().on, false, "shown but not focused (the tile's rule) turns it off");
+  preview.setSuspended(false);
+  tick();
+  assert.equal(last().on, true, "focused again, on again");
 
   const count = sent.length;
   unmount();
@@ -673,7 +680,11 @@ test("own tile shows engine preview", async ({ startSelfPreview }) => {
   tick();
   assert.equal(last().on, false, "no tile and no PiP: off");
 
+  const drawsBeforePip = canvas.draws.length;
   const pip = preview.pipStream();
+  assert.equal(canvas.draws.at(-1)?.source, canvas, "the last picture is drawn again for the PiP stream's first frame");
+  assert.equal(canvas.draws.length, drawsBeforePip + 1);
+  preview.setSuspended(true);
   const pipWindow = new FakeNode("pip-window");
   pipWindow.width = 320;
   pipWindow.height = 180;
@@ -683,7 +694,7 @@ test("own tile shows engine preview", async ({ startSelfPreview }) => {
   const withPip = sent.length;
   windowShownListener(false);
   tick();
-  assert.equal(sent.length, withPip, "with PiP open, a minimised window keeps it on");
+  assert.equal(sent.length, withPip, "with PiP open, a minimised (or suspended) window keeps it on");
   windowShownListener(true);
   const before = sent.length;
   preview.stop();

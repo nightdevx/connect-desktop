@@ -205,6 +205,11 @@ function LobbyParticipantTileImpl({
     !(keepPreviewPlaying ? windowVisible : windowActive) &&
     !isFullscreen;
 
+  // The engine's own preview follows the same rule (F7.5b ruling 8).
+  useEffect(() => {
+    selfPreview?.setSuspended(previewSuspended);
+  }, [selfPreview, previewSuspended]);
+
   const handleVideoLoadedMetadata = () => {
     const videoElement = videoRef.current;
     if (!videoElement) return;
