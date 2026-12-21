@@ -30,6 +30,7 @@ const {
   MIN_CONCEALMENT_WINDOW_SAMPLES,
   readAvailableOutgoingBitrate,
   BWE_PLACEHOLDER_BPS,
+  uplinkEstimateBps,
   computePacketRate,
   summarizeTransport,
   downlinkVoiceJitterMs,
@@ -667,6 +668,23 @@ assert.equal(readAvailableOutgoingBitrate(BWE_PLACEHOLDER_BPS), null, "1e9 is no
 assert.equal(readAvailableOutgoingBitrate(null), null, "absent stays absent");
 assert.equal(readAvailableOutgoingBitrate(8_000_000), 8_000_000, "a real estimate survives");
 assert.equal(first.availableOutgoingBitrateBps, 8_000_000, "and reaches the summary");
+
+// Below the placeholder it is still no measurement without video: with the
+// microphone alone the estimate climbs toward 1e9, and an own-engine share
+// sends no video through LiveKit, so the share dialog read ~1000 Mbps.
+const outboundEntry = (kind, bitrateBps, estimate) => ({ kind, bitrateBps, availableOutgoingBitrateBps: estimate });
+assert.equal(uplinkEstimateBps([outboundEntry("audio", 40_000, 850_000_000)]), null, "audio alone is no estimate");
+assert.equal(
+  uplinkEstimateBps([outboundEntry("audio", 40_000, 7_500_000), outboundEntry("video", 2_000_000, 7_500_000)]),
+  7_500_000,
+  "video being sent makes it a measurement",
+);
+assert.equal(
+  uplinkEstimateBps([outboundEntry("audio", 40_000, 7_500_000), outboundEntry("video", 0, 7_500_000)]),
+  null,
+  "a published video that sends nothing does not",
+);
+assert.equal(uplinkEstimateBps([outboundEntry("video", null, 7_500_000)]), null, "nor one with no rate yet");
 
 // --- concealment excludes DTX silence ---------------------------------------
 //

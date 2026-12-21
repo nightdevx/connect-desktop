@@ -5,6 +5,7 @@ import {
   summarizeReceiverReport,
   summarizeSenderReport,
   summarizeTransport,
+  uplinkEstimateBps,
   type IcePathStats,
   type InboundTrackStats,
   type MediaIcePaths,
@@ -263,9 +264,7 @@ export class MediaStatsCollector {
         outbound.find((entry) => entry.rttMs !== null)?.rttMs ??
         null;
 
-      const availableOutgoingBitrateBps =
-        outbound.find((entry) => entry.availableOutgoingBitrateBps !== null)
-          ?.availableOutgoingBitrateBps ?? null;
+      const availableOutgoingBitrateBps = uplinkEstimateBps(outbound);
 
       this.onSnapshot({
         at: Date.now(),
