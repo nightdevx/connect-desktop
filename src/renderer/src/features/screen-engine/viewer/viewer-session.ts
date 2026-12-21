@@ -1,6 +1,7 @@
 import type { CodecCap } from "@shared/screen-engine-protocol";
 import type { EngineFrame } from "../frame-source";
 import { FrameDecoder, type DecoderLike } from "./frame-decoder";
+import type { ScreenAudio } from "./screen-audio";
 import { createViewerReporter, type ViewerReportPayload } from "./viewer-report";
 import { watchViewport } from "./viewer-viewport";
 
@@ -19,6 +20,8 @@ export interface ViewerSessionDeps {
   /** Absent: no viewer reports (F5.6). */
   sendViewerReport?: (payload: ViewerReportPayload & { shareId: string }) => unknown;
   createDecoder?: (init: VideoDecoderInit) => DecoderLike;
+  /** The share's sound (F5.4): takes its Opus frames and paces the pictures to it. */
+  audio?: Pick<ScreenAudio, "push" | "showPicture">;
 }
 
 /** Decodes one share's frames into `video` until stopped. */
@@ -78,7 +81,7 @@ export function startViewerSession(shareId: string, video: HTMLVideoElement, dep
 
   const decoder = new FrameDecoder({
     createDecoder: deps.createDecoder ?? ((init) => new VideoDecoder(init)),
-    onFrame: show,
+    onFrame: (picture) => (deps.audio ? deps.audio.showPicture(picture, show) : show(picture)),
     onDecodeTime: (ms) => reporter?.decodeTime(ms),
     onDrop: () => reporter?.drop(),
     onFreeze: () => reporter?.freeze(),
@@ -98,7 +101,9 @@ export function startViewerSession(shareId: string, video: HTMLVideoElement, dep
       });
     },
   });
-  const unsubscribe = deps.subscribe(shareId, (frame) => decoder.push(frame));
+  const unsubscribe = deps.subscribe(shareId, (frame) =>
+    frame.codec === "opus" ? deps.audio?.push(frame) : decoder.push(frame),
+  );
 
   return () => {
     stopped = true;
