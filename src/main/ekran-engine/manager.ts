@@ -55,6 +55,8 @@ export class ScreenEngineManager {
   // Rejects the pending restart, so dispose() during the gap settles its waiters.
   private cancelRestart: ((error: Error) => void) | null = null;
   private disposed = false;
+  // When the manager last gave up; a call within restartWindowMs of it fails.
+  private gaveUpAt: number | null = null;
   private commands = 0;
   private readonly restoreHooks = new Set<RestoreHook>();
   private readonly eventListeners = new Set<(event: EngineEvent) => void>();
@@ -80,14 +82,19 @@ export class ScreenEngineManager {
 
   /**
    * Starts the engine on first use and resolves with its `ready`. During a
-   * restart it waits for the new process. After giving up, a call is a fresh
-   * attempt with a fresh restart budget.
+   * restart it waits for the new process. After giving up, a call fails until
+   * restartWindowMs has passed, then it is a fresh attempt with a fresh budget:
+   * a crashing engine is not relaunched by every watch or frame-channel request.
    */
   public ensureStarted(): Promise<ReadyEvent> {
     if (this.disposed) {
       return Promise.reject(new Error("screen engine disposed"));
     }
+    if (this.gaveUpAt !== null && Date.now() - this.gaveUpAt < this.options.restartWindowMs) {
+      return Promise.reject(new Error("screen engine gave up; cooling down"));
+    }
     if (!this.starting) {
+      this.gaveUpAt = null;
       this.crashes = [];
       this.starting = this.track(this.launch());
     }
@@ -258,6 +265,7 @@ export class ScreenEngineManager {
     if (fatal || this.crashes.length > this.options.maxRestarts) {
       this.log.error(LOG_PREFIX, fatal ? "cannot run, not restarting" : `gave up after ${this.crashes.length} crashes`);
       this.starting = null;
+      this.gaveUpAt = now;
       this.setHealth("unhealthy");
       return;
     }

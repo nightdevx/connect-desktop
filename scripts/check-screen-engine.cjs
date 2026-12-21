@@ -169,9 +169,20 @@ test("gives up after repeated crashes", async () => {
   await sleep(200);
   assert.equal(countStarts(), 4, "not one start plus maxRestarts restarts");
   assert.equal(manager.getHealth(), "unhealthy", "restarted after giving up");
-  await assert.rejects(manager.send({ type: "probe" }), "a later use did not try a fresh start");
-  assert.ok(countStarts() >= 5, "a later use did not try a fresh start");
+  // Within the cool-down a later use fails without a relaunch (F8.8c Minor 10).
+  await assert.rejects(manager.send({ type: "probe" }), /cooling down/);
+  await sleep(100);
+  assert.equal(countStarts(), 4, "a use right after giving up relaunched the engine");
   await manager.dispose();
+  // After it, a later use is a fresh attempt.
+  const cooled = managerFor("crash-on-start", { restartDelayMs: 10, maxRestarts: 0, restartWindowMs: 50 }, starts);
+  await assert.rejects(cooled.ensureStarted());
+  await waitFor(() => cooled.getHealth() === "unhealthy", 5000, "unhealthy");
+  const before = countStarts();
+  await sleep(80);
+  await assert.rejects(cooled.send({ type: "probe" }));
+  await waitFor(() => countStarts() > before, 5000, "a fresh start after the cool-down");
+  await cooled.dispose();
 });
 
 test("kills engine on quit", async () => {
