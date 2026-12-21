@@ -1,6 +1,8 @@
 import type { CodecCap } from "@shared/screen-engine-protocol";
 import type { EngineFrame } from "../frame-source";
 import { FrameDecoder, type DecoderLike } from "./frame-decoder";
+import { createViewerReporter, type ViewerReportPayload } from "./viewer-report";
+import { watchViewport } from "./viewer-viewport";
 
 // Chromium's track generator (F0.10: decoded pictures go to a <video> through
 // it, not WebGL); not in TypeScript's DOM library.
@@ -14,6 +16,8 @@ export interface ViewerSessionDeps {
   decodeCaps: () => Promise<CodecCap[]>;
   sendDecodeFailed: (payload: { shareId: string; stream: number; frameNo: number; reset: boolean }) => unknown;
   sendDecodeCaps: (payload: { shareId: string; decode: CodecCap[] }) => unknown;
+  /** Absent: no viewer reports (F5.6). */
+  sendViewerReport?: (payload: ViewerReportPayload & { shareId: string }) => unknown;
   createDecoder?: (init: VideoDecoderInit) => DecoderLike;
 }
 
@@ -34,6 +38,9 @@ export function startViewerSession(shareId: string, video: HTMLVideoElement, dep
       return;
     }
     if (writing) {
+      if (waiting) {
+        reporter?.drop();
+      }
       waiting?.close();
       waiting = picture;
       return;
@@ -52,6 +59,16 @@ export function startViewerSession(shareId: string, video: HTMLVideoElement, dep
       });
   };
 
+  const { sendViewerReport } = deps;
+  const viewport = sendViewerReport ? watchViewport(video, () => reporter?.viewportChanged()) : null;
+  const reporter =
+    sendViewerReport && viewport
+      ? createViewerReporter({
+          readViewport: viewport.read,
+          send: (payload) => void sendViewerReport({ shareId, ...payload }),
+        })
+      : null;
+
   void deps.decodeCaps().then((startCaps) => {
     if (!stopped) {
       caps ??= startCaps;
@@ -62,6 +79,9 @@ export function startViewerSession(shareId: string, video: HTMLVideoElement, dep
   const decoder = new FrameDecoder({
     createDecoder: deps.createDecoder ?? ((init) => new VideoDecoder(init)),
     onFrame: show,
+    onDecodeTime: (ms) => reporter?.decodeTime(ms),
+    onDrop: () => reporter?.drop(),
+    onFreeze: () => reporter?.freeze(),
     decodeFailed: (stream, frameNo, reset) => void deps.sendDecodeFailed({ shareId, stream, frameNo, reset }),
     // The preference this codec's cap was found with; none known yet: prefer-hardware.
     preference: (codec) => {
@@ -82,6 +102,8 @@ export function startViewerSession(shareId: string, video: HTMLVideoElement, dep
 
   return () => {
     stopped = true;
+    reporter?.stop();
+    viewport?.stop();
     unsubscribe();
     decoder.close();
     waiting?.close();

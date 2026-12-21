@@ -25,11 +25,20 @@ export interface FrameDecoderDeps {
   codecFailed: (codec: CodecName) => void;
   /** The preference the caps found for a codec; unknown means prefer-hardware. */
   preference?: (codec: CodecName) => HardwareAcceleration | undefined;
+  /** Viewer report figures (F5.6): milliseconds from handing a chunk over to its picture. */
+  onDecodeTime?: (ms: number) => void;
+  /** A frame was dropped instead of shown. */
+  onDrop?: () => void;
+  /** Pictures stopped until a key or recovery frame. */
+  onFreeze?: () => void;
+  now?: () => number;
 }
 
 export const CODEC_FAILURE_LIMIT = 3;
 /** Chunks the decoder may hold; beyond, deltas are dropped instead of building lag. */
 export const MAX_DECODE_QUEUE = 3;
+// Chunks the decoder swallowed without a picture must not grow the timing map.
+const MAX_TIMED = 64;
 
 /**
  * The engine's video frames of one share into pictures. A new decoder, and a
@@ -54,6 +63,8 @@ export class FrameDecoder {
   // Codecs whose preferred config failed before one picture: built with no-preference.
   private readonly noPreference = new Set<CodecName>();
   private closed = false;
+  // Hand-over time per chunk timestamp, for the decode time of the picture.
+  private readonly submitted = new Map<number, number>();
 
   constructor(private readonly deps: FrameDecoderDeps) {}
 
@@ -91,6 +102,7 @@ export class FrameDecoder {
         this.asked = true;
         this.report(frame.frameNo, true);
       }
+      this.deps.onDrop?.();
       return;
     }
     if (this.wait === "keyOrRecovery") {
@@ -98,6 +110,8 @@ export class FrameDecoder {
         this.wait = "none";
         this.asked = false;
         this.decode(frame, "delta");
+      } else {
+        this.deps.onDrop?.();
       }
       return;
     }
@@ -105,6 +119,8 @@ export class FrameDecoder {
       this.wait = "keyOrRecovery";
       this.asked = true;
       this.report(frame.frameNo, false);
+      this.deps.onDrop?.();
+      this.deps.onFreeze?.();
       return;
     }
     this.decode(frame, "delta");
@@ -138,6 +154,11 @@ export class FrameDecoder {
         }
         this.pictured = true;
         this.failures = 0;
+        const start = this.submitted.get(picture.timestamp);
+        if (start !== undefined) {
+          this.submitted.delete(picture.timestamp);
+          this.deps.onDecodeTime?.(this.clock() - start);
+        }
         this.deps.onFrame(picture);
       },
       // Errors of a decoder already replaced are old news.
@@ -168,6 +189,10 @@ export class FrameDecoder {
       return;
     }
     this.lastFrameNo = frame.frameNo;
+    this.submitted.set(frame.ptsUs, this.clock());
+    if (this.submitted.size > MAX_TIMED) {
+      this.submitted.delete(this.submitted.keys().next().value as number);
+    }
     const init: EncodedVideoChunkInit = { type, timestamp: frame.ptsUs, data: frame.data };
     try {
       decoder.decode(this.deps.createChunk ? this.deps.createChunk(init) : new EncodedVideoChunk(init));
@@ -188,6 +213,7 @@ export class FrameDecoder {
     this.wait = "key";
     this.asked = true;
     this.report(this.lastFrameNo, true);
+    this.deps.onFreeze?.();
     if (retry) {
       this.noPreference.add(this.codec);
       return;
@@ -198,9 +224,14 @@ export class FrameDecoder {
     }
   }
 
+  private clock(): number {
+    return (this.deps.now ?? performance.now.bind(performance))();
+  }
+
   private closeDecoder(): void {
     const decoder = this.decoder;
     this.decoder = null;
+    this.submitted.clear();
     if (decoder && decoder.state !== "closed") {
       decoder.close();
     }

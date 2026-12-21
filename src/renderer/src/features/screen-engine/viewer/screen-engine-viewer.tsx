@@ -21,6 +21,7 @@ export function ScreenEngineViewer({ shareId, className }: { shareId: string; cl
       decodeCaps,
       sendDecodeFailed: screenEngineService.decodeFailed,
       sendDecodeCaps: screenEngineService.decodeCaps,
+      sendViewerReport: screenEngineService.viewerReport,
     });
   }, [shareId]);
 

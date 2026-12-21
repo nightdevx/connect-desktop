@@ -16,7 +16,10 @@
 //     corrected from the bitstream and reported once; a software-only cap
 //     opens with prefer-software, and a refused config retries once with
 //     no-preference before it counts; a codec that keeps failing is given up
-//     at the limit.
+//     at the limit;
+//   - reports the viewport: a change (even a burst of resize steps) is reported
+//     once, within 500 ms, with the new size; decode time (p95), drops and
+//     freezes go out each second and count from the previous report.
 //
 // Built with Vite, as the other renderer checks are; WebCodecs is faked.
 //
@@ -45,14 +48,18 @@ const buildViewer = async () => {
         emptyOutDir: true,
         ssr: true,
         lib: {
-          entry: { codecs: path.join(viewerDir, "codecs.ts"), decoder: path.join(viewerDir, "frame-decoder.ts") },
+          entry: {
+            codecs: path.join(viewerDir, "codecs.ts"),
+            decoder: path.join(viewerDir, "frame-decoder.ts"),
+            report: path.join(viewerDir, "viewer-report.ts"),
+          },
           formats: ["es"],
           fileName: (_format, name) => `${name}.mjs`,
         },
       },
     });
     const load = (name) => import(pathToFileURL(path.join(outDir, `${name}.mjs`)).href);
-    return { codecs: await load("codecs"), decoder: await load("decoder") };
+    return { codecs: await load("codecs"), decoder: await load("decoder"), report: await load("report") };
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
@@ -312,6 +319,110 @@ test("recovers_from_decoder_error", ({ decoder: mod }) => {
   assert.deepEqual(failed, [[6, 3, true]]);
   fd.push(frame(4, "delta", { stream: 6 }));
   assert.deepEqual(failed, [[6, 3, true]]);
+});
+
+test("decoder_feeds_report_figures", ({ decoder: mod }) => {
+  let clock = 0;
+  let d;
+  const times = [];
+  const drops = [];
+  const freezes = [];
+  const fd = new mod.FrameDecoder({
+    createDecoder: (init) =>
+      (d = { init, state: "unconfigured", decodeQueueSize: 0, configure: () => (d.state = "configured"), decode: () => {}, close: () => (d.state = "closed") }),
+    createChunk: (init) => init,
+    onFrame: () => {},
+    decodeFailed: () => {},
+    codecFailed: () => {},
+    onDecodeTime: (ms) => times.push(ms),
+    onDrop: () => drops.push(1),
+    onFreeze: () => freezes.push(1),
+    now: () => clock,
+  });
+  const frame = (frameNo, kind) => ({ shareId: "s1", stream: 1, frameNo, kind, codec: "h264", ptsUs: frameNo * 1000, data: kind === "key" ? H264_KEY : DELTA });
+  fd.push(frame(1, "delta")); // before a key frame: dropped
+  assert.equal(drops.length, 1);
+  clock = 100;
+  fd.push(frame(2, "key"));
+  clock = 107;
+  d.init.output({ timestamp: 2000, close() {} });
+  assert.deepEqual(times, [7]);
+  d.decodeQueueSize = mod.MAX_DECODE_QUEUE + 1;
+  fd.push(frame(3, "delta"));
+  assert.deepEqual([drops.length, freezes.length], [2, 1]);
+  d.decodeQueueSize = 0;
+  d.state = "closed";
+  d.init.error(new Error("decode error"));
+  assert.equal(freezes.length, 2);
+});
+
+test("viewport_change_reported_within_500ms", ({ report }) => {
+  // A fake clock: timers fire in time order as it advances.
+  let now = 0;
+  let timers = [];
+  const setTimer = (fn, ms) => {
+    const t = { at: now + ms, fn };
+    timers.push(t);
+    return t;
+  };
+  const clearTimer = (t) => (timers = timers.filter((x) => x !== t));
+  const advance = (ms) => {
+    const end = now + ms;
+    for (;;) {
+      const next = timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!next) break;
+      timers = timers.filter((t) => t !== next);
+      now = next.at;
+      next.fn();
+    }
+    now = end;
+  };
+  let viewport = { w: 640, h: 360, dpr: 1, fullscreen: false, pip: false, refreshHz: 60 };
+  const sent = [];
+  const reporter = report.createViewerReporter({
+    readViewport: () => viewport,
+    send: (payload) => sent.push({ at: now, ...payload }),
+    setTimer,
+    clearTimer,
+  });
+
+  // a resize burst: one report, well within 500 ms of the first step, with the last size
+  advance(100);
+  for (let i = 1; i <= 20; i++) {
+    viewport = { ...viewport, w: 640 + i * 10 };
+    reporter.viewportChanged();
+    advance(5);
+  }
+  advance(400);
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].at - 100 <= 500, `reported ${sent[0].at - 100} ms after the change`);
+  assert.equal(sent[0].viewport.w, 840);
+
+  // fullscreen and PiP changes are reported the same way
+  const before = sent.length;
+  viewport = { ...viewport, fullscreen: true, refreshHz: 144 };
+  reporter.viewportChanged();
+  advance(500);
+  assert.equal(sent.length, before + 1);
+  assert.deepEqual([sent.at(-1).viewport.fullscreen, sent.at(-1).viewport.refreshHz], [true, 144]);
+
+  // the aggregate: p95 decode time, drops and freezes since the previous report
+  sent.length = 0;
+  for (let ms = 1; ms <= 20; ms++) reporter.decodeTime(ms);
+  reporter.drop();
+  reporter.drop();
+  reporter.freeze();
+  advance(report.REPORT_INTERVAL_MS);
+  assert.equal(sent.length, 1);
+  assert.deepEqual([sent[0].decodeMsP95, sent[0].droppedFrames, sent[0].freezes], [19, 2, 1]);
+  advance(report.REPORT_INTERVAL_MS);
+  assert.deepEqual([sent[1].decodeMsP95, sent[1].droppedFrames, sent[1].freezes], [0, 0, 0], "not cumulative");
+
+  // stopped: no more reports
+  reporter.stop();
+  reporter.viewportChanged();
+  advance(5000);
+  assert.equal(sent.length, 2);
 });
 
 const run = async () => {
