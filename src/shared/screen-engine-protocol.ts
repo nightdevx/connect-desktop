@@ -122,6 +122,14 @@ export interface ReadyEvent {
   version: string;
   protocol: typeof ENGINE_PROTOCOL_VERSION;
   pid: number;
+  /** The loopback WebSocket the renderer reads frames from; absent when it could not bind. */
+  frameChannel?: FrameChannelInfo;
+}
+
+/** Port on 127.0.0.1 and this engine run's token (64 hex digits). */
+export interface FrameChannelInfo {
+  port: number;
+  token: string;
 }
 
 export interface BackendProbe {

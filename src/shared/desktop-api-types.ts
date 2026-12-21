@@ -84,7 +84,7 @@ import type {
   ScreenEngineViewerReportPayload,
   ScreenEngineWatchPayload,
 } from "./screen-engine-bridge";
-import type { EngineEvent } from "./screen-engine-protocol";
+import type { EngineEvent, FrameChannelInfo } from "./screen-engine-protocol";
 
 export interface ApiErrorPayload {
   code: string;
@@ -1109,6 +1109,8 @@ export interface DesktopApi {
   screenEngineWatch: (payload: ScreenEngineWatchPayload) => Promise<DesktopResult<{ sent: true }>>;
   screenEngineUnwatch: (payload: ScreenEngineUnwatchPayload) => Promise<DesktopResult<{ sent: true }>>;
   screenEngineViewerReport: (payload: ScreenEngineViewerReportPayload) => Promise<DesktopResult<{ sent: true }>>;
+  /** Port and token of the engine's frame channel (F5.2); the page connects to it itself. */
+  screenEngineFrameChannel: () => Promise<DesktopResult<FrameChannelInfo>>;
   onScreenEngineEvent: (listener: (event: EngineEvent) => void) => () => void;
   onScreenEngineHealth: (listener: (health: ScreenEngineHealth) => void) => () => void;
   onHotkey: (listener: (event: DesktopHotkeyEvent) => void) => () => void;

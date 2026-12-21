@@ -1,5 +1,6 @@
 import type { DesktopResult } from "@shared/desktop-api-types";
 import type {
+  FrameChannelInfo,
   ScreenEngineAttachAnswer,
   ScreenEngineHealth,
   ScreenEngineProbePayload,
@@ -52,7 +53,8 @@ const call = <P, T = { sent: true }>(
     | "screenEngineStopShare"
     | "screenEngineWatch"
     | "screenEngineUnwatch"
-    | "screenEngineViewerReport",
+    | "screenEngineViewerReport"
+    | "screenEngineFrameChannel",
   payload?: P,
 ): Promise<DesktopResult<T>> => {
   const fn = window.desktopApi[name] as ((payload?: P) => Promise<DesktopResult<T>>) | undefined;
@@ -71,6 +73,9 @@ export const screenEngineService = {
   watch: (payload: ScreenEngineWatchPayload) => call("screenEngineWatch", payload),
   unwatch: (payload: ScreenEngineUnwatchPayload) => call("screenEngineUnwatch", payload),
   viewerReport: (payload: ScreenEngineViewerReportPayload) => call("screenEngineViewerReport", payload),
+
+  /** The engine's frame channel (port and token); starts the engine. */
+  frameChannel: () => call<never, FrameChannelInfo>("screenEngineFrameChannel"),
 
   /** Asks the engine what this machine can encode; the answer is the matching probeResult. */
   probe: async (): Promise<DesktopResult<ProbeResultEvent["caps"]>> => {

@@ -233,6 +233,25 @@ export function registerScreenEngineHandlers(
     }
   });
 
+  // Where the page reads frames (F5.2): starts the engine and answers with its
+  // frame channel. Not logged: the token is a credential. A new engine run
+  // (restart) has a new port and token; the page asks again on health "ready".
+  handle("desktop:screen-engine-frame-channel", async () => {
+    try {
+      const engine = requireEngine();
+      if (engine.getHealth() === "unhealthy") {
+        throw unhealthy();
+      }
+      const ready = await engine.ensureStarted();
+      if (!ready.frameChannel) {
+        throw new DesktopApiError("SCREEN_ENGINE_NO_FRAME_CHANNEL", 503, "the screen engine has no frame channel");
+      }
+      return ok({ port: ready.frameChannel.port, token: ready.frameChannel.token });
+    } catch (error) {
+      return fail(error);
+    }
+  });
+
   // Not logged either: the answer is a credential.
   handle("desktop:screen-engine-ticket", async (_event, payload: unknown) => {
     try {

@@ -101,7 +101,7 @@ const run = async () => {
     (m) => m[1],
   );
   assert.deepEqual([...handlers.keys()].sort(), listed.sort(), "registered channels equal the listed ones");
-  assert.equal(listed.length, 8);
+  assert.equal(listed.length, 9);
   assert.ok(indexSource.includes("registerScreenEngineHandlers();"), "registerIpcHandlers calls it");
 
   // untrusted sender
@@ -212,6 +212,16 @@ const run = async () => {
   const other = makePage();
   const attached = await invoke("desktop:screen-engine-attach", undefined, defaultPage);
   assert.deepEqual(attached, { ok: true, data: { health: "ready", ekranShare: false } });
+
+  // frame channel: port and token of the running engine, nothing without one
+  const frameChannel = { port: 50000, token: "ab".repeat(32) };
+  engine.ensureStarted = async () => ({ type: "ready", version: "0", protocol: 1, pid: 1, frameChannel });
+  assert.deepEqual(await invoke("desktop:screen-engine-frame-channel"), { ok: true, data: frameChannel });
+  engine.ensureStarted = async () => ({ type: "ready", version: "0", protocol: 1, pid: 1 });
+  const noChannel = await invoke("desktop:screen-engine-frame-channel");
+  assert.equal(noChannel.ok, false);
+  assert.equal(noChannel.error.code, "SCREEN_ENGINE_NO_FRAME_CHANNEL");
+  assert.ok(!logged.some((line) => line.includes(frameChannel.token)), "the frame channel token was logged");
   const event = { type: "shareState", shareId: "s1", state: "live" };
   engine.emit(event);
   engine.emitHealth("restarting");

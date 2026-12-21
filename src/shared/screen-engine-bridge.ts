@@ -1,5 +1,6 @@
 import type {
   EngineEvent,
+  FrameChannelInfo,
   ProbeResultEvent,
   ShareSource,
   StartShareCommand,
@@ -65,4 +66,4 @@ export interface ScreenEngineTicket extends EkranTicket {
 }
 
 export type ScreenEngineBridgeEvent = EngineEvent;
-export type { ProbeResultEvent };
+export type { FrameChannelInfo, ProbeResultEvent };
