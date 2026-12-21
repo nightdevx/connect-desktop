@@ -21,6 +21,11 @@
 //   - falls back when the engine share never goes live: an ended state, a
 //     refused command or a timeout before `live` is false, and a timed-out
 //     share is stopped;
+//   - own share comes back after engine crash: health restarting then an
+//     internal end starts it again once with the same source and settings
+//     under the new ticket's id; a failed restart ends it;
+//   - menu change restarts the own share live first: the new share goes live
+//     before the old one stops; one that does not go live keeps the old;
 //   - engine service calls never throw: a rejected invoke is a typed failure;
 //   - call attributes: with the flag off no setAttributes is ever sent; a
 //     re-created session's call room still gets ct.ekran at connect; a flag
@@ -172,7 +177,38 @@ const run = async () => {
   const { routing, service, attributes, preview } = await buildRenderer();
   const { followEnginePreviews } = preview;
   const { setCallAttribute, followCallAttributes } = attributes;
-  const { chooseShareProvider, startEkranShare, EKRAN_CALL_ATTRIBUTE } = routing;
+  const { chooseShareProvider, startEkranShare, startOwnEkranShare, EKRAN_CALL_ATTRIBUTE } = routing;
+  // An own share over a fake engine: every ticket a new shareId, every start
+  // live at once unless refused, health and events driven by the test.
+  const ownHarness = () => {
+    const engine = fakeEngineService();
+    const health = new Set();
+    let n = 0;
+    const refuse = { next: false };
+    const startShare = engine.startShare;
+    engine.startShare = async (payload) => {
+      const answer = await startShare(payload);
+      setTimeout(() =>
+        engine.emit(
+          refuse.next
+            ? { type: "shareState", shareId: payload.shareId, state: "ended", reason: "internal" }
+            : { type: "shareState", shareId: payload.shareId, state: "live" },
+        ),
+      );
+      return answer;
+    };
+    const { deps } = routeDeps({ ticket: async () => ({ ok: true, data: { ...okTicket().data, shareId: `s_${++n}` } }) });
+    const hooks = { ids: [], ended: 0, onShareId: (id) => hooks.ids.push(id), onEnded: () => (hooks.ended += 1) };
+    const own = {
+      engine,
+      hooks,
+      refuse,
+      deps: { ...deps, ...engine, onHealth: (l) => (health.add(l), () => health.delete(l)) },
+      health: (h) => [...health].forEach((l) => l(h)),
+    };
+    return own;
+  };
+  const SPEC = { ...SHARE, preset: { width: 1920, height: 1080, fps: 60, maxBitrateKbps: 8000 }, audio: true };
   assert.equal(EKRAN_CALL_ATTRIBUTE, "ct.ekran");
 
   const tests = {
@@ -404,6 +440,65 @@ const run = async () => {
       }
     },
 
+    "own share comes back after engine crash": async () => {
+      const own = ownHarness();
+      const share = await startOwnEkranShare(SPEC, own.deps, own.hooks);
+      assert.ok(share, "the share did not go live");
+      assert.equal(share.shareId(), "s_1");
+      // Main's order on a crash: health restarting, then ended (internal).
+      own.health("restarting");
+      own.engine.emit({ type: "shareState", shareId: "s_1", state: "ended", reason: "internal" });
+      for (let i = 0; i < 5; i += 1) await tick();
+      assert.equal(own.hooks.ended, 0, "a crash must not end the share");
+      assert.deepEqual(own.hooks.ids, ["s_2"], "the share must come back under the new ticket's id");
+      const again = own.engine.started.at(-1);
+      assert.deepEqual(again.source, own.engine.started[0].source, "same source");
+      assert.deepEqual(again.preset, SPEC.preset, "same settings");
+      assert.equal(again.audio, true);
+      assert.notEqual(again.ticket, undefined);
+      // the old id's late end changes nothing; a plain internal end (no crash) ends it
+      own.engine.emit({ type: "shareState", shareId: "s_1", state: "ended", reason: "stopped" });
+      own.health("ready");
+      own.engine.emit({ type: "shareState", shareId: "s_2", state: "ended", reason: "internal" });
+      assert.equal(own.hooks.ended, 1);
+      assert.equal(own.engine.listeners.size, 0, "an ended share stops listening");
+    },
+
+    "own share ends when the restart fails": async () => {
+      const own = ownHarness();
+      const share = await startOwnEkranShare(SPEC, own.deps, own.hooks);
+      own.refuse.next = true;
+      own.health("restarting");
+      own.engine.emit({ type: "shareState", shareId: share.shareId(), state: "ended", reason: "internal" });
+      for (let i = 0; i < 5; i += 1) await tick();
+      assert.equal(own.hooks.ended, 1, "one try, then the share ends");
+      assert.deepEqual(own.hooks.ids, []);
+    },
+
+    "menu change restarts the own share live first": async () => {
+      const own = ownHarness();
+      const share = await startOwnEkranShare(SPEC, own.deps, own.hooks);
+      const next = { ...SPEC, preset: { ...SPEC.preset, fps: 30 }, audio: false };
+      assert.equal(await share.change(next), true);
+      assert.equal(share.shareId(), "s_2");
+      assert.deepEqual(share.spec(), next);
+      assert.deepEqual(own.engine.stopped, [{ shareId: "s_1" }], "the old share stops after the new one is live");
+      assert.equal(own.engine.started.at(-1).preset.fps, 30);
+      assert.equal(own.engine.started.at(-1).audio, false);
+      // a change that does not go live keeps the running share
+      own.refuse.next = true;
+      assert.equal(await share.change(SPEC), false);
+      assert.equal(share.shareId(), "s_2");
+      assert.deepEqual(share.spec(), next);
+      // stop during a change: the new share is stopped too
+      own.refuse.next = false;
+      const pending = share.change(SPEC);
+      share.stop();
+      assert.equal(await pending, false);
+      assert.equal(own.hooks.ended, 0, "stop() is not an end");
+      assert.deepEqual(own.engine.stopped.slice(-2).map((p) => p.shareId).sort(), ["s_2", "s_4"]);
+    },
+
     "engine refusal falls back at once": async () => {
       const engine = fakeEngineService();
       const started = Date.now();
@@ -522,7 +617,8 @@ const run = async () => {
         const state = mainHarness({ getEngine: () => engine });
         const ticket = await invoke("desktop:screen-engine-ticket", { ...PUBLISH, room: { kind: "call", id: "abc" } });
         assert.equal(ticket.ok, true);
-        const payload = { ...startPayload(), roomKind: "call", e2eeKey: KEY };
+        const { ticket: issuedTicket, controlUrl, shareId, source } = ticket.data;
+        const payload = { ...startPayload(), shareId, ticket: issuedTicket, controlUrl, source, roomKind: "call", e2eeKey: KEY };
         assert.equal((await invoke("desktop:screen-engine-start-share", payload)).ok, true);
         assert.equal(sent.length, 1);
         assert.equal(sent[0].e2eeKey, KEY, "the engine did not get the frame key");

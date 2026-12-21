@@ -47,7 +47,8 @@ const engineDir = path.join(projectRoot, "src/renderer/src/features/screen-engin
 // Each faked import is a module that hands over to globalThis.__fake.
 const FAKES = {
   "@/features/screen-share": "export const screenEngineService = new Proxy({}, { get: (_t, k) => globalThis.__fake.service[k] });",
-  "./frame-source": "export const subscribe = (...a) => globalThis.__fake.subscribe(...a);",
+  "./frame-source":
+    "export const subscribe = (...a) => globalThis.__fake.subscribe(...a); export const onFrameChannelFailed = (l) => ((globalThis.__fake.channelFailed = l), () => (globalThis.__fake.channelFailed = null));",
   "./viewer/audio-loop": "export const openAudioLoop = () => globalThis.__fake.loop;",
   "./viewer/codecs": "export const decodeCaps = () => globalThis.__fake.decodeCaps();",
   "./viewer/cursor-overlay": "export const startCursorOverlay = (...a) => globalThis.__fake.cursor(...a);",
@@ -217,6 +218,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const setup = ({ ticketOk = true } = {}) => {
   const log = [];
   const events = new Set();
+  const healthListeners = new Set();
   let releaseTicket;
   const ticketGate = new Promise((resolve) => {
     releaseTicket = resolve;
@@ -248,7 +250,13 @@ const setup = ({ ticketOk = true } = {}) => {
       events.add(listener);
       return () => events.delete(listener);
     },
+    onHealth: (listener) => {
+      healthListeners.add(listener);
+      return () => healthListeners.delete(listener);
+    },
   };
+  fake.health = (health) => [...healthListeners].forEach((listener) => listener(health));
+  fake.emit = (event) => [...events].forEach((listener) => listener(event));
   fake.subscribe = () => () => undefined;
   fake.decodeCaps = async () => [{ codec: "h264", hw: true, maxW: 3840, maxH: 2160 }];
   fake.loop = {
@@ -452,6 +460,58 @@ test("quick re-watch survives late ended", async ({ startEkranWatch }) => {
   for (const listener of [...fake.events]) listener({ type: "watchState", shareId: "s_9", state: "ended", reason: "network" });
   assert.deepEqual(ended, ["network"], "the new watch's own end still ends it");
   second.stop();
+});
+
+test("rewatches after engine crash", async ({ startEkranWatch }) => {
+  const fake = setup();
+  fake.releaseTicket();
+  const reasons = [];
+  const watch = startEkranWatch({ shareId: "s_c", room: { kind: "lobby", id: "l1" }, e2eeKey: null, onEnded: (r) => reasons.push(r) });
+  await flush();
+  const first = fake.log.filter(([k]) => k === "watch").at(-1)[1];
+  assert.ok(first.id, "a watch command carries its id");
+  // Main's order on a crash: health restarting, then ended (internal, no id).
+  fake.health("restarting");
+  fake.emit({ type: "watchState", shareId: "s_c", state: "ended", reason: "internal" });
+  await flush();
+  await flush();
+  assert.deepEqual(reasons, [], "a crash must not end the watch");
+  assert.equal(fake.log.filter(([k]) => k === "ticket").length, 2, "a fresh ticket after the crash");
+  const again = fake.log.filter(([k]) => k === "watch");
+  assert.equal(again.length, 2, "the watch is sent again on the restarted engine");
+  assert.notEqual(again[1][1].id, first.id);
+  assert.equal(fake.log.filter(([k]) => k === "session").length, 1, "the picture stays on the same session");
+  // a late end of the first command does not end the second
+  fake.emit({ type: "watchState", id: first.id, shareId: "s_c", state: "ended", reason: "stopped" });
+  assert.deepEqual(reasons, []);
+  // an internal end with no crash before it ends the watch
+  fake.health("ready");
+  fake.emit({ type: "watchState", id: again[1][1].id, shareId: "s_c", state: "ended", reason: "internal" });
+  assert.deepEqual(reasons, ["internal"]);
+  watch.stop();
+});
+
+test("refused watch and dead frame channel end the watch", async ({ startEkranWatch }) => {
+  let fake = setup();
+  fake.releaseTicket();
+  const reasons = [];
+  startEkranWatch({ shareId: "s_r", room: { kind: "lobby", id: "l1" }, e2eeKey: null, onEnded: (r) => reasons.push(r) });
+  await flush();
+  const sent = fake.log.filter(([k]) => k === "watch").at(-1)[1];
+  fake.emit({ type: "error", id: "watch-other", code: "invalid_command", message: "" });
+  assert.deepEqual(reasons, [], "another command's error is not this watch's");
+  fake.emit({ type: "error", id: sent.id, code: "invalid_command", message: "already watching this share" });
+  assert.deepEqual(reasons, ["refused"]);
+
+  fake = setup();
+  fake.releaseTicket();
+  reasons.length = 0;
+  const watch = startEkranWatch({ shareId: "s_f", room: { kind: "lobby", id: "l1" }, e2eeKey: null, onEnded: (r) => reasons.push(r) });
+  await flush();
+  fake.channelFailed();
+  assert.deepEqual(reasons, ["internal"], "a frame channel that never opens ends the watch");
+  assert.equal(fake.channelFailed, null, "the ended watch stops listening");
+  watch.stop();
 });
 
 test("hidden share reports smallest viewport", async ({ startEkranWatch }) => {

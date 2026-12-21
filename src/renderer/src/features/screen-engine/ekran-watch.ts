@@ -1,6 +1,6 @@
 import { screenEngineService } from "@/features/screen-share";
 import type { EngineEndReason, Viewport } from "@shared/screen-engine-protocol";
-import { subscribe } from "./frame-source";
+import { onFrameChannelFailed, subscribe } from "./frame-source";
 import { openAudioLoop } from "./viewer/audio-loop";
 import { decodeCaps } from "./viewer/codecs";
 import { placeCursor } from "./viewer/cursor-map";
@@ -110,6 +110,10 @@ const awaitEnd = (shareId: string): void => {
     }
   });
 };
+
+// Each watch command's id: the engine puts it on that watch's events and
+// errors, so a late end of an earlier watch of the same share is told apart.
+let watchCount = 0;
 
 /** Before any tile measures it; the first viewer report replaces it. */
 const startViewport = (): Viewport => ({
@@ -234,16 +238,49 @@ export function startEkranWatch(options: EkranWatchOptions): EkranWatch {
       options.onEnded(reason);
     }
   };
-  // Only once this watch was sent: an end before that is the previous watch's.
+  // An engine crash ends every watch (main says "restarting", then ends it with
+  // reason internal): the watch is sent again once, with a fresh ticket, on the
+  // restarted engine, and the picture comes back on the same tile (F7.1).
+  let crashed = false;
+  const offHealth = screenEngineService.onHealth((health) => {
+    crashed = health === "restarting";
+  });
+  // A frame channel the page cannot open (a refused handshake, no channel)
+  // would leave the tile loading for ever.
+  const offChannel = onFrameChannelFailed(() => end("internal"));
+  // Only once this watch was sent, and only its own: an end before that, or
+  // one with another watch's id, is an earlier watch's. Main's crash end has no id.
+  let commandId: string | null = null;
   const offEvents = screenEngineService.onEvent((event) => {
-    if (watching && event.type === "watchState" && event.shareId === shareId && event.state === "ended") {
-      watching = false;
-      end(event.reason ?? "internal");
+    if (!watching) {
+      return;
     }
+    if (event.type === "error") {
+      if (event.id === commandId) {
+        watching = false;
+        end("refused");
+      }
+      return;
+    }
+    if (
+      event.type !== "watchState" ||
+      event.shareId !== shareId ||
+      event.state !== "ended" ||
+      (event.id !== undefined && event.id !== commandId)
+    ) {
+      return;
+    }
+    watching = false;
+    if (event.reason === "internal" && crashed) {
+      crashed = false;
+      void begin();
+      return;
+    }
+    end(event.reason ?? "internal");
   });
 
   // The frame subscriber above is already there when the first key frame comes.
-  void (async () => {
+  const begin = async (): Promise<void> => {
     const answer = await screenEngineService.ticket({ kind: "watch", room: options.room, shareId });
     if (stopped) {
       return;
@@ -259,7 +296,9 @@ export function startEkranWatch(options: EkranWatchOptions): EkranWatch {
       return;
     }
     watching = true;
+    commandId = `watch-${++watchCount}`;
     const sent = await screenEngineService.watch({
+      id: commandId,
       shareId,
       ticket: ticket.ticket,
       controlUrl: ticket.controlUrl,
@@ -271,7 +310,8 @@ export function startEkranWatch(options: EkranWatchOptions): EkranWatch {
       watching = false;
       end("refused");
     }
-  })();
+  };
+  void begin();
 
   // closeWindow: the watch ends under an open PiP window, which closes on the
   // track's "ended" (pip-stream.ts); stop() alone fires none.
@@ -293,6 +333,8 @@ export function startEkranWatch(options: EkranWatchOptions): EkranWatch {
     }
     stopped = true;
     offEvents();
+    offHealth();
+    offChannel();
     document.removeEventListener("enterpictureinpicture", onEnterPip, true);
     offShown();
     if (watching) {

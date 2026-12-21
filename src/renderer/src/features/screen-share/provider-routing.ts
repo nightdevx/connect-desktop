@@ -1,12 +1,13 @@
 import type { DesktopResult } from "@shared/desktop-api-types";
 import type {
   ScreenEngineAttachAnswer,
+  ScreenEngineHealth,
   ScreenEngineStartSharePayload,
   ScreenEngineStopSharePayload,
   ScreenEngineTicket,
   ScreenEngineTicketPayload,
 } from "@shared/screen-engine-bridge";
-import type { EngineEvent, ShareSource } from "@shared/screen-engine-protocol";
+import type { EngineEvent, SharePreset, ShareSource } from "@shared/screen-engine-protocol";
 
 // Which way a share goes: the own screen system (ekran, the bundled engine) or
 // LiveKit as before. Ekran only when the engine is not unhealthy, this client
@@ -130,3 +131,154 @@ export const startEkranShare = (
       }
     });
   });
+
+/** What an own engine share runs with; a restart or a settings change starts it again from this. */
+export interface OwnEkranShareSpec {
+  lobbyId: string;
+  sourceId: string;
+  displayId: string | null;
+  preset: SharePreset;
+  audio: boolean;
+}
+
+export interface OwnEkranShareDeps extends ShareRouteDeps, EkranShareEngine {
+  onHealth: (listener: (health: ScreenEngineHealth) => void) => () => void;
+}
+
+export interface OwnEkranShareHooks {
+  /** The route each go-live took; LiveKit routes carry why. */
+  onRoute?: (route: { provider: "ekran" } | { provider: "livekit"; reason: string }) => void;
+  /** The share runs under a new id: back after an engine crash, or restarted with new settings. */
+  onShareId: (shareId: string, roomKind: "room" | "call") => void;
+  /** It ended for good: the engine ended it, or it could not come back after a crash. Not called after stop(). */
+  onEnded: () => void;
+}
+
+export interface OwnEkranShare<S extends OwnEkranShareSpec> {
+  shareId: () => string;
+  roomKind: () => "room" | "call";
+  spec: () => S;
+  /**
+   * Runs the share with new settings: the new share goes live first and the
+   * old one stops after (the engine has no mid-share change). False when the
+   * new one did not go live; the old one runs on.
+   */
+  change: (next: S) => Promise<boolean>;
+  stop: () => void;
+}
+
+const goLiveOnEkran = async (
+  spec: OwnEkranShareSpec,
+  deps: OwnEkranShareDeps,
+  hooks: OwnEkranShareHooks,
+): Promise<{ shareId: string; roomKind: "room" | "call" } | null> => {
+  const route = await chooseShareProvider(
+    { lobbyId: spec.lobbyId, sourceId: spec.sourceId, displayId: spec.displayId },
+    deps,
+  );
+  if (route.provider === "livekit") {
+    hooks.onRoute?.(route);
+    return null;
+  }
+  const { ticket } = route;
+  const live = await startEkranShare(deps, {
+    shareId: ticket.shareId,
+    ticket: ticket.ticket,
+    controlUrl: ticket.controlUrl,
+    source: ticket.source,
+    preset: spec.preset,
+    audio: spec.audio,
+    roomKind: route.roomKind,
+    e2eeKey: route.e2eeKey,
+  });
+  hooks.onRoute?.(live ? { provider: "ekran" } : { provider: "livekit", reason: "not-live" });
+  return live ? { shareId: ticket.shareId, roomKind: route.roomKind } : null;
+};
+
+/**
+ * The user's own share on the engine, live or null (LiveKit takes it). An
+ * engine crash ends it (main says "restarting", then ends it with reason
+ * internal): it is started again once with the same settings and a fresh
+ * ticket, under the new share id viewers follow through the roster or the
+ * call attribute (F7.1).
+ */
+export const startOwnEkranShare = async <S extends OwnEkranShareSpec>(
+  first: S,
+  deps: OwnEkranShareDeps,
+  hooks: OwnEkranShareHooks,
+): Promise<OwnEkranShare<S> | null> => {
+  const live = await goLiveOnEkran(first, deps, hooks);
+  if (!live) {
+    return null;
+  }
+  let spec = first;
+  let { shareId, roomKind } = live;
+  let stopped = false;
+  let crashed = false;
+
+  const release = (): void => {
+    stopped = true;
+    offHealth();
+    offEvent();
+  };
+  const adopt = (next: { shareId: string; roomKind: "room" | "call" }, nextSpec: S): void => {
+    shareId = next.shareId;
+    roomKind = next.roomKind;
+    spec = nextSpec;
+    hooks.onShareId(shareId, roomKind);
+  };
+  const offHealth = deps.onHealth((health) => {
+    crashed = health === "restarting";
+  });
+  const offEvent = deps.onEvent((event) => {
+    if (stopped || event.type !== "shareState" || event.state !== "ended" || event.shareId !== shareId) {
+      return;
+    }
+    if (event.reason === "internal" && crashed) {
+      crashed = false;
+      // One try. One that goes live after stop() or after a change took over is stopped at once.
+      const before = shareId;
+      void goLiveOnEkran(spec, deps, hooks).then((next) => {
+        if (stopped || shareId !== before) {
+          if (next) void deps.stopShare({ shareId: next.shareId });
+          return;
+        }
+        if (next) {
+          adopt(next, spec);
+        } else {
+          release();
+          hooks.onEnded();
+        }
+      });
+      return;
+    }
+    release();
+    hooks.onEnded();
+  });
+
+  return {
+    shareId: () => shareId,
+    roomKind: () => roomKind,
+    spec: () => spec,
+    change: async (nextSpec) => {
+      const before = shareId;
+      const next = await goLiveOnEkran(nextSpec, deps, hooks);
+      if (stopped || shareId !== before) {
+        if (next) void deps.stopShare({ shareId: next.shareId });
+        return false;
+      }
+      if (!next) {
+        return false;
+      }
+      adopt(next, nextSpec);
+      void deps.stopShare({ shareId: before });
+      return true;
+    },
+    stop: () => {
+      if (!stopped) {
+        release();
+        void deps.stopShare({ shareId });
+      }
+    },
+  };
+};

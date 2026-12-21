@@ -9,11 +9,27 @@ export type { EngineFrame };
 // connection; subscribers get those of their shareId.
 
 const RETRY_MS = 1_000;
+/** Failed opens in a row (about this many seconds) after which watchers are told to give up. */
+const FAILS_BEFORE_GIVING_UP = 5;
 
 const listeners = new Map<string, Set<(f: EngineFrame) => void>>();
 let socket: WebSocket | null = null;
 let opening = false;
 let retry: ReturnType<typeof setTimeout> | null = null;
+let failures = 0;
+const failListeners = new Set<() => void>();
+
+// No channel, or a socket that closed before it opened (a refused handshake).
+const failed = (): void => {
+  failures += 1;
+  if (failures >= FAILS_BEFORE_GIVING_UP) {
+    failures = 0;
+    for (const listener of [...failListeners]) {
+      listener();
+    }
+  }
+  scheduleRetry();
+};
 
 const wanted = (): boolean => listeners.size > 0;
 
@@ -45,18 +61,30 @@ const open = async (): Promise<void> => {
   try {
     const answer = await window.desktopApi.screenEngineFrameChannel?.().catch(() => null);
     const channel = answer?.ok ? answer.data : undefined;
-    if (!channel || !wanted()) {
-      scheduleRetry();
+    if (!channel) {
+      failed();
+      return;
+    }
+    if (!wanted()) {
       return;
     }
     const ws = new WebSocket(`ws://127.0.0.1:${channel.port}/`, [FRAME_SUBPROTOCOL, `t.${channel.token}`]);
     ws.binaryType = "arraybuffer";
     ws.onmessage = deliver;
+    let opened = false;
+    ws.onopen = () => {
+      opened = true;
+      failures = 0;
+    };
     ws.onclose = () => {
       if (socket === ws) {
         socket = null;
       }
-      scheduleRetry();
+      if (opened) {
+        scheduleRetry();
+      } else {
+        failed();
+      }
     };
     socket = ws;
   } finally {
@@ -74,6 +102,12 @@ const closeIfUnused = (): void => {
   }
   socket?.close();
   socket = null;
+};
+
+/** Runs `listener` when the channel has failed to open several times in a row. */
+export const onFrameChannelFailed = (listener: () => void): (() => void) => {
+  failListeners.add(listener);
+  return () => failListeners.delete(listener);
 };
 
 /** Frames of `shareId` until the returned function is called. */
