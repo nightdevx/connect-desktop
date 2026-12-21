@@ -177,6 +177,8 @@ export interface ScreenCaptureSourceDescriptor {
   kind: "screen" | "window";
   displayId: string | null;
   previewDataUrl: string | null;
+  /** A monitor's size in physical pixels; null for a window or a monitor Electron does not list. */
+  sizePx?: { w: number; h: number } | null;
 }
 
 

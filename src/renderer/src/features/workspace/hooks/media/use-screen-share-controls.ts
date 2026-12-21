@@ -23,7 +23,8 @@ import {
   getScreenShareQualityOption,
   getDefaultScreenShareQuality,
   getHigherScreenShareQuality,
-  getLowerScreenShareQuality
+  getLowerScreenShareQuality,
+  toLiveKitScreenShareQuality,
 } from "@/features/screen-share";
 import { logLiveKitDebug } from "@/services/debug-log";
 import workspaceService from "../../services";
@@ -216,6 +217,7 @@ export const useScreenShareControls = ({
         kind: rawSource.kind ?? inferredKind,
         displayId: rawSource.displayId || null,
         previewDataUrl: rawSource.previewDataUrl ?? null,
+        sizePx: rawSource.sizePx ?? null,
       };
     });
 
@@ -414,8 +416,10 @@ export const useScreenShareControls = ({
       return;
     }
 
-    const qualityOption = getScreenShareQualityOption(selectedScreenShareQuality);
-    const dimensions = getScreenShareQualityDimensions(selectedScreenShareQuality);
+    // The LiveKit path below; "Ultra 60" only runs on the engine (startedOnEkran).
+    const livekitQuality = toLiveKitScreenShareQuality(selectedScreenShareQuality);
+    const qualityOption = getScreenShareQualityOption(livekitQuality);
+    const dimensions = getScreenShareQualityDimensions(livekitQuality);
 
     // Same cancellation token the swap path uses, for the same reason: every
     // teardown bumps it through setScreenEnabled(false), including the ones the
@@ -483,12 +487,12 @@ export const useScreenShareControls = ({
 
       liveShareRef.current = {
         sourceId: selectedSourceId,
-        quality: selectedScreenShareQuality,
+        quality: livekitQuality,
         frameRate: qualityOption.frameRate,
         contentMode: selectedScreenShareContentMode,
         stream,
       };
-      qualityCeilingRef.current = selectedScreenShareQuality;
+      qualityCeilingRef.current = livekitQuality;
       setLocalScreenStream(stream);
       setScreenEnabled(true);
       patchLobbyMemberState(currentUserId, { screenSharing: true });

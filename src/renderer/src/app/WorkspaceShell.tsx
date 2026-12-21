@@ -17,7 +17,7 @@ import {
 } from "@/features/livekit";
 import {
   ScreenShareModal,
-  SCREEN_SHARE_QUALITY_OPTIONS,
+  useScreenShareQualityOptions,
 } from "@/features/screen-share";
 import { soundEffectManager } from "@/features/sound-effects";
 import {
@@ -566,6 +566,13 @@ function WorkspaceShell({
     setStatus,
     patchLobbyMemberState,
   });
+
+  const screenShareQualityOptions = useScreenShareQualityOptions(
+    isScreenShareModalOpen,
+    activeScreenShareSources.find((source) => source.id === selectedScreenShareSourceId) ?? null,
+    selectedScreenShareQuality,
+    setSelectedScreenShareQuality,
+  );
 
   // ----- SCREEN SHARE WATCHING (opt-in) -----
   const { isWatchingScreen, watchScreen, stopWatchingScreen } =
@@ -1783,7 +1790,7 @@ function WorkspaceShell({
         activeSources={activeScreenShareSources}
         selectedSourceId={selectedScreenShareSourceId}
         selectedQuality={selectedScreenShareQuality}
-        qualityOptions={SCREEN_SHARE_QUALITY_OPTIONS}
+        qualityOptions={screenShareQualityOptions}
         contentMode={selectedScreenShareContentMode}
         onChangeContentMode={setSelectedScreenShareContentMode}
         captureSystemAudio={captureSystemAudio}
