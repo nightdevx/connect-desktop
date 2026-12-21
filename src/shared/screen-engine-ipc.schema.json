@@ -255,7 +255,7 @@
       "properties": {
         "type": { "const": "stats" },
         "shares": { "type": "array", "items": { "type": "object" }, "description": "Per-share figures, defined by F4.5." },
-        "watches": { "type": "array", "items": { "type": "object" }, "description": "Per-watch figures, defined by F5.1." }
+        "watches": { "type": "array", "items": { "type": "object" }, "description": "Per-watch figures: shareId, transport, frames, lostFrames, nacks, fecRecovered, recoveryRequests, rttMs (docs/engine-ipc.md)." }
       }
     },
     "preview": {
