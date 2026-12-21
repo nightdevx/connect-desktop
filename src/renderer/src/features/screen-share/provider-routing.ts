@@ -81,10 +81,13 @@ export interface EkranShareEngine {
 /** Connecting, capturing and the first frame on the server; past this the share falls back. */
 const GO_LIVE_TIMEOUT_MS = 10_000;
 
+let startCount = 0;
+
 /**
  * Starts the share on the engine and resolves true once it is live; false
- * when it ends, the command is refused or it times out first (a timed-out
- * share is stopped). Never rejects.
+ * when it ends, main or the engine refuses the command (the engine answers
+ * with an `error` carrying the command's id) or it times out first (a
+ * timed-out share is stopped). Never rejects.
  */
 export const startEkranShare = (
   engine: EkranShareEngine,
@@ -92,6 +95,7 @@ export const startEkranShare = (
   timeoutMs = GO_LIVE_TIMEOUT_MS,
 ): Promise<boolean> =>
   new Promise((resolve) => {
+    const id = payload.id ?? `startShare-${++startCount}`;
     let settled = false;
     const finish = (live: boolean, stop = false): void => {
       if (settled) {
@@ -106,6 +110,10 @@ export const startEkranShare = (
       resolve(live);
     };
     const off = engine.onEvent((event) => {
+      if (event.type === "error" && event.id === id) {
+        finish(false);
+        return;
+      }
       if (event.type !== "shareState" || event.shareId !== payload.shareId) {
         return;
       }
@@ -116,7 +124,7 @@ export const startEkranShare = (
       }
     });
     const timer = setTimeout(() => finish(false, true), timeoutMs);
-    void engine.startShare(payload).then((sent) => {
+    void engine.startShare({ ...payload, id }).then((sent) => {
       if (!sent.ok) {
         finish(false);
       }

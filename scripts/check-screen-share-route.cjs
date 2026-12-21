@@ -404,6 +404,23 @@ const run = async () => {
       }
     },
 
+    "engine refusal falls back at once": async () => {
+      const engine = fakeEngineService();
+      const started = Date.now();
+      const live = startEkranShare(engine, startPayload(), 5_000);
+      await tick();
+      const id = engine.started[0]?.id;
+      assert.ok(id, "startShare goes out with an id");
+      // Another command's error is not this start's.
+      engine.emit({ type: "error", id: "other", code: "invalid_command", message: "x" });
+      assert.equal(await Promise.race([live, tick().then(() => "pending")]), "pending");
+      engine.emit({ type: "error", id, code: "invalid_command", message: "roomKind call needs e2eeKey" });
+      assert.equal(await live, false);
+      assert.ok(Date.now() - started < 1_000, "fell back before the go-live timeout");
+      assert.deepEqual(engine.stopped, []);
+      assert.equal(engine.listeners.size, 0);
+    },
+
     "call attributes: nothing sent with the flag off": async () => {
       setCallAttribute("ct.ekran", null);
       const room = fakeRoom();
@@ -597,8 +614,9 @@ function fakeRoom() {
 function fakeEngineService(startAnswer = { ok: true, data: { sent: true } }) {
   const engine = {
     listeners: new Set(),
+    started: [],
     stopped: [],
-    startShare: async () => startAnswer,
+    startShare: async (payload) => (engine.started.push(payload), startAnswer),
     stopShare: async (payload) => (engine.stopped.push(payload), { ok: true, data: { sent: true } }),
     onEvent: (listener) => (engine.listeners.add(listener), () => engine.listeners.delete(listener)),
     emit: (event) => [...engine.listeners].forEach((listener) => listener(event)),
