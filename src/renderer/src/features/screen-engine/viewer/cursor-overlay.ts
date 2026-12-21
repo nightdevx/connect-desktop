@@ -23,17 +23,32 @@ const toCanvas = (shape: CursorShape): HTMLCanvasElement => {
   return canvas;
 };
 
+/** The cursor as last drawn: where it is and the image of its shape. */
+export interface CurrentCursor {
+  position: CursorPosition;
+  shape: CursorShape;
+  image: HTMLCanvasElement;
+}
+
+export interface CursorOverlay {
+  stop: () => void;
+  /** Null while there is no position or its shape is not known yet. */
+  current: () => CurrentCursor | null;
+}
+
 /**
  * Draws the engine's cursor stream on `canvas`, which lies over `video`. The
  * cursor is not in the picture, so it follows the video's size, object-fit and
- * the display's pixel ratio. Returns the stop function.
+ * the display's pixel ratio. `onCursor` hears every cursor message (the PiP copy
+ * draws it too).
  */
 export function startCursorOverlay(
   shareId: string,
   video: HTMLVideoElement,
   canvas: HTMLCanvasElement,
   subscribe: (shareId: string, onFrame: (frame: EngineFrame) => void) => () => void,
-): () => void {
+  onCursor?: () => void,
+): CursorOverlay {
   const shapes = new Map<number, { shape: CursorShape; image: HTMLCanvasElement }>();
   let position: CursorPosition | null = null;
 
@@ -95,16 +110,23 @@ export function startCursorOverlay(
       position = message;
     }
     draw();
+    onCursor?.();
   });
   const resizeObserver = new ResizeObserver(draw);
   resizeObserver.observe(video);
   video.addEventListener("resize", draw);
   video.addEventListener("loadedmetadata", draw);
 
-  return () => {
-    unsubscribe();
-    resizeObserver.disconnect();
-    video.removeEventListener("resize", draw);
-    video.removeEventListener("loadedmetadata", draw);
+  return {
+    stop: () => {
+      unsubscribe();
+      resizeObserver.disconnect();
+      video.removeEventListener("resize", draw);
+      video.removeEventListener("loadedmetadata", draw);
+    },
+    current: () => {
+      const entry = position && shapes.get(position.shapeId);
+      return position && entry ? { position, shape: entry.shape, image: entry.image } : null;
+    },
   };
 }

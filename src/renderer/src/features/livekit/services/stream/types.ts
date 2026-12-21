@@ -45,6 +45,8 @@ export interface ParticipantMediaState {
   // "watch" button.
   screenEnabled: boolean;
   screenAvailable: boolean;
+  /** A 1:1 call peer's own screen system share (EKRAN_SHARE_ATTRIBUTE), else null. */
+  ekranShareId: string | null;
   // No audioLevel or isSpeaking here on purpose.
   //
   // It was published at 10Hz and read by nobody but a `> 0.01` test that was

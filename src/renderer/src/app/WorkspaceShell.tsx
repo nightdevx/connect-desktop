@@ -63,6 +63,7 @@ import { useConversationRouting } from "./workspace-shell/use-conversation-routi
 import { useLobbyMembershipWatchdog } from "./workspace-shell/use-lobby-membership-watchdog";
 import { useCallRoomSync } from "./workspace-shell/use-call-room-sync";
 import { useAudioPreferenceSync } from "./workspace-shell/use-audio-preference-sync";
+import { useEkranWatchSync } from "./workspace-shell/use-ekran-watch-sync";
 import { useDesktopPreferences } from "./workspace-shell/use-desktop-preferences";
 import { useLobbyEmotePlayback } from "./workspace-shell/use-lobby-emote-playback";
 import { useGameActivitySync } from "@/features/minigames";
@@ -608,6 +609,7 @@ function WorkspaceShell({
     if (!peerActuallyInRoom) {
       return [localMember];
     }
+    const peerEkranShareId = remoteParticipantStreams[callState.peerUser.userId]?.ekranShareId;
 
     return [
       localMember,
@@ -629,8 +631,13 @@ function WorkspaceShell({
         // not watch because you were not watching. In a lobby the roster comes
         // from the server so this never showed up; a call has no roster and
         // synthesises its members right here.
+        // Or a share on the own screen system, which a call learns from the
+        // peer's attribute rather than a roster.
         screenSharing:
-          remoteParticipantStreams[callState.peerUser.userId]?.screenAvailable ?? false,
+          (remoteParticipantStreams[callState.peerUser.userId]?.screenAvailable ?? false) ||
+          Boolean(peerEkranShareId),
+        screenProvider: peerEkranShareId ? "ekran" : undefined,
+        screenProducerId: peerEkranShareId ?? undefined,
       }
     ];
   }, [
@@ -897,6 +904,22 @@ function WorkspaceShell({
     const restFallback = openTextRoomId ? [] : lobbyMembers;
     return lobbyMembersById[activeLobbyId] ?? restFallback;
   }, [activeLobbyId, openTextRoomId, lobbyMembersById, lobbyMembers]);
+
+  useEkranWatchSync({
+    activeLobbyId,
+    members: activeLobbyId?.startsWith("call_") ? callMembers : activeLobbyRosterMembers,
+    currentUserId,
+    isWatchingScreen,
+    stopWatchingScreen,
+    preferences: remoteParticipantAudioPreferences,
+    headphoneEnabled,
+    masterVolume: audioPreferences.masterVolume,
+    audioInputDevices,
+    audioOutputDevices,
+    selectedAudioOutputDeviceId: audioPreferences.selectedAudioOutputDeviceId,
+    selectedAudioInputDeviceId: audioPreferences.selectedAudioInputDeviceId,
+    liveKitSessionRef,
+  });
 
   // Who a camera or a screen share reaches: "share" means one person in a call
   // and a whole room in a lobby, and nothing used to say which. Phrased twice —

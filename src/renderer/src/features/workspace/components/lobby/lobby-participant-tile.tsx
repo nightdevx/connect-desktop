@@ -30,6 +30,7 @@ import {
   useTrackPaused,
   type ParticipantConnectionQuality,
 } from "@/features/livekit";
+import { ScreenEngineViewer, useEkranPicture, useEkranWatch } from "@/features/screen-engine";
 import { ScreenWatcherBadge } from "./lobby-screen-watchers";
 import { StreamPreviewImage } from "./stream-preview-image";
 import { useLobbyEmoteFlash } from "@/store/lobby-emote-flash";
@@ -138,6 +139,18 @@ function LobbyParticipantTileImpl({
   // Off by default, which is how it always behaved.
   const keepPreviewPlaying = useUiStore((state) => state.viewPreferences.keepPreviewPlaying);
 
+  // A share on the own screen system plays from its watch, not from a stream
+  // LiveKit hands over. Until its first picture the tile looks as it does while
+  // a LiveKit share is still on its way.
+  const ekranWatch = useEkranWatch(
+    kind === "screen" && !participant.isLocalUser && participant.screenProvider === "ekran"
+      ? participant.screenProducerId
+      : null,
+  );
+  const ekranPicture = useEkranPicture(ekranWatch);
+  const ekranShown = ekranWatch !== null && ekranPicture;
+  const hasMedia = previewStream !== null || ekranShown;
+
   // A remote screen tile with nothing playing means the stream exists but this
   // viewer has not asked for it. Offer the button instead of a black rectangle.
   const showWatchPrompt =
@@ -145,7 +158,7 @@ function LobbyParticipantTileImpl({
     !participant.isLocalUser &&
     !participant.isPlaceholder &&
     !isWatchingScreen &&
-    !previewStream &&
+    !hasMedia &&
     Boolean(onWatchScreen);
   const micOpen = !participant.muted && !participant.serverMuted;
   const connectionQuality = useConnectionQuality(participant.userId);
@@ -166,7 +179,8 @@ function LobbyParticipantTileImpl({
   // window opened on a stream that never produces one is an empty grey box.
   const [hasVideoTrack, setHasVideoTrack] = useState(false);
 
-  const canUsePictureInPicture = hasVideoTrack && document.pictureInPictureEnabled;
+  const canUsePictureInPicture =
+    (ekranWatch ? ekranPicture : hasVideoTrack) && document.pictureInPictureEnabled;
 
   // Your own preview, while you are working in another app, is a video nobody
   // is looking at. The capture and the encode still run — viewers need them —
@@ -210,7 +224,7 @@ function LobbyParticipantTileImpl({
 
   const handleTogglePictureInPicture = (event: MouseEvent) => {
     event.stopPropagation();
-    if (!previewStream) return;
+    if (!hasMedia) return;
 
     if (isPictureInPicture) {
       closePip();
@@ -224,11 +238,17 @@ function LobbyParticipantTileImpl({
       document.exitFullscreen().catch(() => {});
     }
 
-    void openPip(pipKey, previewStream);
+    if (ekranWatch) {
+      // The window gets a copy with the cursor drawn in; closing it stops the copy.
+      const copy = ekranWatch.pipStream();
+      void openPip(pipKey, copy.stream, copy.release);
+    } else if (previewStream) {
+      void openPip(pipKey, previewStream);
+    }
   };
 
   const handleDoubleClick = (event: MouseEvent<HTMLElement>) => {
-    if (!previewStream) return;
+    if (!hasMedia) return;
     handleToggleFullscreen(event);
   };
 
@@ -262,7 +282,7 @@ function LobbyParticipantTileImpl({
       // already gone. The next run re-derives from the replacement.
       setIsFullscreen(false);
     };
-  }, [previewStream]);
+  }, [previewStream, ekranShown]);
 
   useEffect(() => {
     const videoElement = videoRef.current;
@@ -467,21 +487,25 @@ function LobbyParticipantTileImpl({
         </div>
       )}
 
-      {previewStream && (
+      {hasMedia && (
         <div
           ref={containerRef}
           className={`ct-lobby-video-container ${isFullscreen ? "fullscreen" : ""}`}
           onDoubleClick={handleDoubleClick}
         >
-          <video
-            ref={videoRef}
-            className="ct-lobby-tile-video"
-            autoPlay
-            playsInline
-            muted
-            onLoadedMetadata={handleVideoLoadedMetadata}
-            onEmptied={() => setHasVideoTrack(false)}
-          />
+          {ekranWatch ? (
+            <ScreenEngineViewer watch={ekranWatch} videoClassName="ct-lobby-tile-video" />
+          ) : (
+            <video
+              ref={videoRef}
+              className="ct-lobby-tile-video"
+              autoPlay
+              playsInline
+              muted
+              onLoadedMetadata={handleVideoLoadedMetadata}
+              onEmptied={() => setHasVideoTrack(false)}
+            />
+          )}
           {isStreamPaused && (
             <div className="ct-lobby-tile-stream-paused" role="status">
               İndirme hızın yetmedi, yayın duraklatıldı
@@ -523,7 +547,7 @@ function LobbyParticipantTileImpl({
       )}
 
       <div
-        className={`ct-lobby-tile-center-logo ${previewStream ? "media-on" : ""}`}
+        className={`ct-lobby-tile-center-logo ${hasMedia ? "media-on" : ""}`}
         aria-hidden="true"
       >
         {/* Ringing while this is someone the call is waiting on. */}
@@ -660,6 +684,8 @@ export const LobbyParticipantTile = memo(
       a.speaking === b.speaking &&
       a.isLocalUser === b.isLocalUser &&
       a.isPlaceholder === b.isPlaceholder &&
+      a.screenProvider === b.screenProvider &&
+      a.screenProducerId === b.screenProducerId &&
       previous.avatarUrl === next.avatarUrl &&
       previous.previewStream === next.previewStream &&
       previous.kind === next.kind &&

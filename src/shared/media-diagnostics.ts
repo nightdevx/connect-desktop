@@ -335,6 +335,11 @@ export interface MediaDiagnosticsEkranViewerSummary {
   frameIntervalMs: MediaDiagnosticsStat | null;
   freezeMs: number;
   freezes: number;
+  /** Cursor messages the page could not use, and shapes pushed out of its cache (F5.5). */
+  cursorBadMessages: number;
+  cursorEvictedShapes: number;
+  /** Silent frames written into gaps of the share's sound (F5.4). */
+  silenceFilled: number;
 }
 
 export interface MediaDiagnosticsEkranSummary {
@@ -398,12 +403,18 @@ export const accumulateEkranStats = (
       frameIntervalMs: null,
       freezeMs: 0,
       freezes: 0,
+      cursorBadMessages: 0,
+      cursorEvictedShapes: 0,
+      silenceFilled: 0,
     };
     next.viewer = {
       decodeMs: pushStat(v.decodeMs, statNum(row, "decodeMs")),
       frameIntervalMs: pushStat(v.frameIntervalMs, statNum(row, "frameIntervalMs")),
       freezeMs: statNum(row, "freezeMs") ?? v.freezeMs,
       freezes: statNum(row, "freezes") ?? v.freezes,
+      cursorBadMessages: statNum(row, "cursorBadMessages") ?? v.cursorBadMessages,
+      cursorEvictedShapes: statNum(row, "cursorEvictedShapes") ?? v.cursorEvictedShapes,
+      silenceFilled: statNum(row, "silenceFilled") ?? v.silenceFilled,
     };
   }
   return next;

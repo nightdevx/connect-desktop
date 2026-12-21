@@ -20,6 +20,8 @@ export interface AudioLoop {
   write: (data: AudioData) => void;
   /** Entering the loop to playout: the packet the sender fills plus the receiver's jitter buffer. */
   latencyMs: () => number;
+  /** The output device ("" the system default); a refused id leaves the current one. */
+  setSinkId: (deviceId: string) => void;
   close: () => void;
 }
 
@@ -97,6 +99,11 @@ export function openAudioLoop(): AudioLoop {
       writer.write(data).catch(() => data.close());
     },
     latencyMs: () => latency,
+    setSinkId: (deviceId) => {
+      if (audio.sinkId !== deviceId) {
+        void audio.setSinkId(deviceId).catch(() => undefined);
+      }
+    },
     close: () => {
       closed = true;
       clearInterval(poll);

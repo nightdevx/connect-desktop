@@ -22,6 +22,8 @@ export interface ViewerSessionDeps {
   createDecoder?: (init: VideoDecoderInit) => DecoderLike;
   /** The share's sound (F5.4): takes its Opus frames and paces the pictures to it. */
   audio?: Pick<ScreenAudio, "push" | "showPicture">;
+  /** Sees each picture just before it goes to the track; must not keep or close it (F7.5: the PiP copy). */
+  onPicture?: (picture: VideoFrame) => void;
 }
 
 /** Decodes one share's frames into `video` until stopped. */
@@ -49,6 +51,7 @@ export function startViewerSession(shareId: string, video: HTMLVideoElement, dep
       return;
     }
     writing = true;
+    deps.onPicture?.(picture);
     writer
       .write(picture)
       .catch(() => picture.close())

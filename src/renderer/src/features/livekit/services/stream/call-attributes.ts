@@ -6,6 +6,12 @@
 // Nothing is sent while nothing is advertised, and a key is withdrawn only from
 // a room that was really told it.
 
+/**
+ * In a 1:1 call, the share id of the own screen system share this client is
+ * running: a call has no roster to say it, so the peer reads it from here.
+ */
+export const EKRAN_SHARE_ATTRIBUTE = "ct.ekran.share";
+
 const advertised = new Map<string, string>();
 const listeners = new Set<() => void>();
 

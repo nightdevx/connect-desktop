@@ -606,7 +606,7 @@ for (const verdict of deriveVerdicts(
       [],
     ),
     [{ encodeMs: 6, fps: 58, nacks: 7 }],
-    [{ decodeMs: 2, frameIntervalMs: 16, freezeMs: 120, freezes: 1 }],
+    [{ decodeMs: 2, frameIntervalMs: 16, freezeMs: 120, freezes: 1, cursorBadMessages: 2, cursorEvictedShapes: 1, silenceFilled: 9 }],
   );
   assert.equal(summary.engine.encoder, "nvenc", "ekran summary lost the encoder name");
   assert.equal(summary.engine.codec, "h264", "ekran summary lost the codec");
@@ -615,6 +615,11 @@ for (const verdict of deriveVerdicts(
   assert.equal(summary.engine.nacks, 7, "ekran counters must keep the latest value");
   assert.equal(summary.engine.keyFrames, 2, "ekran counter dropped when a later row omits it");
   assert.equal(summary.viewer.freezeMs, 120, "ekran viewer freeze ms missing");
+  assert.deepEqual(
+    [summary.viewer.cursorBadMessages, summary.viewer.cursorEvictedShapes, summary.viewer.silenceFilled],
+    [2, 1, 9],
+    "the page's own viewer counters (cursor, silence fill) are missing",
+  );
   assert.equal(diag.accumulateEkranStats(null, [], []), null, "an empty stats event must leave the summary empty");
   assert.ok(shared.includes("ekran?:"), "MediaDiagnosticsSummary lost the ekran field");
   assert.ok(collector.includes("ekran: this.ekran"), "buildSummary no longer carries the ekran fields");

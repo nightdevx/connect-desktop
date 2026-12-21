@@ -4,6 +4,7 @@ import {
   type Participant,
   type TrackPublication,
 } from "livekit-client";
+import { EKRAN_SHARE_ATTRIBUTE } from "./call-attributes";
 import { visibleScreenTrack } from "./constants";
 import type { SessionContext } from "./session-context";
 import type { ParticipantMediaMap, ParticipantMediaState } from "./types";
@@ -24,6 +25,7 @@ const isSameParticipantMediaState = (
     // "unchanged", updateMediaMap skipped the callback, and the viewer's React
     // state never learned that anyone had started broadcasting.
     left.screenAvailable === right.screenAvailable &&
+    left.ekranShareId === right.ekranShareId &&
     left.camera === right.camera &&
     left.screen === right.screen &&
     left.cameraStream === right.cameraStream &&
@@ -117,6 +119,7 @@ export class ParticipantMediaTracker {
       cameraEnabled: !!(cameraPub?.isSubscribed && !cameraPub?.isMuted) || (p instanceof LocalParticipant && p.isCameraEnabled),
       screenEnabled: !!(screenPub?.isSubscribed && !screenPub?.isMuted) || (p instanceof LocalParticipant && p.isScreenShareEnabled),
       screenAvailable,
+      ekranShareId: p.attributes?.[EKRAN_SHARE_ATTRIBUTE] || null,
       camera: cameraTrack || cameraStream,
       screen: screenTrack || screenStream,
       cameraStream,

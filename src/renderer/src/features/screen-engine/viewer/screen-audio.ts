@@ -159,9 +159,9 @@ export class ScreenAudio {
     this.clearTimer = deps.clearTimer ?? ((timer) => clearTimeout(timer as ReturnType<typeof setTimeout>));
   }
 
-  /** Today's per-share control: percent 0–200, muted. */
-  setVolume(percent: number, muted: boolean): void {
-    this.gain = screenAudioGain(percent, muted);
+  /** Today's per-share control: percent 0–200, muted; `masterPercent` is the app's output volume (0–200). */
+  setVolume(percent: number, muted: boolean, masterPercent = 100): void {
+    this.gain = screenAudioGain(percent, muted) * screenAudioGain(masterPercent, false);
   }
 
   /** An engine frame of this share; anything but Opus is ignored. */

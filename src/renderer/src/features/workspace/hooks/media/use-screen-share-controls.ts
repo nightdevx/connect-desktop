@@ -4,6 +4,7 @@ import {
   type ScreenCaptureSourceDescriptor,
 } from "@shared/desktop-api-types";
 import {
+  EKRAN_SHARE_ATTRIBUTE,
   resolveScreenContentMode,
   setCallAttribute,
   type LiveKitMediaSession,
@@ -387,6 +388,10 @@ export const useScreenShareControls = ({
       // No setLobbyScreenSharing: the screen server tells the room, with the
       // provider viewers need to find the share.
       ekranShareIdRef.current = ticket.shareId;
+      // A call has no roster: the peer finds the share by this attribute.
+      if (route.roomKind === "call") {
+        setCallAttribute(EKRAN_SHARE_ATTRIBUTE, ticket.shareId);
+      }
       setScreenEnabled(true);
       patchLobbyMemberState(currentUserId, { screenSharing: true });
       setIsScreenShareModalOpen(false);
@@ -798,6 +803,7 @@ export const useScreenShareControls = ({
       // An engine share stops here too; the screen server tells the room.
       const shareId = ekranShareIdRef.current;
       ekranShareIdRef.current = null;
+      setCallAttribute(EKRAN_SHARE_ATTRIBUTE, null);
       if (shareId) {
         void screenEngineService.stopShare({ shareId });
       }
