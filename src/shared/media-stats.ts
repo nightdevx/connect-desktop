@@ -113,6 +113,22 @@ export const readAvailableOutgoingBitrate = (
   return value;
 };
 
+/**
+ * The publisher's uplink estimate, or null while it measures nothing.
+ *
+ * Below the placeholder the estimate is still no measurement unless video is
+ * being sent: with the microphone alone it climbs toward 1e9. An own-engine
+ * share sends its video outside LiveKit, so the share dialog read ~1000 Mbps.
+ */
+export const uplinkEstimateBps = (
+  outbound: readonly Pick<OutboundTrackStats, "kind" | "bitrateBps" | "availableOutgoingBitrateBps">[],
+): number | null => {
+  if (!outbound.some((entry) => entry.kind === "video" && (entry.bitrateBps ?? 0) > 0)) {
+    return null;
+  }
+  return outbound.find((entry) => entry.availableOutgoingBitrateBps !== null)?.availableOutgoingBitrateBps ?? null;
+};
+
 /** Delta of a cumulative counter, or null when it is not comparable. */
 const delta = (
   previous: RateSample | undefined,
