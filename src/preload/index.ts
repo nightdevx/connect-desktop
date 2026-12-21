@@ -365,6 +365,8 @@ const desktopApi: DesktopApi = {
   screenEngineViewerReport: async (payload) =>
     ipcRenderer.invoke("desktop:screen-engine-viewer-report", payload),
   screenEngineFrameChannel: async () => ipcRenderer.invoke("desktop:screen-engine-frame-channel"),
+  screenEngineDecodeFailed: async (payload) => ipcRenderer.invoke("desktop:screen-engine-decode-failed", payload),
+  screenEngineDecodeCaps: async (payload) => ipcRenderer.invoke("desktop:screen-engine-decode-caps", payload),
   onScreenEngineEvent: (listener) => subscribeScreenEngineEvent(listener),
   onScreenEngineHealth: (listener) => subscribeScreenEngineHealth(listener),
   onWindowStateChanged: (listener) => {

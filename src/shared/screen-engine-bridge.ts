@@ -1,4 +1,6 @@
 import type {
+  DecodeCapsCommand,
+  DecodeFailedCommand,
   EngineEvent,
   FrameChannelInfo,
   ProbeResultEvent,
@@ -23,6 +25,8 @@ export type ScreenEngineStopSharePayload = Omit<StopShareCommand, "type">;
 export type ScreenEngineWatchPayload = Omit<WatchCommand, "type">;
 export type ScreenEngineUnwatchPayload = Omit<UnwatchCommand, "type">;
 export type ScreenEngineViewerReportPayload = Omit<ViewerReportCommand, "type">;
+export type ScreenEngineDecodeFailedPayload = Omit<DecodeFailedCommand, "type">;
+export type ScreenEngineDecodeCapsPayload = Omit<DecodeCapsCommand, "type">;
 
 /** attach(): the engine's health and whether this client says `ekran-share`. */
 export interface ScreenEngineAttachAnswer {

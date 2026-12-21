@@ -13,6 +13,8 @@ import type {
   ScreenEngineTicketPayload,
   ScreenEngineUnwatchPayload,
   ScreenEngineViewerReportPayload,
+  ScreenEngineDecodeFailedPayload,
+  ScreenEngineDecodeCapsPayload,
   ScreenEngineWatchPayload,
 } from "../../shared/screen-engine-bridge";
 
@@ -818,6 +820,20 @@ export const screenEngineStartShareSchema = z
 
 export const screenEngineStopShareSchema = z.object({ id: engineId.optional(), shareId: engineId }).strict();
 
+const engineDecodeCaps = z
+  .array(
+    z
+      .object({
+        codec: z.enum(["h264", "hevc", "av1"]),
+        hw: z.boolean(),
+        maxW: engineInt(1, 16384),
+        maxH: engineInt(1, 16384),
+        maxFps: engineInt(1, 240),
+      })
+      .strict(),
+  )
+  .max(8);
+
 export const screenEngineWatchSchema = z
   .object({
     id: engineId.optional(),
@@ -825,19 +841,7 @@ export const screenEngineWatchSchema = z
     ticket: engineText(4096),
     controlUrl: engineControlUrl,
     e2eeKey: engineE2eeKey,
-    decode: z
-      .array(
-        z
-          .object({
-            codec: z.enum(["h264", "hevc", "av1"]),
-            hw: z.boolean(),
-            maxW: engineInt(1, 16384),
-            maxH: engineInt(1, 16384),
-            maxFps: engineInt(1, 240),
-          })
-          .strict(),
-      )
-      .max(8),
+    decode: engineDecodeCaps,
     viewport: engineViewport,
   })
   .strict();
@@ -853,6 +857,20 @@ export const screenEngineViewerReportSchema = z
     droppedFrames: engineCount,
     freezes: engineCount,
   })
+  .strict();
+
+export const screenEngineDecodeFailedSchema = z
+  .object({
+    id: engineId.optional(),
+    shareId: engineId,
+    stream: engineInt(0, 255),
+    frameNo: engineInt(0, 4_294_967_295),
+    reset: z.boolean(),
+  })
+  .strict();
+
+export const screenEngineDecodeCapsSchema = z
+  .object({ id: engineId.optional(), shareId: engineId, decode: engineDecodeCaps })
   .strict();
 
 // A ticket request: a publish names the picked source and never a shareId (the
@@ -900,6 +918,14 @@ type _ViewerReportPayload = Bound<
 type _ViewerReportSchema = Bound<
   ContractDrift<ScreenEngineViewerReportPayload, z.output<typeof screenEngineViewerReportSchema>>
 >;
+type _DecodeFailedPayload = Bound<
+  ContractDrift<z.output<typeof screenEngineDecodeFailedSchema>, ScreenEngineDecodeFailedPayload>
+>;
+type _DecodeFailedSchema = Bound<
+  ContractDrift<ScreenEngineDecodeFailedPayload, z.output<typeof screenEngineDecodeFailedSchema>>
+>;
+type _DecodeCapsPayload = Bound<ContractDrift<z.output<typeof screenEngineDecodeCapsSchema>, ScreenEngineDecodeCapsPayload>>;
+type _DecodeCapsSchema = Bound<ContractDrift<ScreenEngineDecodeCapsPayload, z.output<typeof screenEngineDecodeCapsSchema>>>;
 type _TicketPayload = Bound<ContractDrift<z.output<typeof screenEngineTicketSchema>, ScreenEngineTicketPayload>>;
 type _TicketSchema = Bound<ContractDrift<ScreenEngineTicketPayload, z.output<typeof screenEngineTicketSchema>>>;
 type _TicketAnswer = Bound<ContractDrift<z.output<typeof ekranTicketAnswerSchema>, EkranTicket>>;

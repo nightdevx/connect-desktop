@@ -107,13 +107,35 @@ export interface ViewerReportCommand {
   freezes: number;
 }
 
+/** The viewer could not decode `frameNo` of `stream`; the engine asks for recovery. */
+export interface DecodeFailedCommand {
+  type: "decodeFailed";
+  id?: string;
+  shareId: string;
+  /** The u8 stream id (codec epoch). */
+  stream: number;
+  frameNo: number;
+  /** The decoder was reset or reconfigured: every LTR it held is gone. false for a plain drop. */
+  reset: boolean;
+}
+
+/** What this machine decodes now, for a running watch; replaces the watch's `decode`. */
+export interface DecodeCapsCommand {
+  type: "decodeCaps";
+  id?: string;
+  shareId: string;
+  decode: CodecCap[];
+}
+
 export type EngineCommand =
   | ProbeCommand
   | StartShareCommand
   | StopShareCommand
   | WatchCommand
   | UnwatchCommand
-  | ViewerReportCommand;
+  | ViewerReportCommand
+  | DecodeFailedCommand
+  | DecodeCapsCommand;
 
 // --- events (stdout) ---------------------------------------------------------
 

@@ -11,6 +11,8 @@ import { handle } from "../handle";
 import { backendClient, fail, ok, withAccessToken } from "../context";
 import {
   ekranTicketAnswerSchema,
+  screenEngineDecodeCapsSchema,
+  screenEngineDecodeFailedSchema,
   screenEngineProbeSchema,
   screenEngineStartShareSchema,
   screenEngineStopShareSchema,
@@ -312,4 +314,6 @@ export function registerScreenEngineHandlers(
     "desktop:screen-engine-viewer-report",
     forward((p) => screenEngineViewerReportSchema.parse(p), "viewerReport"),
   );
+  handle("desktop:screen-engine-decode-failed", forward((p) => screenEngineDecodeFailedSchema.parse(p), "decodeFailed"));
+  handle("desktop:screen-engine-decode-caps", forward((p) => screenEngineDecodeCapsSchema.parse(p), "decodeCaps"));
 }

@@ -12,7 +12,9 @@
         { "$ref": "#/$defs/stopShare" },
         { "$ref": "#/$defs/watch" },
         { "$ref": "#/$defs/unwatch" },
-        { "$ref": "#/$defs/viewerReport" }
+        { "$ref": "#/$defs/viewerReport" },
+        { "$ref": "#/$defs/decodeFailed" },
+        { "$ref": "#/$defs/decodeCaps" }
       ]
     },
     "event": {
@@ -155,6 +157,28 @@
         "decodeMsP95": { "type": "number", "description": "95th percentile decode time since the previous report." },
         "droppedFrames": { "$ref": "#/$defs/u32", "description": "Since the previous report, not cumulative." },
         "freezes": { "$ref": "#/$defs/u32", "description": "Since the previous report, not cumulative." }
+      }
+    },
+    "decodeFailed": {
+      "type": "object",
+      "required": ["type", "shareId", "stream", "frameNo", "reset"],
+      "properties": {
+        "type": { "const": "decodeFailed" },
+        "id": { "$ref": "#/$defs/id" },
+        "shareId": { "$ref": "#/$defs/shareId" },
+        "stream": { "type": "integer", "minimum": 0, "maximum": 255, "description": "The stream id (codec epoch) of the frame the viewer could not decode." },
+        "frameNo": { "$ref": "#/$defs/u32" },
+        "reset": { "type": "boolean", "description": "The decoder was reset or reconfigured: every LTR it held is gone. false for a plain drop (e.g. queue overflow)." }
+      }
+    },
+    "decodeCaps": {
+      "type": "object",
+      "required": ["type", "shareId", "decode"],
+      "properties": {
+        "type": { "const": "decodeCaps" },
+        "id": { "$ref": "#/$defs/id" },
+        "shareId": { "$ref": "#/$defs/shareId" },
+        "decode": { "type": "array", "items": { "$ref": "#/$defs/codecCap" } }
       }
     },
 
