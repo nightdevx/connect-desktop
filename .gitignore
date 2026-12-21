@@ -1,5 +1,6 @@
 node_modules/
 native/updater/bin/
+native/ekran-engine/bin/
 dist/
 release/
 .profiles/

@@ -1,0 +1,45 @@
+name: Engine Dry Run
+
+# Builds the screen engine exactly as the release does and uploads the exe.
+# Run it by hand (Actions > Engine Dry Run > Run workflow) before a first or
+# risky release. Needs the same secrets as the release: EKRAN_DEPLOY_KEY and
+# EKRAN_REPO (see docs/auto-update.md).
+on:
+  workflow_dispatch:
+    inputs:
+      engine_ref:
+        description: Engine commit SHA to try instead of native/ekran-engine/ENGINE_REF
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: windows-latest
+    environment:
+      name: release-env
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build ekran-engine
+        uses: ./.github/actions/build-ekran-engine
+        with:
+          repository: ${{ secrets.EKRAN_REPO }}
+          ssh-key: ${{ secrets.EKRAN_DEPLOY_KEY }}
+          ref: ${{ inputs.engine_ref }}
+
+      - name: Upload engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: ekran-engine
+          path: native/ekran-engine/bin/ekran-engine.exe
+          if-no-files-found: error

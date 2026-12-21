@@ -1,8 +1,5 @@
 import type { MessagePortMain } from "electron";
 import { DesktopApiError } from "../clients/base-client";
-import { DirectMessagesStreamManager } from "./direct-messages-stream-manager";
-import { LobbyStreamManager } from "./lobby-stream-manager";
-import { UserDirectoryStreamManager } from "./user-directory-stream-manager";
 import { StreamHub, type StreamSender } from "./stream-hub";
 import type {
   StreamHostError,
@@ -70,41 +67,14 @@ const toHostError = (error: unknown): StreamHostError => {
  * The renderer's stream sockets, driven by messages from main.
  *
  * Returns the handler for one message from main. `reply` carries the outcome of
- * each start back; `backendAnswers` is the /healthz probe StreamHub uses to
- * tell a backend without /ws from one that is down.
+ * each start back.
  */
 export const createStreamHost = (
   backendBaseUrl: string,
   reply: (message: StreamHostReply) => void,
-  backendAnswers: () => Promise<boolean>,
   userAgent = "",
 ): ((message: StreamHostRequest, ports: PagePort[]) => void) => {
-  // For a backend that predates /ws. See stream-hub.ts.
-  const legacy = {
-    lobby: new LobbyStreamManager(backendBaseUrl, userAgent),
-    users: new UserDirectoryStreamManager(backendBaseUrl, userAgent),
-    dm: new DirectMessagesStreamManager(backendBaseUrl, userAgent),
-  } as const;
-
-  const hub = new StreamHub(backendBaseUrl, {
-    start: async (kind, sender, accessToken) => {
-      await legacy[kind].start(sender, accessToken);
-    },
-    stop: (kind, senderId) => {
-      legacy[kind].stop(senderId);
-    },
-    probe: () => {
-      for (const manager of Object.values(legacy)) {
-        manager.probe();
-      }
-    },
-    stopAll: () => {
-      for (const manager of Object.values(legacy)) {
-        manager.stopAll();
-      }
-    },
-    backendAnswers,
-  }, userAgent);
+  const hub = new StreamHub(backendBaseUrl, userAgent);
 
   const pages = new Map<number, PageSender>();
   const pageFor = (senderId: number): PageSender => {
@@ -137,6 +107,9 @@ export const createStreamHost = (
         return;
       case "probe":
         hub.probe();
+        return;
+      case "features":
+        hub.setFeatures(message.features);
         return;
       case "sender-gone":
         pages.get(message.senderId)?.destroy();

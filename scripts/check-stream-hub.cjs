@@ -11,15 +11,16 @@
 //     the last stop closes it;
 //   - the server closing it is reported as "closed" to every started stream;
 //   - probe() keeps a socket that answers and terminates one that does not;
-//   - a backend without /ws (404, and /healthz answers) hands the streams to
-//     the per-stream sockets; a 404 with the backend down (the proxy during a
-//     deploy) does not, and the next start tries /ws again;
+//   - a 404 on /ws (the proxy during a deploy or an outage) is an outage like
+//     any other: the start rejects and the next start dials /ws again;
 //   - a 401 comes back as a 401 for withAccessToken's refresh;
 //   - the socket sends the desktop's User-Agent and asks for the v2 room list
 //     (proto=2); v2 snapshots and deltas reach the page as the whole list in
 //     the server's order, a reconnect resumes with since=<last seq>, a delta
 //     with no list under it drops the socket, and a page joining a live socket
 //     is handed the list;
+//   - the feature list main sends is what the socket announces (?features=), and
+//     a changed list drops open sockets so the renderer redials with it;
 //   - a close says its code (1012: the server restarting).
 //
 //   node scripts/check-stream-hub.cjs
@@ -32,6 +33,14 @@ const { WebSocketServer } = require("ws");
 
 const projectRoot = path.join(__dirname, "..");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Polls instead of sleeping a guessed time: resolves as soon as it holds.
+const until = async (condition, what, timeoutMs = 3000) => {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    assert.ok(Date.now() < deadline, `timed out waiting for ${what}`);
+    await sleep(5);
+  }
+};
 
 const fakeSender = (id) => {
   const sent = [];
@@ -78,23 +87,6 @@ const startServer = async ({ mode = "ok", pong = true } = {}) => {
       for (const ws of connections) ws.terminate();
       await new Promise((resolve) => server.close(resolve));
     },
-  };
-};
-
-const fakeLegacy = ({ backendUp = true } = {}) => {
-  const calls = [];
-  return {
-    calls,
-    backendAnswers: async () => {
-      calls.push("healthz");
-      return backendUp;
-    },
-    start: async (kind, sender) => {
-      calls.push(`start:${kind}:${sender.id}`);
-    },
-    stop: (kind, senderId) => calls.push(`stop:${kind}:${senderId}`),
-    probe: () => calls.push("probe"),
-    stopAll: () => calls.push("stopAll"),
   };
 };
 
@@ -164,7 +156,7 @@ const main = async () => {
   // --- one socket, routing, stops ------------------------------------------
   {
     const server = await startServer();
-    const hub = new StreamHub(server.url, fakeLegacy());
+    const hub = new StreamHub(server.url);
     const sender = fakeSender(1);
 
     await Promise.all([
@@ -207,7 +199,7 @@ const main = async () => {
   // --- the server closing --------------------------------------------------
   {
     const server = await startServer();
-    const hub = new StreamHub(server.url, fakeLegacy());
+    const hub = new StreamHub(server.url);
     const sender = fakeSender(2);
     await hub.start("lobby", sender, "token");
     await hub.start("dm", sender, "token");
@@ -230,7 +222,7 @@ const main = async () => {
   // second reconnect for every failed one.
   {
     const dead = await startServer({ mode: "drop" });
-    const hub = new StreamHub(dead.url, fakeLegacy());
+    const hub = new StreamHub(dead.url);
     const sender = fakeSender(8);
     await assert.rejects(Promise.all([hub.start("lobby", sender, "token"), hub.start("users", sender, "token")]));
     await sleep(100);
@@ -245,7 +237,7 @@ const main = async () => {
   // --- probe ---------------------------------------------------------------
   {
     const answering = await startServer({ pong: true });
-    const hub = new StreamHub(answering.url, fakeLegacy());
+    const hub = new StreamHub(answering.url);
     const sender = fakeSender(3);
     await hub.start("lobby", sender, "token");
     hub.probe();
@@ -256,7 +248,7 @@ const main = async () => {
     await answering.close();
 
     const silent = await startServer({ pong: false });
-    const hub2 = new StreamHub(silent.url, fakeLegacy());
+    const hub2 = new StreamHub(silent.url);
     const sender2 = fakeSender(4);
     await hub2.start("lobby", sender2, "token");
     hub2.probe();
@@ -266,48 +258,49 @@ const main = async () => {
     await silent.close();
   }
 
-  // --- old backend, expired token -----------------------------------------
+  // --- features: main's list reaches the next connect; a change redials --------
   {
-    const old = await startServer({ mode: "404" });
-    const legacy = fakeLegacy();
-    const hub = new StreamHub(old.url, legacy);
-    const sender = fakeSender(5);
-    await Promise.all([hub.start("lobby", sender, "token"), hub.start("dm", sender, "token")]);
-    await hub.start("users", sender, "token");
-    hub.probe();
-    hub.stop("lobby", 5);
-    assert.equal(hub.isLegacy(), true, "a 404 did not switch to the per-stream sockets");
-    assert.deepEqual(
-      legacy.calls,
-      ["healthz", "start:lobby:5", "start:dm:5", "start:users:5", "probe", "stop:lobby:5"],
-      "two starts racing into a 404 asked /healthz more than once, or did not both land on the per-stream sockets",
-    );
-    await old.close();
+    const server = await startServer({ pong: true });
+    const hub = new StreamHub(server.url);
+    const sender = fakeSender(9);
+    hub.setFeatures("guilds,ekran-share");
+    await hub.start("lobby", sender, "token");
+    assert.equal(server.requests[0].url.searchParams.get("features"), "guilds,ekran-share", "the socket did not announce the list main sent");
+    hub.setFeatures("guilds,ekran-share");
+    // Nothing to wait for when nothing happens: a short grace only.
+    await sleep(100);
+    assert.equal(server.connections[0].readyState, 1, "an unchanged list dropped the socket");
+    hub.setFeatures("guilds");
+    await until(() => server.connections[0].readyState !== 1, "the socket to drop after a changed list");
+    await hub.start("lobby", sender, "token");
+    assert.equal(server.requests.at(-1).url.searchParams.get("features"), "guilds", "the redial announced the old list");
+    hub.stopAll();
+    await server.close();
+  }
 
-    // The proxy answering 404 while the backend is down is not an old backend.
+  // --- 404 (proxy during an outage), expired token ---------------------------
+  {
     const proxy = await startServer({ mode: "404" });
-    const down = fakeLegacy({ backendUp: false });
-    const hub3 = new StreamHub(proxy.url, down);
+    const hub3 = new StreamHub(proxy.url);
     await assert.rejects(hub3.start("lobby", fakeSender(7), "token"), (error) => error.statusCode === 404);
-    assert.equal(hub3.isLegacy(), false, "a proxy's 404 during an outage pinned the window to the per-stream sockets");
-    assert.deepEqual(down.calls, ["healthz"]);
+    await assert.rejects(hub3.start("lobby", fakeSender(7), "token"), (error) => error.statusCode === 404);
+    assert.equal(proxy.requests.length, 2, "a 404 pinned the window: the next start did not dial /ws again");
     await proxy.close();
 
     const expired = await startServer({ mode: "401" });
-    const hub2 = new StreamHub(expired.url, fakeLegacy());
+    const hub2 = new StreamHub(expired.url);
     await assert.rejects(
       hub2.start("lobby", fakeSender(6), "stale"),
       (error) => error.statusCode === 401,
       "a 401 did not reach withAccessToken as a 401",
     );
-    assert.equal(hub2.isLegacy(), false, "a 401 switched to the per-stream sockets");
     await expired.close();
   }
 
   // --- v2 room list, resume, User-Agent, 1012 --------------------------------
   {
     const server = await startServer();
-    const hub = new StreamHub(server.url, fakeLegacy(), "Mozilla/5.0 connect-desktop/0.3.0 Electron/45");
+    const hub = new StreamHub(server.url, "Mozilla/5.0 connect-desktop/0.3.0 Electron/45");
     const sender = fakeSender(9);
     const room = (id, createdAt, extra = {}) => ({ id, name: id, createdAt, members: [], ...extra });
     const lobbyFrames = () =>

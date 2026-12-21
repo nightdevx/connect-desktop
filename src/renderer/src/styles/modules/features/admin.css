@@ -765,15 +765,6 @@
   @apply flex flex-col gap-2;
 }
 
-.ct-chart-plot {
-  @apply relative w-full;
-  height: 172px;
-}
-
-.ct-chart-plot svg {
-  overflow: visible;
-}
-
 .ct-chart-axis {
   @apply flex justify-between px-2.5 tabular-nums;
   font-size: 11px;
@@ -833,29 +824,6 @@
   @apply block tabular-nums;
   font-size: 11.5px;
   color: var(--ct-text-muted);
-}
-
-/* The SVG colours as classes, so they follow the theme like everything else:
-   an inline attribute is the one place a var() cannot reach. */
-.ct-chart-grid {
-  stroke: var(--ct-alpha-12);
-}
-
-.ct-chart-grid.faint {
-  stroke: var(--ct-alpha-04);
-}
-
-.ct-chart-line {
-  stroke: var(--ct-admin-accent-strong);
-}
-
-.ct-chart-dot {
-  fill: var(--ct-surface-2);
-  stroke: var(--ct-admin-accent-strong);
-}
-
-.ct-chart-area-stop {
-  stop-color: var(--ct-admin-accent-strong);
 }
 
 .ct-donut-track {

@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Tooltip } from "antd";
 import { DownOutlined, LoadingOutlined } from "@ant-design/icons";
 import type { ScreenCaptureSourceDescriptor } from "@shared/desktop-api-types";
-import { SCREEN_SHARE_QUALITY_OPTIONS } from "@/features/screen-share";
+import { SCREEN_SHARE_QUALITY_OPTIONS, getVisibleScreenShareQualityOptions } from "@/features/screen-share";
 import { OdakMenu, type OdakMenuEntry } from "@/ui/odak-menu";
 import {
   getLiveScreenShareControls,
@@ -104,7 +104,14 @@ export function StreamControlMenu() {
       icon: "gauge",
       label: "Kalite",
       value: SCREEN_SHARE_QUALITY_OPTIONS.find((option) => option.id === currentQuality)?.label,
-      items: SCREEN_SHARE_QUALITY_OPTIONS.map((option) => ({
+      // A live change runs on LiveKit, which never offers 2160p60; a share that
+      // started on it keeps its own entry.
+      items: getVisibleScreenShareQualityOptions({
+        path: "livekit",
+        displaySizePx: null,
+        engineCaps: null,
+        keep: currentQuality,
+      }).map((option) => ({
         key: `quality-${option.id}`,
         label: option.label,
         description: option.description.replace("•", "·"),

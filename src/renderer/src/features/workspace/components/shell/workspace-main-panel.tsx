@@ -55,7 +55,6 @@ interface WorkspaceMainPanelProps {
     string,
     RemoteParticipantAudioPreference
   >;
-  activeSpeakerIds: string[];
   avatarByUserId: Record<string, string | null | undefined>;
   /** Live rosters of every room (the WS snapshot), keyed by lobby id. */
   lobbyMembersById: Record<string, LobbyStateMember[]>;
@@ -230,7 +229,6 @@ export function WorkspaceMainPanel({
   localScreenStream,
   remoteParticipantStreams,
   remoteParticipantAudioPreferences,
-  activeSpeakerIds,
   avatarByUserId,
   lobbyMembersById,
   workspaceSection,
@@ -386,7 +384,6 @@ export function WorkspaceMainPanel({
             localScreenStream={localScreenStream}
             remoteParticipantStreams={remoteParticipantStreams}
             remoteParticipantAudioPreferences={remoteParticipantAudioPreferences}
-            activeSpeakerIds={activeSpeakerIds}
             avatarByUserId={avatarByUserId}
             lobbyMembers={lobbyMembers}
             lobbyMembersById={lobbyMembersById}
@@ -435,7 +432,6 @@ export function WorkspaceMainPanel({
             remoteParticipantAudioPreferences={
               remoteParticipantAudioPreferences
             }
-            activeSpeakerIds={activeSpeakerIds}
             avatarByUserId={avatarByUserId}
             lobbyMembersById={lobbyMembersById}
             joiningLobbyId={joiningLobbyId}

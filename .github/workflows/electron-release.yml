@@ -149,6 +149,22 @@ jobs:
           go-version-file: native/updater/go.mod
           cache-dependency-path: native/updater/go.sum
 
+      # Own screen share engine, built from its private repository at the
+      # commit pinned in native/ekran-engine/ENGINE_REF. Fails the release when
+      # the build, the IPC schema check or the copy fails: no installer ships
+      # without the engine (the app would silently fall back to LiveKit).
+      - name: Build screen engine
+        uses: ./.github/actions/build-ekran-engine
+        with:
+          repository: ${{ secrets.EKRAN_REPO }}
+          ssh-key: ${{ secrets.EKRAN_DEPLOY_KEY }}
+
+      - name: Require screen engine before packaging
+        run: |
+          if (-not (Test-Path native/ekran-engine/bin/ekran-engine.exe)) {
+            throw "native/ekran-engine/bin/ekran-engine.exe is missing: refusing to package without the engine"
+          }
+
       - name: Build desktop release artifacts
         env:
           # Without this @sentry/vite-plugin silently skips the source-map

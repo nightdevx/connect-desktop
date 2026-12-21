@@ -57,6 +57,8 @@ loadLadder()
       getHigherScreenShareQuality,
       getScreenShareQualityOption,
       DEFAULT_SCREEN_SHARE_QUALITY,
+      getVisibleScreenShareQualityOptions,
+      toLiveKitScreenShareQuality,
     } = ladder;
 
     const dimensions = {
@@ -150,6 +152,63 @@ loadLadder()
       "an unknown preset must fall back to the declared default",
     );
     assert.equal(getScreenShareQualityOption("ultra").id, "ultra", "a known preset resolves to itself");
+
+    // --- 2160p60: only on a 4K display, an engine that says so, the own path ----
+    const caps = (codecs, extra = {}) => ({
+      adapters: [
+        {
+          isSoftware: false,
+          backends: [{ backend: "nvenc", available: true, reason: null, caps: { codecs }, ...extra }],
+        },
+      ],
+    });
+    const encodes4k60 = caps([{ codec: "h264", maxW: 4096, maxH: 4096, maxFps: 60 }]);
+    const uhd = { w: 3840, h: 2160 };
+    const ids = (ctx) => getVisibleScreenShareQualityOptions(ctx).map((o) => o.id);
+    const ok = { path: "ekran", displaySizePx: uhd, engineCaps: encodes4k60 };
+
+    assert.ok(ids(ok).includes("ultra60"), "2160p60 shows when all three conditions hold");
+    assert.equal(byId.get("ultra60").frameRate, 60, "no preset goes past 60 FPS");
+    assert.ok(
+      SCREEN_SHARE_QUALITY_OPTIONS.every((o) => o.frameRate <= 60),
+      "no preset goes past 60 FPS",
+    );
+    assert.ok(byId.get("ultra60").maxBitrateBps <= 25_000_000, "provisional ceiling stays under 25 Mbps");
+    assert.equal(getLowerScreenShareQuality("ultra60"), "ultra", "2160p60 steps down to 2160p30");
+
+    // 2160p60 hidden without 4K display
+    for (const displaySizePx of [null, { w: 2560, h: 1440 }, { w: 3840, h: 1600 }]) {
+      assert.ok(!ids({ ...ok, displaySizePx }).includes("ultra60"), `2160p60 hidden on ${JSON.stringify(displaySizePx)}`);
+    }
+
+    // 2160p60 hidden when engine cannot encode it
+    const cannot = [
+      null,
+      { adapters: [] },
+      caps([{ codec: "h264", maxW: 3840, maxH: 2160, maxFps: 30 }]),
+      caps([{ codec: "h264", maxW: 1920, maxH: 1080, maxFps: 60 }]),
+      caps([{ codec: "h264", maxW: 3840, maxH: 2160, maxFps: 60 }], { available: false }),
+      { adapters: [{ ...encodes4k60.adapters[0], isSoftware: true }] },
+      caps(undefined),
+    ];
+    for (const engineCaps of cannot) {
+      assert.ok(!ids({ ...ok, engineCaps }).includes("ultra60"), "2160p60 hidden without an engine that encodes it");
+    }
+
+    // 2160p60 hidden on livekit path
+    assert.ok(!ids({ ...ok, path: "livekit" }).includes("ultra60"), "2160p60 hidden on the LiveKit path");
+    assert.equal(
+      ids({ ...ok, path: "livekit", keep: "ultra60" }).includes("ultra60"),
+      true,
+      "a running share's own preset stays listed",
+    );
+    assert.deepEqual(
+      ids({ ...ok, path: "livekit" }),
+      SCREEN_SHARE_QUALITY_OPTIONS.filter((o) => o.id !== "ultra60").map((o) => o.id),
+      "the six old presets are untouched",
+    );
+    assert.equal(toLiveKitScreenShareQuality("ultra60"), "ultra", "a fallback to LiveKit runs 2160p30");
+    assert.equal(toLiveKitScreenShareQuality("high"), "high");
 
     console.log(
       `screen-share ladder self-check passed (${SCREEN_SHARE_QUALITY_OPTIONS.length} presets, floor "${floor}")`,

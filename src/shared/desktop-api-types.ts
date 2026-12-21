@@ -1,4 +1,5 @@
 import type {
+  EkranCaps,
   MediaDiagnosticsBatch,
   MediaDiagnosticsGpu,
   MediaDiagnosticsGpuDevice,
@@ -71,6 +72,22 @@ import type {
 } from "./minigames";
 import type { MusicCatalog, MusicDJ, MusicState } from "./music";
 import type { WatchSnapshot, WatchState } from "./watch";
+import type {
+  ScreenEngineAttachAnswer,
+  ScreenEngineHealth,
+  ScreenEngineProbePayload,
+  ScreenEngineStartSharePayload,
+  ScreenEngineStopSharePayload,
+  ScreenEngineTicket,
+  ScreenEngineTicketPayload,
+  ScreenEngineUnwatchPayload,
+  ScreenEngineViewerReportPayload,
+  ScreenEngineWatchPayload,
+  ScreenEngineDecodeFailedPayload,
+  ScreenEngineDecodeCapsPayload,
+  ScreenEngineSelfPreviewPayload,
+} from "./screen-engine-bridge";
+import type { EngineEvent, FrameChannelInfo } from "./screen-engine-protocol";
 
 export interface ApiErrorPayload {
   code: string;
@@ -161,6 +178,8 @@ export interface ScreenCaptureSourceDescriptor {
   kind: "screen" | "window";
   displayId: string | null;
   previewDataUrl: string | null;
+  /** A monitor's size in physical pixels; null for a window or a monitor Electron does not list. */
+  sizePx?: { w: number; h: number } | null;
 }
 
 
@@ -888,6 +907,7 @@ export interface DesktopApi {
       chromeVersion: string;
       gpu: MediaDiagnosticsGpu;
       gpuDevices: MediaDiagnosticsGpuDevice[];
+      ekranCaps: EkranCaps | null;
     }>
   >;
   initiateCall: (payload: {
@@ -1081,11 +1101,37 @@ export interface DesktopApi {
   onFreeGamesUpdated: (
     listener: (snapshot: FreeGamesSnapshot) => void,
   ) => () => void;
+  // The screen engine bridge. attach() subscribes this page to the engine's
+  // events and health (they go to the attached page only) and answers with the
+  // current health. A command is accepted once main has handed it to the
+  // engine; its outcome comes back as an event. screenEngineTicket asks the
+  // backend for a share or watch ticket (a 403 means: use LiveKit).
+  screenEngineAttach: () => Promise<DesktopResult<ScreenEngineAttachAnswer>>;
+  screenEngineTicket: (payload: ScreenEngineTicketPayload) => Promise<DesktopResult<ScreenEngineTicket>>;
+  screenEngineProbe: (payload?: ScreenEngineProbePayload) => Promise<DesktopResult<{ sent: true }>>;
+  screenEngineStartShare: (payload: ScreenEngineStartSharePayload) => Promise<DesktopResult<{ sent: true }>>;
+  screenEngineStopShare: (payload: ScreenEngineStopSharePayload) => Promise<DesktopResult<{ sent: true }>>;
+  screenEngineWatch: (payload: ScreenEngineWatchPayload) => Promise<DesktopResult<{ sent: true }>>;
+  screenEngineUnwatch: (payload: ScreenEngineUnwatchPayload) => Promise<DesktopResult<{ sent: true }>>;
+  screenEngineViewerReport: (payload: ScreenEngineViewerReportPayload) => Promise<DesktopResult<{ sent: true }>>;
+  /** Port and token of the engine's frame channel (F5.2); the page connects to it itself. */
+  screenEngineFrameChannel: () => Promise<DesktopResult<FrameChannelInfo>>;
+  screenEngineDecodeFailed: (payload: ScreenEngineDecodeFailedPayload) => Promise<DesktopResult<{ sent: true }>>;
+  screenEngineDecodeCaps: (payload: ScreenEngineDecodeCapsPayload) => Promise<DesktopResult<{ sent: true }>>;
+  screenEngineSelfPreview: (payload: ScreenEngineSelfPreviewPayload) => Promise<DesktopResult<{ sent: true }>>;
+  onScreenEngineEvent: (listener: (event: EngineEvent) => void) => () => void;
+  onScreenEngineHealth: (listener: (health: ScreenEngineHealth) => void) => () => void;
   onHotkey: (listener: (event: DesktopHotkeyEvent) => void) => () => void;
   getWindowState: () => Promise<DesktopResult<DesktopWindowState>>;
   onWindowStateChanged: (
     listener: (state: DesktopWindowState) => void,
   ) => () => void;
+  /**
+   * The window went on or off screen: shown and not minimised. Unlike
+   * document.visibilityState it also flips on minimise and on hiding to the
+   * tray (backgroundThrottling is off). Optional: an older preload lacks it.
+   */
+  onWindowShownChanged?: (listener: (shown: boolean) => void) => () => void;
   // Fired when the machine wakes from sleep. Every socket is dead by then and
   // nothing in the page can tell: window "online" does not fire on wake, nor on
   // a network handoff that keeps the interface up.

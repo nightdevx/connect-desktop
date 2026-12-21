@@ -161,7 +161,7 @@ const main = async () => {
   {
     const server = await startServer();
     const replies = [];
-    const handle = createStreamHost(server.url, (reply) => replies.push(reply), async () => true);
+    const handle = createStreamHost(server.url, (reply) => replies.push(reply));
 
     const first = fakePort();
     handle({ type: "attach", senderId: 1 }, [first]);
@@ -207,7 +207,7 @@ const main = async () => {
 
     const expired = await startServer({ mode: "401" });
     const replies401 = [];
-    const handle401 = createStreamHost(expired.url, (reply) => replies401.push(reply), async () => true);
+    const handle401 = createStreamHost(expired.url, (reply) => replies401.push(reply));
     handle401({ type: "attach", senderId: 2 }, [fakePort()]);
     handle401({ type: "start", id: 21, kind: "dm", senderId: 2, accessToken: "stale" }, []);
     await sleep(200);

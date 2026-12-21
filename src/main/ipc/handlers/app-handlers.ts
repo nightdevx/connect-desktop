@@ -1,4 +1,4 @@
-import { app, desktopCapturer, shell, systemPreferences } from "electron";
+import { app, desktopCapturer, screen, shell, systemPreferences } from "electron";
 import { handle } from "../handle";
 import { ok, fail, getWindowFromSender } from "../context";
 import {
@@ -28,6 +28,16 @@ import { openWebRtcInternalsWindow } from "../../webrtc-internals-window";
 import { DesktopApiError } from "../../backend-client";
 import { SCREEN_RECORDING_PERMISSION_MESSAGE } from "../../../shared/streaming-contracts";
 import { releasePageUrl } from "../../../shared/update-contracts";
+
+// The monitor's size in physical pixels (the share menu offers 2160p60 only on a 4K one).
+const monitorSizePx = (displays: Electron.Display[], displayId: string | undefined): { w: number; h: number } | null => {
+  const display = displays.find((candidate) => String(candidate.id) === displayId);
+  if (!display) {
+    return null;
+  }
+  const rect = screen.dipToScreenRect(null, display.bounds);
+  return { w: Math.round(rect.width), h: Math.round(rect.height) };
+};
 
 const SCREEN_RECORDING_SETTINGS_URL =
   "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
@@ -204,6 +214,7 @@ export function registerAppHandlers(): void {
         thumbnailSize: previews ? { width: 300, height: 300 } : { width: 0, height: 0 },
       });
 
+      const displays = screen.getAllDisplays();
       const mapped = sources.map((source) => ({
         kind: source.id.startsWith("screen:") ? "screen" : "window",
         id: source.id,
@@ -216,6 +227,7 @@ export function registerAppHandlers(): void {
           previews && !source.thumbnail.isEmpty()
             ? `data:image/jpeg;base64,${source.thumbnail.toJPEG(80).toString("base64")}`
             : null,
+        sizePx: monitorSizePx(displays, source.display_id),
       }));
 
       return ok({ sources: mapped });

@@ -1,0 +1,103 @@
+name: Build ekran-engine
+description: >
+  Builds ekran-engine.exe from the private engine repository at the commit
+  pinned in native/ekran-engine/ENGINE_REF and copies it to
+  native/ekran-engine/bin/. Windows runner only. The caller must have checked
+  out this repository first and set up Node.
+inputs:
+  repository:
+    description: Engine repository as owner/name (secret EKRAN_REPO).
+    required: true
+  ssh-key:
+    description: Read-only deploy key of the engine repository (secret EKRAN_DEPLOY_KEY).
+    required: true
+  ref:
+    description: Commit to build instead of the one in ENGINE_REF (dry runs only).
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Resolve engine commit
+      id: ref
+      shell: pwsh
+      env:
+        REF_OVERRIDE: ${{ inputs.ref }}
+      run: |
+        $ref = $env:REF_OVERRIDE
+        if ([string]::IsNullOrWhiteSpace($ref)) {
+          $ref = (Get-Content native/ekran-engine/ENGINE_REF |
+            Where-Object { $_.Trim() -ne "" -and -not $_.TrimStart().StartsWith("#") } |
+            Select-Object -First 1)
+        }
+        if ($null -eq $ref -or $ref.Trim() -notmatch '^[0-9a-f]{40}$') {
+          throw "native/ekran-engine/ENGINE_REF has no 40-character commit SHA (and no ref input was given)."
+        }
+        "sha=$($ref.Trim())" | Add-Content -Path $env:GITHUB_OUTPUT
+
+    - name: Check out engine source
+      uses: actions/checkout@v4
+      with:
+        repository: ${{ inputs.repository }}
+        ref: ${{ steps.ref.outputs.sha }}
+        ssh-key: ${{ inputs.ssh-key }}
+        path: ekran-src
+        persist-credentials: false
+
+    # The app is written against one IPC schema; an engine from another
+    # protocol must fail the build here, not at the first screen share.
+    - name: Check IPC schema is identical
+      shell: pwsh
+      run: |
+        $engine = (Get-FileHash ekran-src/docs/engine-ipc.schema.json -Algorithm SHA256).Hash
+        $app = (Get-FileHash src/shared/screen-engine-ipc.schema.json -Algorithm SHA256).Hash
+        if ($engine -ne $app) {
+          throw "Engine IPC schema differs from src/shared/screen-engine-ipc.schema.json (engine $engine, app $app)."
+        }
+        Write-Host "IPC schema identical ($app)"
+
+    # openh264 assembles with NASM; the engine's build.rs fails without it when
+    # EKRAN_REQUIRE_NASM=1, so a slow no-SIMD encoder cannot ship by accident.
+    - name: Ensure NASM
+      shell: pwsh
+      run: |
+        if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+          choco install nasm -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "choco install nasm failed" }
+          "C:\Program Files\NASM" | Add-Content -Path $env:GITHUB_PATH
+        }
+
+    - name: Install Rust toolchain from rust-toolchain.toml
+      shell: pwsh
+      working-directory: ekran-src
+      run: |
+        rustup show active-toolchain
+        if ($LASTEXITCODE -ne 0) {
+          rustup toolchain install
+          if ($LASTEXITCODE -ne 0) { throw "rustup toolchain install failed" }
+        }
+
+    - name: Cache cargo
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: ekran-src
+
+    - name: Build ekran-engine
+      shell: pwsh
+      working-directory: ekran-src
+      env:
+        EKRAN_REQUIRE_NASM: "1"
+      run: |
+        cargo build --release --locked -p ekran-engine
+        if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+
+    - name: Copy engine into native/ekran-engine/bin
+      shell: pwsh
+      run: |
+        node scripts/copy-ekran-engine.mjs ekran-src
+        if ($LASTEXITCODE -ne 0) { throw "copy-ekran-engine failed" }
+        $exe = "native/ekran-engine/bin/ekran-engine.exe"
+        if (-not (Test-Path $exe)) { throw "Missing $exe after copy" }
+        $size = (Get-Item $exe).Length
+        if ($size -lt 100KB) { throw "$exe is suspiciously small ($size bytes)" }
+        Write-Host "ekran-engine.exe ready ($size bytes)"

@@ -9,7 +9,11 @@ import {
 import { useGuildList, useGuildUi, visibleRooms } from "@/features/guilds";
 import workspaceService from "../../services";
 import type { ReconnectStatusKey } from "../core/use-network-reconnect";
-import { SERVICE_RESTART_CLOSE_CODE } from "../core/backend-recovery";
+import {
+  RECONNECT_MAX_EXPONENT,
+  streamReconnect,
+  withReconnectJitter,
+} from "../core/stream-reconnect";
 import {
   isLobbyTransitionBusy,
   type LobbyTransitionState,
@@ -112,16 +116,9 @@ export type ScheduleActiveLobbyReconnect = (
   immediate?: boolean,
 ) => void;
 
-const LOBBY_STREAM_RECONNECT_BASE_MS = 1_000;
-const LOBBY_STREAM_RECONNECT_MAX_MS = 10_000;
+// The room re-join's own backoff; the stream socket's lives in stream-reconnect.
 const ACTIVE_LOBBY_RECONNECT_BASE_MS = 1_200;
 const ACTIVE_LOBBY_RECONNECT_MAX_MS = 15_000;
-const RECONNECT_MAX_EXPONENT = 5;
-const RECONNECT_JITTER_MAX_MS = 450;
-
-const withReconnectJitter = (delayMs: number): number => {
-  return delayMs + Math.floor(Math.random() * RECONNECT_JITTER_MAX_MS);
-};
 
 const isMainLobby = (lobby: Pick<LobbyDescriptor, "id" | "name">): boolean => {
   return (
@@ -190,13 +187,6 @@ export function useWorkspaceLobbies({
   const activeLobbyRef = useRef(activeLobbyId);
   const onlineRef = useRef(isOnline);
 
-  const lobbyStreamReconnectTimerRef = useRef<number | null>(null);
-  const lobbyStreamReconnectAttemptRef = useRef(0);
-  // A start is out. A closed or failed stream asks for a reconnect again while
-  // it is, and a second start used to arrive on top of the first; the main
-  // process now joins it rather than redialling, but the failure branch below
-  // would still schedule twice. The attempt that is out reschedules itself.
-  const lobbyStreamStartInFlightRef = useRef(false);
   const activeLobbyReconnectTimerRef = useRef<number | null>(null);
   // Once the websocket has delivered a snapshot it is the authoritative list.
   //
@@ -256,8 +246,6 @@ export function useWorkspaceLobbies({
     shouldEmitReconnectStatusRef.current = shouldEmitReconnectStatus;
     setStatusRef.current = setStatus;
     reconnectHandlesRef.current = {
-      clearLobbyReconnectTimer,
-      scheduleLobbyStreamReconnect,
       scheduleActiveLobbyMediaCheck,
     };
   });
@@ -272,8 +260,6 @@ export function useWorkspaceLobbies({
   // toast cooldown was tracked against a stale closure, so the "internet is
   // back" message could repeat past its own rate limit.
   const reconnectHandlesRef = useRef({
-    clearLobbyReconnectTimer: () => {},
-    scheduleLobbyStreamReconnect: (_immediate?: boolean, _restart?: boolean) => {},
     scheduleActiveLobbyMediaCheck: () => {},
   });
 
@@ -285,14 +271,10 @@ export function useWorkspaceLobbies({
     // A socket that is still open is asked whether it is alive, not replaced:
     // redialling here closed a healthy connection on every "online" event,
     // and the network flapping is exactly when that costs most. One that does
-    // not answer is closed and comes back through the stream's own reconnect.
-    // A stream that is already down is redialled at once, as before.
+    // not answer is closed and comes back through the stream reconnect, which
+    // also redials a socket that is already down as soon as "online" fires.
     const handles = reconnectHandlesRef.current;
     void workspaceService.probeStreams();
-    if (!hasLiveSnapshotRef.current) {
-      handles.clearLobbyReconnectTimer();
-      handles.scheduleLobbyStreamReconnect(true);
-    }
 
     if (!activeLobbyRef.current) return;
 
@@ -311,21 +293,14 @@ export function useWorkspaceLobbies({
   // against a 45s server-side member TTL, which is how a reopened lid cost
   // someone their seat. The main process is the only side that gets the signal.
   //
-  // The seat is held by the lobby socket, so that is redialled at once. The
-  // media is LiveKit's to restore and gets the same deferred check as the
-  // network path above; a re-join, if one is needed, still goes through the one
-  // scheduler, which holds the backoff, the in-flight guard and the stand-down
-  // while a deliberate join is in progress.
+  // The seat is held by the lobby socket, which the stream reconnect redials
+  // at once on resume. The media is LiveKit's to restore and gets the same
+  // deferred check as the network path above; a re-join, if one is needed,
+  // still goes through the one scheduler, which holds the backoff, the
+  // in-flight guard and the stand-down while a deliberate join is in progress.
   useEffect(() => {
     const unsubscribe = window.desktopApi?.onSystemResumed?.(() => {
-      // The main process probes the sockets itself on resume; a stream that
-      // is not live is redialled from here at once.
       const handles = reconnectHandlesRef.current;
-      if (!hasLiveSnapshotRef.current) {
-        handles.clearLobbyReconnectTimer();
-        handles.scheduleLobbyStreamReconnect(true);
-      }
-
       if (!activeLobbyRef.current) return;
 
       if (shouldEmitReconnectStatusRef.current("network", 4_000)) {
@@ -348,13 +323,6 @@ export function useWorkspaceLobbies({
     return () => {
       mediaRecoveryCheckRef.current?.cancel();
     };
-  }, []);
-
-  const clearLobbyReconnectTimer = useCallback((): void => {
-    if (lobbyStreamReconnectTimerRef.current !== null) {
-      window.clearTimeout(lobbyStreamReconnectTimerRef.current);
-      lobbyStreamReconnectTimerRef.current = null;
-    }
   }, []);
 
   const clearActiveLobbyReconnectTimer = useCallback((): void => {
@@ -392,44 +360,6 @@ export function useWorkspaceLobbies({
 
     setKnownLobbies(sortLobbiesWithMainFirst(merged));
   }, []);
-
-  const scheduleLobbyStreamReconnect = useCallback((immediate = false, restart = false): void => {
-    if (lobbyStreamReconnectTimerRef.current !== null) return;
-    if (lobbyStreamStartInFlightRef.current) return;
-
-    const delay = immediate
-      ? 0
-      : restart
-        ? withReconnectJitter(0)
-        : withReconnectJitter(
-          Math.min(
-            LOBBY_STREAM_RECONNECT_MAX_MS,
-            LOBBY_STREAM_RECONNECT_BASE_MS *
-              2 ** Math.min(lobbyStreamReconnectAttemptRef.current, RECONNECT_MAX_EXPONENT)
-          )
-        );
-
-    lobbyStreamReconnectTimerRef.current = window.setTimeout(() => {
-      lobbyStreamReconnectTimerRef.current = null;
-      if (!onlineRef.current) {
-        scheduleLobbyStreamReconnect();
-        return;
-      }
-
-      lobbyStreamStartInFlightRef.current = true;
-      void workspaceService.startLobbyStream().then((result) => {
-        lobbyStreamStartInFlightRef.current = false;
-        if (result.ok) {
-          lobbyStreamReconnectAttemptRef.current = 0;
-          return;
-        }
-
-        lobbyStreamReconnectAttemptRef.current += 1;
-        void syncLobbiesFromFallback();
-        scheduleLobbyStreamReconnect();
-      });
-    }, delay);
-  }, [syncLobbiesFromFallback]);
 
   // Two reasons, both meaning "the media membership itself may be gone".
   //
@@ -645,8 +575,7 @@ export function useWorkspaceLobbies({
   useEffect(() => {
     const unsubscribe = workspaceService.onLobbyStreamEvent((event) => {
       if (event.type === "lobbies-snapshot") {
-        clearLobbyReconnectTimer();
-        lobbyStreamReconnectAttemptRef.current = 0;
+        streamReconnect.connected();
         setLobbyStreamLive(true);
 
         const nextMembersById: Record<string, LobbyStateMember[]> = {};
@@ -679,10 +608,6 @@ export function useWorkspaceLobbies({
         setKnownLobbies(sortLobbiesWithMainFirst(nextLobbies));
         setLobbyMembersById(nextMembersById);
 
-        const currentActiveLobbyID = activeLobbyRef.current;
-        if (currentActiveLobbyID && !Object.prototype.hasOwnProperty.call(nextMembersById, currentActiveLobbyID)) {
-          // You might want to handle activeLobbyId reset here if needed, but it's handled up tree or via onLeave callback
-        }
         return;
       }
 
@@ -690,13 +615,12 @@ export function useWorkspaceLobbies({
         if (shouldEmitReconnectStatusRef.current("lobbyStream", 8_000)) {
           setStatusRef.current(`Lobi akışı hatası: ${event.message}`, "warn");
         }
-        scheduleLobbyStreamReconnect();
+        streamReconnect.retry();
         return;
       }
 
       if (event.type === "stream-status" && event.status === "connected") {
-        clearLobbyReconnectTimer();
-        lobbyStreamReconnectAttemptRef.current = 0;
+        streamReconnect.connected();
         return;
       }
 
@@ -708,7 +632,7 @@ export function useWorkspaceLobbies({
         // again until the next snapshot arrives.
         setLobbyStreamLive(false);
         void syncLobbiesFromFallback();
-        scheduleLobbyStreamReconnect(false, event.code === SERVICE_RESTART_CLOSE_CODE);
+        streamReconnect.dropped(event.code);
         // Deliberately NOT a lobby re-join.
         //
         // The roster socket and the media transport are different connections;
@@ -729,34 +653,29 @@ export function useWorkspaceLobbies({
       // or the retry is destroyed before it ever fires.
       unsubscribe();
     };
-  }, [clearLobbyReconnectTimer, scheduleLobbyStreamReconnect, syncLobbiesFromFallback, scheduleActiveLobbyReconnect]);
+  }, [syncLobbiesFromFallback, scheduleActiveLobbyReconnect]);
 
   // The lobby stream stays open for the whole session, not just while the
   // Lobbies tab is visible. It is one socket, it carries the roster, and on the
   // server side it doubles as the membership heartbeat — closing it on a tab
   // switch is what used to drop users out of the voice room after ~45s.
   useEffect(() => {
-    let cancelled = false;
-    void workspaceService.startLobbyStream().then((result) => {
-      if (cancelled || result.ok) {
-        if (result.ok) {
-          lobbyStreamReconnectAttemptRef.current = 0;
-        }
-        return;
+    // The shared reconnect schedule starts it now and again after every drop.
+    // No notice on a failed start: the fallback sync and the retry are automatic.
+    const unregister = streamReconnect.register("lobby", async () => {
+      const result = await workspaceService.startLobbyStream();
+      if (result.ok) {
+        return true;
       }
-      // No notice: the fallback sync and the retry below are automatic.
       void syncLobbiesFromFallback();
-      lobbyStreamReconnectAttemptRef.current += 1;
-      scheduleLobbyStreamReconnect(true);
+      return false;
     });
 
     return () => {
-      cancelled = true;
-      clearLobbyReconnectTimer();
-      lobbyStreamReconnectAttemptRef.current = 0;
+      unregister();
       void workspaceService.stopLobbyStream();
     };
-  }, [setStatus, clearLobbyReconnectTimer, syncLobbiesFromFallback, scheduleLobbyStreamReconnect]);
+  }, [setStatus, syncLobbiesFromFallback]);
 
   return {
     knownLobbies,

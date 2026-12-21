@@ -223,6 +223,11 @@ export interface LobbyStateMember {
   deafened: boolean;
   cameraEnabled: boolean;
   screenSharing: boolean;
+  // Which server carries the screen share: "ekran" for the own screen system,
+  // whose share id screenProducerId then is; absent for LiveKit. An ekran
+  // share is sent only to clients that say ekran-share.
+  screenProducerId?: string;
+  screenProvider?: string;
   // The member's picture by version, for everyone in the room (friends or
   // not); absent for none, and from a backend that predates it.
   avatarVersion?: string;

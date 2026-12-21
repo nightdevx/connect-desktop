@@ -123,6 +123,11 @@
   grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
 }
 
+/* Seven presets (with "Ultra 60"): four to a row, so 4 + 3 and no lone card. */
+.ct-share-quality-row[data-many] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .ct-share-quality-card {
   @apply flex cursor-pointer flex-col gap-0.5 rounded-lg border px-3 py-2 text-left;
   border-color: var(--ct-border);

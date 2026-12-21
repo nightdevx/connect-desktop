@@ -1,5 +1,6 @@
 import loopbackWorkletUrl from "./loopback-worklet.js?url";
 import { logLiveKitDebug } from "@/services/debug-log";
+import { LOOPBACK_PORT_MESSAGE_TYPE } from "@shared/streaming-contracts";
 
 // Builds a MediaStreamTrack from the main-process process-exclude loopback PCM
 // stream. Because the native capture excludes Connect's own process tree, this
@@ -10,9 +11,37 @@ interface ActiveLoopback {
   ctx: AudioContext;
   node: AudioWorkletNode;
   destination: MediaStreamAudioDestinationNode;
-  unsubscribe: () => void;
   track: MediaStreamTrack;
 }
+
+// How long the PCM port may lag the start answer. Main posts it before it
+// answers, so it is normally already here.
+const PORT_WAIT_MS = 2_000;
+
+// The next PCM port main hands over (system-audio-loopback.ts), forwarded by
+// the preload. Listening starts before the start request, so it cannot be
+// missed.
+const nextLoopbackPort = (): { port: Promise<MessagePort | null>; cancel: () => void } => {
+  let cancel = (): void => undefined;
+  const port = new Promise<MessagePort | null>((resolve) => {
+    const onMessage = (event: MessageEvent): void => {
+      const data = event.data as { type?: unknown } | null;
+      if (event.source !== window || data?.type !== LOOPBACK_PORT_MESSAGE_TYPE || !event.ports[0]) {
+        return;
+      }
+      done(event.ports[0]);
+    };
+    const timer = window.setTimeout(() => done(null), PORT_WAIT_MS);
+    const done = (value: MessagePort | null): void => {
+      window.clearTimeout(timer);
+      window.removeEventListener("message", onMessage);
+      resolve(value);
+    };
+    cancel = () => done(null);
+    window.addEventListener("message", onMessage);
+  });
+  return { port, cancel };
+};
 
 let active: ActiveLoopback | null = null;
 
@@ -27,9 +56,11 @@ export const startSystemLoopbackAudioTrack =
 
     await stopActiveSystemLoopback();
 
+    const pending = nextLoopbackPort();
     const result = await window.streaming.startSystemAudioLoopback();
     logLiveKitDebug("loopback-audio", "start-result", { ...result });
     if (!result.ok || !result.sampleRate) {
+      pending.cancel();
       // Not an error path the user needs in the console: the caller already
       // surfaces "system audio unavailable" as a warning in the UI.
       logLiveKitDebug("loopback-audio", "unavailable", {
@@ -52,12 +83,14 @@ export const startSystemLoopbackAudioTrack =
       const destination = ctx.createMediaStreamDestination();
       node.connect(destination);
 
-      const unsubscribe = window.streaming.onSystemAudioPcm((samples) => {
-        // Copy into a transferable buffer for the worklet port. No per-frame
-        // logging here: this runs ~100x/second for the whole share.
-        const copy = new Float32Array(samples);
-        node.port.postMessage(copy, [copy.buffer]);
-      });
+      // The PCM goes from main straight to the worklet; this thread only
+      // passes the port on.
+      const pcmPort = await pending.port;
+      if (!pcmPort) {
+        await ctx.close();
+        throw new Error("loopback PCM port never arrived");
+      }
+      node.port.postMessage({ pcmPort }, [pcmPort]);
 
       if (ctx.state === "suspended") {
         await ctx.resume();
@@ -65,7 +98,6 @@ export const startSystemLoopbackAudioTrack =
 
       const track = destination.stream.getAudioTracks()[0] ?? null;
       if (!track) {
-        unsubscribe();
         await ctx.close();
         await window.streaming.stopSystemAudioLoopback();
         return null;
@@ -87,12 +119,13 @@ export const startSystemLoopbackAudioTrack =
         { once: true },
       );
 
-      active = { ctx, node, destination, unsubscribe, track };
+      active = { ctx, node, destination, track };
       logLiveKitDebug("loopback-audio", "track-ready", {
         sampleRate: result.sampleRate,
       });
       return track;
     } catch (error) {
+      pending.cancel();
       logLiveKitDebug("loopback-audio", "track-build-failed", { error });
       await window.streaming.stopSystemAudioLoopback();
       return null;
@@ -109,7 +142,6 @@ export const stopActiveSystemLoopback = async (): Promise<void> => {
     return;
   }
 
-  current.unsubscribe();
   try {
     current.track.stop();
     current.node.disconnect();

@@ -209,6 +209,26 @@ assert.ok(
   "startSession no longer merges onto the already-resolved client context",
 );
 
+// --- the screen engine's probe reaches the uploaded client record ------------
+//
+// ekranCaps comes from the main-process context answer; the session hook
+// spreads that answer into setClientContext, and the collector merges the patch
+// whole. A hook that picked fields one by one would drop it silently.
+const sessionHook = read("src/renderer/src/features/livekit/hooks/use-livekit-session.ts");
+assert.ok(
+  /setClientContext\(\{\s*\.\.\.context\.data/.test(sessionHook),
+  "the session hook no longer spreads the context answer into setClientContext: ekranCaps would not reach the upload",
+);
+assert.ok(
+  /public setClientContext\(patch[^)]*\)[^{]*\{\s*this\.client = \{ \.\.\.this\.client, \.\.\.patch \}/.test(collector),
+  "setClientContext no longer merges the whole patch onto the client record",
+);
+assert.ok(/ekranCaps:\s*EkranCaps \| null/.test(shared), "MediaDiagnosticsClient lost its ekranCaps field");
+assert.ok(
+  /ekranCaps:\s*screenDiagnosticsCaps\(\)/.test(read("src/main/ipc/handlers/media-diagnostics-handlers.ts")),
+  "the context handler does not answer with ekranCaps",
+);
+
 // --- the sample cadence is the one actually used ---------------------------
 //
 // This constant sizes the per-session entry budget. It said 10s while the real
@@ -574,6 +594,38 @@ for (const verdict of deriveVerdicts(
   }
   assert.ok(uploads > 1, "4,000 entries of 4 KiB fitted one upload");
   assert.equal(diagnosticsEntryBytes({ name: "ğ" }), 13, "entry size must count UTF-8 bytes, as the server does");
+}
+
+// --- own screen-share engine fields (schema v4) ---------------------------
+{
+  const diag = require(path.join(projectRoot, "dist", "shared", "media-diagnostics.js"));
+  const summary = diag.accumulateEkranStats(
+    diag.accumulateEkranStats(
+      null,
+      [{ encoder: "nvenc", codec: "h264", encodeMs: 4, fps: 60, bitrateBps: 8e6, estimateBps: 9e6, lossPct: 1, fecPct: 5, nacks: 3, ltrRecoveries: 1, keyFrames: 2 }],
+      [],
+    ),
+    [{ encodeMs: 6, fps: 58, nacks: 7 }],
+    [{ decodeMs: 2, frameIntervalMs: 16, freezeMs: 120, freezes: 1, cursorBadMessages: 2, cursorEvictedShapes: 1, silenceFilled: 9 }],
+  );
+  assert.equal(summary.engine.encoder, "nvenc", "ekran summary lost the encoder name");
+  assert.equal(summary.engine.codec, "h264", "ekran summary lost the codec");
+  assert.equal(summary.engine.encodeMs.n, 2, "ekran encode ms is not accumulated");
+  assert.equal(summary.engine.encodeMs.max, 6, "ekran encode ms max is wrong");
+  assert.equal(summary.engine.nacks, 7, "ekran counters must keep the latest value");
+  assert.equal(summary.engine.keyFrames, 2, "ekran counter dropped when a later row omits it");
+  assert.equal(summary.viewer.freezeMs, 120, "ekran viewer freeze ms missing");
+  assert.deepEqual(
+    [summary.viewer.cursorBadMessages, summary.viewer.cursorEvictedShapes, summary.viewer.silenceFilled],
+    [2, 1, 9],
+    "the page's own viewer counters (cursor, silence fill) are missing",
+  );
+  assert.equal(diag.accumulateEkranStats(null, [], []), null, "an empty stats event must leave the summary empty");
+  assert.ok(shared.includes("ekran?:"), "MediaDiagnosticsSummary lost the ekran field");
+  assert.ok(collector.includes("ekran: this.ekran"), "buildSummary no longer carries the ekran fields");
+  assert.ok(shared.includes("ekranCaps: EkranCaps | null"), "client lost ekranCaps");
+  assert.ok(Number(tsVersion[1]) >= 4, "ekran fields need schema v4");
+  console.log("summary includes ekran fields: ok");
 }
 
 console.log(

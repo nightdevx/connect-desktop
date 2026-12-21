@@ -144,8 +144,26 @@ export function GunlineBoard({
       }
     };
 
-    frameRef.current = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frameRef.current);
+    // The window keeps running hidden (backgroundThrottling is off for the
+    // voice session), so without this the run went on, and the GPU kept
+    // drawing it, while nobody could see it. Hidden pauses the run; back in
+    // view it resumes from where it was, with no catch-up step.
+    const onVisibilityChange = (): void => {
+      cancelAnimationFrame(frameRef.current);
+      if (document.visibilityState === "visible") {
+        last = performance.now();
+        frameRef.current = requestAnimationFrame(tick);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    if (document.visibilityState === "visible") {
+      frameRef.current = requestAnimationFrame(tick);
+    }
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      cancelAnimationFrame(frameRef.current);
+    };
   }, [ready]);
 
   useEffect(() => {

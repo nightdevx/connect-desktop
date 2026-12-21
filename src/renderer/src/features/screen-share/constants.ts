@@ -1,3 +1,4 @@
+import type { EkranCaps } from "@shared/media-diagnostics";
 import {
   estimateLadderBitrateBps,
   SCREEN_SHARE_MAX_ENCODINGS,
@@ -74,7 +75,73 @@ export const SCREEN_SHARE_QUALITY_OPTIONS: ScreenShareQualityOption[] = [
     resolution: "2160p",
     maxBitrateBps: 14_000_000,
   },
+  // Only on the own screen system, a 4K monitor and an engine that declares it
+  // (getVisibleScreenShareQualityOptions); LiveKit never gets it.
+  {
+    id: "ultra60",
+    label: "Ultra 60",
+    description: "2160p • 60 FPS",
+    frameRate: 60,
+    resolution: "2160p",
+    // shortcut: "Ultra" (2160p30, 14 Mbps) doubled for twice the pixel rate is 28 Mbps, capped at
+    // 25; the real ceiling comes from the quality bench, F3.11.
+    maxBitrateBps: 25_000_000,
+  },
 ];
+
+const ULTRA_60: ScreenShareQualityPreset = "ultra60";
+
+/** The preset the LiveKit path runs when "Ultra 60" was picked but the share fell back to it. */
+export const toLiveKitScreenShareQuality = (preset: ScreenShareQualityPreset): ScreenShareQualityPreset =>
+  preset === ULTRA_60 ? "ultra" : preset;
+
+/**
+ * Whether the engine says some hardware encoder takes 3840x2160 at 60 FPS. The
+ * probe's codec limits are what the engine declares, not a measurement; whether
+ * a size keeps up is seen while encoding. Fails closed: no probe, no entry.
+ */
+export const engineCanEncode2160p60 = (caps: EkranCaps | null): boolean =>
+  caps?.adapters.some(
+    (adapter) =>
+      !adapter.isSoftware &&
+      adapter.backends.some((backend) => {
+        const codecs = backend.available ? backend.caps?.codecs : null;
+        return (
+          Array.isArray(codecs) &&
+          codecs.some(
+            (codec: { maxW?: unknown; maxH?: unknown; maxFps?: unknown } | null) =>
+              Number(codec?.maxW) >= 3840 && Number(codec?.maxH) >= 2160 && Number(codec?.maxFps) >= 60,
+          )
+        );
+      }),
+  ) ?? false;
+
+export interface ScreenShareQualityContext {
+  /** Which way the share goes; only the own screen system ("ekran") can carry 2160p60. */
+  path: "ekran" | "livekit";
+  /** The monitor being shared, physical pixels; null for a window or when unknown. */
+  displaySizePx: { w: number; h: number } | null;
+  engineCaps: EkranCaps | null;
+  /** A preset that stays listed because it is the current choice of a share already running. */
+  keep?: ScreenShareQualityPreset;
+}
+
+/** The menu's presets: all of them, minus "Ultra 60" unless every condition for it holds. */
+export const getVisibleScreenShareQualityOptions = ({
+  path,
+  displaySizePx,
+  engineCaps,
+  keep,
+}: ScreenShareQualityContext): ScreenShareQualityOption[] => {
+  const show2160p60 =
+    keep === ULTRA_60 ||
+    (path === "ekran" &&
+      displaySizePx !== null &&
+      displaySizePx.w >= 3840 &&
+      displaySizePx.h >= 2160 &&
+      engineCanEncode2160p60(engineCaps));
+  return SCREEN_SHARE_QUALITY_OPTIONS.filter((option) => option.id !== ULTRA_60 || show2160p60);
+};
 
 export const DEFAULT_SCREEN_SHARE_QUALITY: ScreenShareQualityPreset = "balanced";
 

@@ -1,8 +1,6 @@
 import { useState } from "react";
-import { Alert, Button, Pagination, Select, Spin, Tooltip } from "antd";
-import { PageHeader } from "@/ui/page-header";
+import { Alert, Button, Pagination, Select, Tooltip } from "antd";
 import { GiftOutlined, ReloadOutlined, WarningOutlined } from "@ant-design/icons";
-import { useUiStore } from "@/store/ui-store";
 // Deliberately NOT workspace's getApiErrorMessage: the workspace shell imports
 // this feature, so importing back out of it would close a cycle that
 // check-architecture refuses.
@@ -51,12 +49,10 @@ export function FreeGamesMainPanel() {
     isRefreshing,
     refresh,
   } = useFreeGames();
-  const active = FREE_GAME_FILTERS.find((entry) => entry.id === filter);
 
-  // Odak draws the buckets as tabs over the grid (OdakFirsatlar.dc.html). The
+  // The buckets are tabs over the grid (OdakFirsatlar.dc.html). The
   // cards rise in one after another the first time the grid is drawn; another
   // bucket, store or page only fades its grid in.
-  const isOdak = useUiStore((state) => state.odakTheme);
   const gridKey = `${filter}:${store}:${page}`;
   const [firstGridKey] = useState(gridKey);
   const [gridChanged, setGridChanged] = useState(false);
@@ -93,86 +89,67 @@ export function FreeGamesMainPanel() {
 
   return (
     <div className="ct-free-games-panel">
-      {isOdak ? (
-        <header className="ct-free-games-head">
-          <div className="ct-odak-pill">
-            <h1>Ücretsiz Oyunlar</h1>
-          </div>
-          <div className="ct-odak-tabs" role="tablist" aria-label="Kategori">
-            {FREE_GAME_FILTERS.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                role="tab"
-                aria-selected={entry.id === filter}
-                className={entry.id === filter ? "active" : ""}
-                onClick={() => setFilter(entry.id)}
-                title={entry.description}
-              >
-                {entry.label} · {counts[entry.id]}
-              </button>
-            ))}
-          </div>
-          {/* At the far end, and still there when a narrow page wraps it
-              under the tabs. */}
-          <div className="ct-free-games-head-tools">
-            {storeSelect}
-            {snapshot.failedSources.length > 0 ? (
-              <Tooltip
-                title={`Şu kaynaklar yanıt vermedi: ${snapshot.failedSources
-                  .map((source) => SOURCE_LABELS[source])
-                  .join(", ")}. Liste eksik olabilir.`}
-              >
-                <span className="ct-free-games-head-warning">
-                  <WarningOutlined aria-hidden="true" />
-                  {snapshot.failedSources.length} kaynak yanıt vermedi
-                </span>
-              </Tooltip>
-            ) : null}
-            <span className="ct-free-games-head-updated">
-              Güncelleme: {formatFetchedAt(snapshot.fetchedAt, nowMs)}
-            </span>
-            <Tooltip title="Listeyi yenile">
-              <button
-                type="button"
-                className="ct-free-games-head-refresh"
-                aria-label="Listeyi yenile"
-                onClick={refresh}
-                disabled={isRefreshing}
-              >
-                <ReloadOutlined aria-hidden="true" />
-              </button>
+      <header className="ct-free-games-head">
+        <div className="ct-odak-pill">
+          <h1>Ücretsiz Oyunlar</h1>
+        </div>
+        <div className="ct-odak-tabs" role="tablist" aria-label="Kategori">
+          {FREE_GAME_FILTERS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              role="tab"
+              aria-selected={entry.id === filter}
+              className={entry.id === filter ? "active" : ""}
+              onClick={() => setFilter(entry.id)}
+              title={entry.description}
+            >
+              {entry.label} · {counts[entry.id]}
+            </button>
+          ))}
+        </div>
+        {/* At the far end, and still there when a narrow page wraps it
+            under the tabs. */}
+        <div className="ct-free-games-head-tools">
+          {storeSelect}
+          {snapshot.failedSources.length > 0 ? (
+            <Tooltip
+              title={`Şu kaynaklar yanıt vermedi: ${snapshot.failedSources
+                .map((source) => SOURCE_LABELS[source])
+                .join(", ")}. Liste eksik olabilir.`}
+            >
+              <span className="ct-free-games-head-warning">
+                <WarningOutlined aria-hidden="true" />
+                {snapshot.failedSources.length} kaynak yanıt vermedi
+              </span>
             </Tooltip>
-          </div>
-        </header>
-      ) : (
-        <PageHeader
-          className="ct-free-games-header"
-          title={active?.label ?? "Ücretsiz Oyunlar"}
-          description={active?.description}
-          actions={
-            <>
-              {storeSelect}
-              <span className="ct-stat-chip">{visibleOffers.length} oyun</span>
-            </>
-          }
-        />
-      )}
+          ) : null}
+          <span className="ct-free-games-head-updated">
+            Güncelleme: {formatFetchedAt(snapshot.fetchedAt, nowMs)}
+          </span>
+          <Tooltip title="Listeyi yenile">
+            <button
+              type="button"
+              className="ct-free-games-head-refresh"
+              aria-label="Listeyi yenile"
+              onClick={refresh}
+              disabled={isRefreshing}
+            >
+              <ReloadOutlined aria-hidden="true" />
+            </button>
+          </Tooltip>
+        </div>
+      </header>
 
       {errorMessage ? (
         <Alert type="error" showIcon title={errorMessage} className="ct-alert" />
       ) : null}
 
-      {query.isPending && snapshot.offers.length === 0 && isOdak ? (
+      {query.isPending && snapshot.offers.length === 0 ? (
         <div className="ct-free-games-grid" aria-busy="true" aria-label="Kampanyalar taranıyor">
           {Array.from({ length: 6 }, (_, index) => (
             <div key={index} className="ct-free-game-skeleton" aria-hidden="true" />
           ))}
-        </div>
-      ) : query.isPending && snapshot.offers.length === 0 ? (
-        <div className="ct-free-games-state">
-          <Spin />
-          <p>Kampanyalar taranıyor…</p>
         </div>
       ) : visibleOffers.length === 0 && !errorMessage ? (
         <div className="ct-free-games-state">
@@ -197,7 +174,7 @@ export function FreeGamesMainPanel() {
               ~350 titles, and rendering all of them would put 350 <img> tags
               against third-party CDNs on screen at once. */}
           <div
-            key={isOdak ? gridKey : undefined}
+            key={gridKey}
             className="ct-free-games-grid"
             data-intro={gridChanged ? undefined : ""}
             aria-busy={isRefreshing}

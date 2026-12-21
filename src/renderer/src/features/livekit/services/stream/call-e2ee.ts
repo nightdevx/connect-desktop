@@ -111,6 +111,9 @@ export const startCallEncryption = async (
   keyProvider: ExternalE2EEKeyProvider,
   callId: string,
   onState: (state: CallEncryptionState) => void,
+  // The same key, base64, for the screen engine's DM shares (it derives its
+  // own SFrame key from it). Never for the backend, the screen server or logs.
+  onKey?: (keyBase64: string) => void,
 ): Promise<() => void> => {
   await room.setE2EEEnabled(true);
   onState({ encrypted: false, safetyCode: null });
@@ -131,6 +134,7 @@ export const startCallEncryption = async (
       return;
     }
     await keyProvider.setKey(key);
+    onKey?.(toBase64(key));
     onState({ encrypted: true, safetyCode: await callSafetyCode(ownPublicKey, value) });
   };
 

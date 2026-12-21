@@ -1,5 +1,4 @@
 import { basename } from "node:path";
-import { net } from "electron";
 import * as Sentry from "@sentry/electron/utility";
 import { createStreamHost } from "./ipc/stream-host";
 import { SENTRY_DATA_COLLECTION } from "../shared/sentry-data-collection";
@@ -34,23 +33,9 @@ if (process.env.SENTRY_DSN && isPackaged) {
 const backendBaseUrl = process.argv[2] ?? "";
 const userAgent = process.argv[3] ?? "";
 
-// Whether the backend itself is answering, for StreamHub's 404 rule. Through
-// Chromium's network stack, like every other request the app makes.
-const backendAnswers = async (): Promise<boolean> => {
-  try {
-    const response = await net.fetch(new URL("/healthz", backendBaseUrl).toString(), {
-      signal: AbortSignal.timeout(5_000),
-    });
-    return response.ok && ((await response.json()) as { ok?: unknown }).ok === true;
-  } catch {
-    return false;
-  }
-};
-
 const handle = createStreamHost(
   backendBaseUrl,
   (reply) => process.parentPort.postMessage(reply),
-  backendAnswers,
   userAgent,
 );
 

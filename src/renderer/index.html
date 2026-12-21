@@ -1,5 +1,7 @@
 <!doctype html>
-<html lang="tr">
+<!-- data-odak points the design tokens at the Odak palette (odak-overlays.css).
+     It sits here, not in a script, so the first paint already has it. -->
+<html lang="tr" data-odak>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -36,7 +38,7 @@
          placeholder: a missing cover, never a broken layout. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; img-src 'self' data: connect-picture: https://klipy.com https://*.klipy.com https://cdn1.epicgames.com https://cdn2.epicgames.com https://www.gamerpower.com https://www.freetogame.com https://shared.fastly.steamstatic.com https://cdn.akamai.steamstatic.com; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; frame-src 'self' http://127.0.0.1:*; connect-src 'self' connect-picture: ws://localhost:5173 http://localhost:5173 ws://127.0.0.1:7880 http://127.0.0.1:7880 https: wss:"
+      content="default-src 'self'; img-src 'self' data: connect-picture: https://klipy.com https://*.klipy.com https://cdn1.epicgames.com https://cdn2.epicgames.com https://www.gamerpower.com https://www.freetogame.com https://shared.fastly.steamstatic.com https://cdn.akamai.steamstatic.com; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; frame-src 'self' http://127.0.0.1:*; connect-src 'self' connect-picture: ws://localhost:5173 http://localhost:5173 ws://127.0.0.1:7880 http://127.0.0.1:7880 ws://127.0.0.1:* https: wss:"
     />
     <title>Connect</title>
     <!-- No font host: Space Grotesk and JetBrains Mono ship with the app

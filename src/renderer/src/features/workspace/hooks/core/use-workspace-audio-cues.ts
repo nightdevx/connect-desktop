@@ -48,6 +48,18 @@ const MEMBER_LEFT_HOLD_MS = 300;
 // cue for each of those would be noise about something that fixed itself.
 const CONNECTION_LOST_HOLD_MS = 2_000;
 
+// Whether `userId` shares their screen. A share on the own screen system
+// (ekran) publishes nothing on LiveKit: a room's roster names it, and in a 1:1
+// call the peer's attribute carries its id.
+const isSharingScreen = (
+  userId: string,
+  media: ParticipantMediaMap[string] | undefined,
+  members: LobbyStateMember[],
+): boolean =>
+  Boolean(media?.screenAvailable) ||
+  Boolean(media?.ekranShareId) ||
+  members.some((member) => member.userId === userId && member.screenSharing && member.screenProvider === "ekran");
+
 export function useWorkspaceAudioCues({
   activeLobbyId,
   currentUserId,
@@ -132,7 +144,8 @@ export function useWorkspaceAudioCues({
     previousLobbyMembersRef.current = currentMembers;
   }, [activeLobbyId, currentUserId, lobbyMembers]);
 
-  // Camera and screen, straight off LiveKit.
+  // Camera and screen, straight off LiveKit (an engine share off the roster or
+  // the call attribute, isSharingScreen).
   //
   // Publications arrive as events, so this fires within a frame of somebody
   // going live rather than on the next roster snapshot. It reads screen
@@ -159,7 +172,7 @@ export function useWorkspaceAudioCues({
     for (const [userId, media] of Object.entries(remoteParticipantStreams)) {
       const state = {
         camera: Boolean(media.cameraEnabled),
-        screen: Boolean(media.screenAvailable),
+        screen: isSharingScreen(userId, media, lobbyMembers),
       };
       next.set(userId, state);
 
@@ -186,7 +199,7 @@ export function useWorkspaceAudioCues({
     }
 
     previousMediaRef.current = next;
-  }, [activeLobbyId, currentUserId, remoteParticipantStreams]);
+  }, [activeLobbyId, currentUserId, lobbyMembers, remoteParticipantStreams]);
 
   // What the watcher diff below needs to know without re-running on every
   // media or roster push.
@@ -267,7 +280,7 @@ export function useWorkspaceAudioCues({
       if (!isOwnShare && !viewers.includes(currentUserId)) {
         continue;
       }
-      if (!streamsRef.current[ownerUserId]?.screenAvailable) {
+      if (!isSharingScreen(ownerUserId, streamsRef.current[ownerUserId], membersRef.current)) {
         continue;
       }
       const stillHere = (userId: string): boolean =>

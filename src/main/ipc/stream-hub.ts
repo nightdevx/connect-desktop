@@ -1,5 +1,5 @@
 import WebSocket from "ws";
-import { CLIENT_FEATURES, DesktopApiError } from "../clients/base-client";
+import { getClientFeatures } from "../clients/base-client";
 import { awaitSocketOpen } from "./await-socket-open";
 import { LobbyList } from "./lobby-list";
 import { attachPictureUrls } from "../../shared/picture-urls";
@@ -8,9 +8,9 @@ import { STREAM_EVENT_CHANNELS, streamOfFrame, type StreamKind } from "./stream-
 export { STREAM_EVENT_CHANNELS, type StreamKind } from "./stream-frames";
 
 /**
- * What the hub and the per-stream sockets need of a window. In the stream host
+ * What the hub needs of a window. In the stream host
  * (stream-host.ts) this is the page's MessagePort, not its webContents: the
- * sockets live in a utility process, which has no webContents to send to.
+ * socket lives in a utility process, which has no webContents to send to.
  */
 export interface StreamSender {
   readonly id: number;
@@ -20,30 +20,13 @@ export interface StreamSender {
 }
 
 // The server pings every 20s and gives up on us after 40s of silence; this is
-// the backstop past both (see lobby-stream-manager.ts for how 35s went wrong).
+// the backstop past both (35s once proved too short).
 const WATCHDOG_MS = 50_000;
 // A stalled TCP connect or a proxy that never answers the upgrade fires no
 // event at all; without a deadline the start never settles.
 const HANDSHAKE_TIMEOUT_MS = 10_000;
 // How long a probed socket has to answer before it is taken for dead.
 export const PROBE_TIMEOUT_MS = 5_000;
-
-/**
- * The three per-stream managers, for a backend that predates /ws. Each keeps
- * its own socket; the hub only routes start, stop and probe to them.
- */
-export interface LegacyStreams {
-  start: (kind: StreamKind, sender: StreamSender, accessToken: string) => Promise<void>;
-  stop: (kind: StreamKind, senderId: number) => void;
-  probe: () => void;
-  stopAll: () => void;
-  /**
-   * Whether the backend itself is answering (GET /healthz). Only then is a 404
-   * from /ws "this backend has no /ws": with the backend down, during a deploy
-   * or an outage, the proxy in front of it answers 404 for every path.
-   */
-  backendAnswers: () => Promise<boolean>;
-}
 
 interface Session {
   sender: StreamSender;
@@ -77,14 +60,11 @@ interface Session {
 export class StreamHub {
   private readonly sessions = new Map<number, Session>();
   private readonly senderDestroyBound = new Set<number>();
-  // Set once a backend that is up answers /ws with 404: it predates the
-  // multiplexed socket, and the per-stream sockets are used for the rest of the
-  // process.
-  private legacyMode = false;
-
+  // Told by main (stream-host.ts); this process cannot run the screen probe
+  // behind "ekran-share", so until then the build's own list is used.
+  private features: string | null = null;
   public constructor(
     private readonly backendBaseUrl: string,
-    private readonly legacy: LegacyStreams,
     // The desktop's own User-Agent, which `ws` does not send by itself. The
     // backend reads the build's version from it at the upgrade: from
     // core.DesktopPictureURLVersion on, the socket's profile events carry
@@ -92,15 +72,7 @@ export class StreamHub {
     private readonly userAgent = "",
   ) {}
 
-  public isLegacy(): boolean {
-    return this.legacyMode;
-  }
-
   public async start(kind: StreamKind, sender: StreamSender, accessToken: string): Promise<void> {
-    if (this.legacyMode) {
-      return this.legacy.start(kind, sender, accessToken);
-    }
-
     const session = this.sessionFor(sender);
     session.wanted.add(kind);
 
@@ -116,43 +88,17 @@ export class StreamHub {
     }
 
     if (!session.opening) {
-      session.opening = this.open(session, accessToken)
-        .catch(async (error: unknown) => {
-          // Asked once per failed open, for every start waiting on it.
-          if (
-            error instanceof DesktopApiError &&
-            error.statusCode === 404 &&
-            (await this.legacy.backendAnswers())
-          ) {
-            this.legacyMode = true;
-            this.forget(session);
-          }
-          throw error;
-        })
-        .finally(() => {
-          session.opening = null;
-        });
+      session.opening = this.open(session, accessToken).finally(() => {
+        session.opening = null;
+      });
     }
 
-    try {
-      await session.opening;
-    } catch (error) {
-      if (this.legacyMode) {
-        // A backend without /ws. Hand every stream this window wants to the
-        // per-stream sockets; the other starts in flight land there too.
-        return this.legacy.start(kind, sender, accessToken);
-      }
-      // A 404 with the backend down is an outage like any other: the
-      // renderer's reconnect tries /ws again.
-      throw error;
-    }
+    // A failed open, a 404 from a proxy while the backend is down included, is
+    // an outage like any other: the renderer's reconnect tries /ws again.
+    await session.opening;
   }
 
   public stop(kind: StreamKind, senderId: number): void {
-    if (this.legacyMode) {
-      this.legacy.stop(kind, senderId);
-      return;
-    }
     const session = this.sessions.get(senderId);
     if (!session) {
       return;
@@ -163,11 +109,26 @@ export class StreamHub {
     }
   }
 
+  /**
+   * The feature list main says this client has. A live socket announced the old
+   * list at its upgrade, so a change drops them and the renderer reconnects
+   * with the new one (the room list resumes from its seq).
+   */
+  public setFeatures(features: string): void {
+    const changed = this.features !== null && this.features !== features;
+    this.features = features;
+    if (!changed) {
+      return;
+    }
+    for (const session of this.sessions.values()) {
+      session.socket?.terminate();
+    }
+  }
+
   public stopAll(): void {
     for (const session of [...this.sessions.values()]) {
       this.close(session);
     }
-    this.legacy.stopAll();
   }
 
   /**
@@ -179,10 +140,6 @@ export class StreamHub {
    * arrives to say so until the watchdog fires, 50 seconds later.
    */
   public probe(): void {
-    if (this.legacyMode) {
-      this.legacy.probe();
-      return;
-    }
     for (const session of this.sessions.values()) {
       const socket = session.socket;
       if (!socket || socket.readyState !== WebSocket.OPEN || session.probeTimer) {
@@ -212,9 +169,6 @@ export class StreamHub {
         const current = this.sessions.get(sender.id);
         if (current) {
           this.close(current);
-        }
-        for (const kind of Object.keys(STREAM_EVENT_CHANNELS) as StreamKind[]) {
-          this.legacy.stop(kind, sender.id);
         }
         this.senderDestroyBound.delete(sender.id);
       });
@@ -344,7 +298,7 @@ export class StreamHub {
         // Already gone.
       }
       // awaitSocketOpen carries the upgrade's HTTP status: 401 for the token
-      // refresh in withAccessToken, 404 for start() to fall back on.
+      // refresh in withAccessToken.
       throw error;
     }
   }
@@ -368,10 +322,6 @@ export class StreamHub {
     }
   }
 
-  private forget(session: Session): void {
-    this.sessions.delete(session.sender.id);
-  }
-
   private emit(session: Session, kind: StreamKind, payload: unknown): void {
     if (session.sender.isDestroyed()) {
       return;
@@ -385,7 +335,7 @@ export class StreamHub {
     url.pathname = "/ws";
     url.search = "";
     url.searchParams.set("access_token", accessToken);
-    url.searchParams.set("features", CLIENT_FEATURES);
+    url.searchParams.set("features", this.features ?? getClientFeatures());
     // The v2 room list (lobby-list.ts). A backend that predates it ignores
     // both and sends v1 snapshots, which LobbyList takes as they are.
     url.searchParams.set("proto", "2");

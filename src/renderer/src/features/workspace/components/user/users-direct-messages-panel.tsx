@@ -132,9 +132,6 @@ function CallQualityBars({ userId }: { userId: string }) {
   );
 }
 
-// Stable fallbacks for the optional media props below.
-const EMPTY_SPEAKER_IDS: string[] = [];
-const EMPTY_MEDIA_MAP: ParticipantMediaMap = {};
 const NO_ARRIVALS: ReadonlySet<string> = new Set();
 
 // "Mart 2025", for when an account was opened.
@@ -254,7 +251,6 @@ interface UsersDirectMessagesPanelProps {
   onSetRemoteParticipantCameraHidden?: (participantUserId: string, hidden: boolean) => void;
   onSetRemoteParticipantScreenAudioMuted?: (participantUserId: string, muted: boolean) => void;
   onSetRemoteParticipantScreenAudioVolume?: (participantUserId: string, volumePercent: number) => void;
-  activeSpeakerIds?: string[];
   avatarByUserId?: Record<string, string | null | undefined>;
   lobbyMembers?: LobbyStateMember[];
   /** Every room's roster, for the head count on Odak's "Şu an" card. */
@@ -336,7 +332,6 @@ export function UsersDirectMessagesPanel({
   onSetRemoteParticipantCameraHidden,
   onSetRemoteParticipantScreenAudioMuted,
   onSetRemoteParticipantScreenAudioVolume,
-  activeSpeakerIds,
   avatarByUserId,
   lobbyMembers,
   lobbyMembersById,
@@ -510,8 +505,6 @@ export function UsersDirectMessagesPanel({
     // Shared constants, not fresh literals: these are effect and memo inputs
     // downstream, and `|| []` on an absent prop hands them a new identity on every
     // render of this panel.
-    activeSpeakerIds: activeSpeakerIds ?? EMPTY_SPEAKER_IDS,
-    remoteParticipantStreams: remoteParticipantStreams ?? EMPTY_MEDIA_MAP,
     micEnabled: micEnabled || false,
     headphoneEnabled: headphoneEnabled || false,
     cameraEnabled: cameraEnabled || false,
@@ -726,13 +719,12 @@ export function UsersDirectMessagesPanel({
     });
   };
 
-  // Odak draws the thread as two columns of bubbles, with a line where the day
-  // changes and one author's run of messages held together. Display only: it
-  // reads the list, it does not change it.
-  const isOdak = useUiStore((state) => state.odakTheme);
+  // The thread is two columns of bubbles, with a line where the day changes
+  // and one author's run of messages held together. Display only: it reads the
+  // list, it does not change it.
   const threadShape = useMemo(
-    () => (isOdak ? shapeThread(directMessages, callLogInfo) : null),
-    [isOdak, directMessages, callLogInfo],
+    () => shapeThread(directMessages, callLogInfo),
+    [directMessages, callLogInfo],
   );
 
   // The messages that arrived while the thread was open, for their entrance.
@@ -899,7 +891,7 @@ export function UsersDirectMessagesPanel({
                 renderMessage={(message) => (
                   <DirectChatMessageRow
                     message={message}
-                    place={threadShape?.get(message.id)}
+                    place={threadShape.get(message.id)}
                     arrived={arrivals.ids.has(message.id)}
                     onArrived={handleArrived}
                     callLog={callLogInfo.get(message.id)}
@@ -1420,8 +1412,8 @@ export function UsersDirectMessagesPanel({
                         aria-label={`${selectedUser.displayName || selectedUser.username} kişisini ara`}
                         onClick={() => onInitiateCall(selectedUser)}
                       >
-                        {/* Odak spells the main action out, as its mock-up does. */}
-                        {isOdak && "Sesli ara"}
+                        {/* The main action is spelled out, as the mock-up does. */}
+                        Sesli ara
                       </Button>
                     </Tooltip>
                   )}
@@ -1513,15 +1505,11 @@ export function UsersDirectMessagesPanel({
                 </div>
               )}
 
-              {/* Odak puts the profile column beside the thread. */}
-              {isOdak ? (
-                <div className="ct-dm-body">
-                  {renderChatBox(false)}
-                  {profileAside}
-                </div>
-              ) : (
-                renderChatBox(false)
-              )}
+              {/* The profile column sits beside the thread. */}
+              <div className="ct-dm-body">
+                {renderChatBox(false)}
+                {profileAside}
+              </div>
             </>
           )}
 

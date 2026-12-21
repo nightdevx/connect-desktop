@@ -5,6 +5,19 @@ import { USER_RESTRICTION_IDS, type AdminRuntimeSettingsPatch, type UserRestrict
 import type { Bound, ContractDrift } from "../../shared/api-contracts";
 import type * as Auth from "../../shared/generated/auth";
 import type * as Chat from "../../shared/generated/chat";
+import type {
+  EkranTicket,
+  ScreenEngineProbePayload,
+  ScreenEngineStartSharePayload,
+  ScreenEngineStopSharePayload,
+  ScreenEngineTicketPayload,
+  ScreenEngineUnwatchPayload,
+  ScreenEngineViewerReportPayload,
+  ScreenEngineDecodeFailedPayload,
+  ScreenEngineDecodeCapsPayload,
+  ScreenEngineSelfPreviewPayload,
+  ScreenEngineWatchPayload,
+} from "../../shared/screen-engine-bridge";
 
 export const loginSchema = z.object({
   username: z.string().min(3).max(64),
@@ -726,3 +739,212 @@ type _DirectMessageBody = Bound<
   ContractDrift<z.output<typeof sendDirectMessageSchema>, Chat.SendLobbyMessageRequest, "peerUserId">
 >;
 type _EditMessageBody = Bound<ContractDrift<z.output<typeof messageEditSchema>, Chat.EditMessageRequest, "messageId">>;
+
+// --- screen engine bridge ----------------------------------------------------
+// The renderer is less trusted than main: every command is rebuilt from these
+// schemas (strict, so a field the engine does not know is an error, not
+// something passed on). Limits are generous; the engine checks the rest.
+
+const engineText = (max: number) => z.string().min(1).max(max);
+const engineId = engineText(64);
+const engineInt = (min: number, max: number) => z.number().int().min(min).max(max);
+const engineCount = z.number().int().min(0).max(1_000_000_000);
+
+const engineControlUrl = engineText(2048).refine((value) => {
+  try {
+    return ["ws:", "wss:"].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}, "controlUrl must be a ws or wss URL");
+
+const engineViewport = z
+  .object({
+    w: z.number().min(0).max(16384),
+    h: z.number().min(0).max(16384),
+    dpr: z.number().gt(0).max(16),
+    fullscreen: z.boolean(),
+    pip: z.boolean(),
+    refreshHz: z.number().gt(0).max(1000),
+  })
+  .strict();
+
+const engineSource = z.discriminatedUnion("kind", [
+  z
+    .object({
+      kind: z.literal("display"),
+      displayId: engineText(128),
+      rect: z
+        .object({
+          x: engineInt(-100_000, 100_000),
+          y: engineInt(-100_000, 100_000),
+          w: engineInt(1, 100_000),
+          h: engineInt(1, 100_000),
+        })
+        .strict(),
+    })
+    .strict(),
+  z.object({ kind: z.literal("window"), hwnd: z.string().regex(/^\d{1,20}$/) }).strict(),
+]);
+
+// The DM shared secret: base64 of exactly 32 bytes, the only length the engine takes.
+const engineE2eeKey = z
+  .string()
+  .regex(/^[A-Za-z0-9+/]{43}=$/)
+  .nullable()
+  .optional();
+
+export const screenEngineProbeSchema = z.object({ id: engineId.optional() }).strict();
+
+export const screenEngineStartShareSchema = z
+  .object({
+    id: engineId.optional(),
+    shareId: engineId,
+    ticket: engineText(4096),
+    controlUrl: engineControlUrl,
+    source: engineSource,
+    preset: z
+      .object({
+        width: engineInt(1, 8192),
+        height: engineInt(1, 8192),
+        fps: engineInt(1, 60),
+        maxBitrateKbps: engineInt(1, 200_000),
+      })
+      .strict(),
+    audio: z.boolean(),
+    roomKind: z.enum(["room", "call"]),
+    e2eeKey: engineE2eeKey,
+  })
+  .strict()
+  // A 1:1 share without its frame key would reach the server unencrypted end to end.
+  .refine((payload) => payload.roomKind !== "call" || !!payload.e2eeKey);
+
+export const screenEngineStopShareSchema = z.object({ id: engineId.optional(), shareId: engineId }).strict();
+
+const engineDecodeCaps = z
+  .array(
+    z
+      .object({
+        codec: z.enum(["h264", "hevc", "av1"]),
+        hw: z.boolean(),
+        maxW: engineInt(1, 16384),
+        maxH: engineInt(1, 16384),
+        maxFps: engineInt(1, 240),
+      })
+      .strict(),
+  )
+  .max(8);
+
+export const screenEngineWatchSchema = z
+  .object({
+    id: engineId.optional(),
+    shareId: engineId,
+    ticket: engineText(4096),
+    controlUrl: engineControlUrl,
+    e2eeKey: engineE2eeKey,
+    decode: engineDecodeCaps,
+    viewport: engineViewport,
+  })
+  .strict();
+
+export const screenEngineUnwatchSchema = screenEngineStopShareSchema;
+
+export const screenEngineViewerReportSchema = z
+  .object({
+    id: engineId.optional(),
+    shareId: engineId,
+    viewport: engineViewport,
+    decodeMsP95: z.number().min(0).max(100_000),
+    droppedFrames: engineCount,
+    freezes: engineCount,
+  })
+  .strict();
+
+export const screenEngineDecodeFailedSchema = z
+  .object({
+    id: engineId.optional(),
+    shareId: engineId,
+    stream: engineInt(0, 255),
+    frameNo: engineInt(0, 4_294_967_295),
+    reset: z.boolean(),
+  })
+  .strict();
+
+export const screenEngineDecodeCapsSchema = z
+  .object({ id: engineId.optional(), shareId: engineId, decode: engineDecodeCaps })
+  .strict();
+
+// The box is the shown element's size in device pixels; the engine clamps it to 1280x720.
+export const screenEngineSelfPreviewSchema = z
+  .object({
+    id: engineId.optional(),
+    shareId: engineId,
+    on: z.boolean(),
+    maxWidth: engineInt(0, 16384),
+    maxHeight: engineInt(0, 16384),
+  })
+  .strict();
+
+// A ticket request: a publish names the picked source and never a shareId (the
+// backend mints it); a watch names the share and no source.
+export const screenEngineTicketSchema = z
+  .object({
+    kind: z.enum(["publish", "watch"]),
+    room: z.object({ kind: z.enum(["lobby", "call"]), id: engineText(128) }).strict(),
+    shareId: engineId.regex(/^[A-Za-z0-9_-]+$/).optional(),
+    source: z.object({ id: engineText(256), displayId: engineText(128).nullable() }).strict().optional(),
+  })
+  .strict()
+  .refine(
+    (request) => (request.kind === "publish" ? !!request.source && !request.shareId : !!request.shareId && !request.source),
+    "a publish needs a source and no shareId; a watch needs a shareId and no source",
+  );
+
+// The backend's answer, checked before any of it reaches the engine.
+export const ekranTicketAnswerSchema = z.object({
+  ticket: engineText(4096),
+  controlUrl: engineControlUrl,
+  expiresAt: engineText(64),
+  shareId: engineId,
+});
+
+// The bridge payloads (screen-engine-bridge.ts) and these schemas, both ways:
+// a field added on one side only does not compile.
+type _ProbePayload = Bound<ContractDrift<z.output<typeof screenEngineProbeSchema>, ScreenEngineProbePayload>>;
+type _ProbeSchema = Bound<ContractDrift<ScreenEngineProbePayload, z.output<typeof screenEngineProbeSchema>>>;
+type _StartSharePayload = Bound<
+  ContractDrift<z.output<typeof screenEngineStartShareSchema>, ScreenEngineStartSharePayload>
+>;
+type _StartShareSchema = Bound<
+  ContractDrift<ScreenEngineStartSharePayload, z.output<typeof screenEngineStartShareSchema>>
+>;
+type _StopSharePayload = Bound<ContractDrift<z.output<typeof screenEngineStopShareSchema>, ScreenEngineStopSharePayload>>;
+type _StopShareSchema = Bound<ContractDrift<ScreenEngineStopSharePayload, z.output<typeof screenEngineStopShareSchema>>>;
+type _WatchPayload = Bound<ContractDrift<z.output<typeof screenEngineWatchSchema>, ScreenEngineWatchPayload>>;
+type _WatchSchema = Bound<ContractDrift<ScreenEngineWatchPayload, z.output<typeof screenEngineWatchSchema>>>;
+type _UnwatchPayload = Bound<ContractDrift<z.output<typeof screenEngineUnwatchSchema>, ScreenEngineUnwatchPayload>>;
+type _UnwatchSchema = Bound<ContractDrift<ScreenEngineUnwatchPayload, z.output<typeof screenEngineUnwatchSchema>>>;
+type _ViewerReportPayload = Bound<
+  ContractDrift<z.output<typeof screenEngineViewerReportSchema>, ScreenEngineViewerReportPayload>
+>;
+type _ViewerReportSchema = Bound<
+  ContractDrift<ScreenEngineViewerReportPayload, z.output<typeof screenEngineViewerReportSchema>>
+>;
+type _DecodeFailedPayload = Bound<
+  ContractDrift<z.output<typeof screenEngineDecodeFailedSchema>, ScreenEngineDecodeFailedPayload>
+>;
+type _DecodeFailedSchema = Bound<
+  ContractDrift<ScreenEngineDecodeFailedPayload, z.output<typeof screenEngineDecodeFailedSchema>>
+>;
+type _DecodeCapsPayload = Bound<ContractDrift<z.output<typeof screenEngineDecodeCapsSchema>, ScreenEngineDecodeCapsPayload>>;
+type _DecodeCapsSchema = Bound<ContractDrift<ScreenEngineDecodeCapsPayload, z.output<typeof screenEngineDecodeCapsSchema>>>;
+type _SelfPreviewPayload = Bound<
+  ContractDrift<z.output<typeof screenEngineSelfPreviewSchema>, ScreenEngineSelfPreviewPayload>
+>;
+type _SelfPreviewSchema = Bound<
+  ContractDrift<ScreenEngineSelfPreviewPayload, z.output<typeof screenEngineSelfPreviewSchema>>
+>;
+type _TicketPayload = Bound<ContractDrift<z.output<typeof screenEngineTicketSchema>, ScreenEngineTicketPayload>>;
+type _TicketSchema = Bound<ContractDrift<ScreenEngineTicketPayload, z.output<typeof screenEngineTicketSchema>>>;
+type _TicketAnswer = Bound<ContractDrift<z.output<typeof ekranTicketAnswerSchema>, EkranTicket>>;
+type _TicketAnswerSchema = Bound<ContractDrift<EkranTicket, z.output<typeof ekranTicketAnswerSchema>>>;

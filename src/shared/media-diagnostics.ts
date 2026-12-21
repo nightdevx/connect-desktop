@@ -4,8 +4,9 @@ import type {
   OutboundTrackStats,
   TransportStats,
 } from "./media-stats";
+import type { AdapterProbe, BackendProbe } from "./screen-engine-protocol";
 
-export const MEDIA_DIAGNOSTICS_SCHEMA_VERSION = 3;
+export const MEDIA_DIAGNOSTICS_SCHEMA_VERSION = 4;
 
 export interface MediaDiagnosticsStatsInput {
   at: number;
@@ -124,6 +125,42 @@ export interface MediaDiagnosticsPrefs {
   masterVolumePct: number;
 }
 
+/**
+ * What the screen engine's capability probe found, kept for the diagnostics.
+ * The adapters lose their LUID and name: the vendor and device ids say which
+ * card it was, and nothing here names the person.
+ */
+export type EkranProbeReason =
+  | "start-failed"
+  | "timeout"
+  | "send-failed"
+  | "unhealthy"
+  | "unsupported-os"
+  | "engine-missing"
+  | "engine-error";
+
+/**
+ * Why an encoder backend is unavailable, as a fixed code. The engine's own
+ * reason is free text (an HRESULT message, a driver error) and stays local.
+ */
+export type EkranBackendReason = "not-implemented" | "software-adapter" | "no-hardware-encoder" | "unavailable";
+
+export type EkranBackendCaps = Omit<BackendProbe, "reason"> & { reason: EkranBackendReason | null };
+
+export interface EkranCaps {
+  /** Whether this client said `ekran-share` at the time of the report. */
+  enabled: boolean;
+  windowsBuild: number;
+  /**
+   * Why the probe did not give a usable result; null when it did. A fixed code:
+   * the engine's or the system's own message can hold a path with the user's
+   * name, so it stays in the local log.
+   */
+  error: EkranProbeReason | null;
+  adapters: (Omit<AdapterProbe, "luid" | "name" | "backends"> & { backends: EkranBackendCaps[] })[];
+  software: EkranBackendCaps | null;
+}
+
 export interface MediaDiagnosticsClient {
   appVersion: string;
   platform: string;
@@ -147,6 +184,8 @@ export interface MediaDiagnosticsClient {
    * could take AV1 in hardware comes from here.
    */
   encodeCapabilities: Record<string, string> | null;
+  /** The screen engine's probe; null until it has run (or on a build without it). */
+  ekranCaps: EkranCaps | null;
   audioInputCount: number | null;
   audioOutputCount: number | null;
 }
@@ -274,6 +313,113 @@ export interface MediaDiagnosticsInboundVideoSummary {
   softwareDecoderSamples?: number;
 }
 
+/** The own screen-share engine's side of a session (schema v4). */
+export interface MediaDiagnosticsEkranEngineSummary {
+  encoder: string | null;
+  codec: string | null;
+  encodeMs: MediaDiagnosticsStat | null;
+  fps: MediaDiagnosticsStat | null;
+  bitrateBps: MediaDiagnosticsStat | null;
+  estimateBps: MediaDiagnosticsStat | null;
+  lossPct: MediaDiagnosticsStat | null;
+  fecPct: MediaDiagnosticsStat | null;
+  /** Cumulative counters: the latest value the engine reported. */
+  nacks: number;
+  ltrRecoveries: number;
+  keyFrames: number;
+}
+
+/** Viewer side; stays empty until the renderer reports decode numbers. */
+export interface MediaDiagnosticsEkranViewerSummary {
+  decodeMs: MediaDiagnosticsStat | null;
+  frameIntervalMs: MediaDiagnosticsStat | null;
+  freezeMs: number;
+  freezes: number;
+  /** Cursor messages the page could not use, and shapes pushed out of its cache (F5.5). */
+  cursorBadMessages: number;
+  cursorEvictedShapes: number;
+  /** Silent frames written into gaps of the share's sound (F5.4). */
+  silenceFilled: number;
+}
+
+export interface MediaDiagnosticsEkranSummary {
+  engine: MediaDiagnosticsEkranEngineSummary | null;
+  viewer: MediaDiagnosticsEkranViewerSummary | null;
+}
+
+const statNum = (row: Record<string, unknown>, key: string): number | null =>
+  typeof row[key] === "number" && Number.isFinite(row[key]) ? (row[key] as number) : null;
+
+const statStr = (row: Record<string, unknown>, key: string): string | null =>
+  typeof row[key] === "string" ? (row[key] as string) : null;
+
+/**
+ * Folds one engine `stats` event into the running ekran summary. Absent
+ * fields are skipped, so an engine that reports less still produces a summary.
+ */
+export const accumulateEkranStats = (
+  prev: MediaDiagnosticsEkranSummary | null,
+  shares: Record<string, unknown>[],
+  watches: Record<string, unknown>[],
+): MediaDiagnosticsEkranSummary | null => {
+  if (shares.length === 0 && watches.length === 0) {
+    return prev;
+  }
+  const next: MediaDiagnosticsEkranSummary = {
+    engine: prev?.engine ?? null,
+    viewer: prev?.viewer ?? null,
+  };
+  for (const row of shares) {
+    const e: MediaDiagnosticsEkranEngineSummary = next.engine ?? {
+      encoder: null,
+      codec: null,
+      encodeMs: null,
+      fps: null,
+      bitrateBps: null,
+      estimateBps: null,
+      lossPct: null,
+      fecPct: null,
+      nacks: 0,
+      ltrRecoveries: 0,
+      keyFrames: 0,
+    };
+    next.engine = {
+      encoder: statStr(row, "encoder") ?? e.encoder,
+      codec: statStr(row, "codec") ?? e.codec,
+      encodeMs: pushStat(e.encodeMs, statNum(row, "encodeMs")),
+      fps: pushStat(e.fps, statNum(row, "fps")),
+      bitrateBps: pushStat(e.bitrateBps, statNum(row, "bitrateBps")),
+      estimateBps: pushStat(e.estimateBps, statNum(row, "estimateBps")),
+      lossPct: pushStat(e.lossPct, statNum(row, "lossPct")),
+      fecPct: pushStat(e.fecPct, statNum(row, "fecPct")),
+      nacks: statNum(row, "nacks") ?? e.nacks,
+      ltrRecoveries: statNum(row, "ltrRecoveries") ?? e.ltrRecoveries,
+      keyFrames: statNum(row, "keyFrames") ?? e.keyFrames,
+    };
+  }
+  for (const row of watches) {
+    const v: MediaDiagnosticsEkranViewerSummary = next.viewer ?? {
+      decodeMs: null,
+      frameIntervalMs: null,
+      freezeMs: 0,
+      freezes: 0,
+      cursorBadMessages: 0,
+      cursorEvictedShapes: 0,
+      silenceFilled: 0,
+    };
+    next.viewer = {
+      decodeMs: pushStat(v.decodeMs, statNum(row, "decodeMs")),
+      frameIntervalMs: pushStat(v.frameIntervalMs, statNum(row, "frameIntervalMs")),
+      freezeMs: statNum(row, "freezeMs") ?? v.freezeMs,
+      freezes: statNum(row, "freezes") ?? v.freezes,
+      cursorBadMessages: statNum(row, "cursorBadMessages") ?? v.cursorBadMessages,
+      cursorEvictedShapes: statNum(row, "cursorEvictedShapes") ?? v.cursorEvictedShapes,
+      silenceFilled: statNum(row, "silenceFilled") ?? v.silenceFilled,
+    };
+  }
+  return next;
+};
+
 export interface MediaDiagnosticsSummary {
   durationMs: number;
   entries: number;
@@ -297,6 +443,8 @@ export interface MediaDiagnosticsSummary {
   verdicts: MediaDiagnosticsVerdict[];
   /** Absent from sessions recorded before the path was measured. */
   icePathSamples?: MediaDiagnosticsIcePathSamples;
+  /** Schema v4. Absent when no own-engine share or watch ran. */
+  ekran?: MediaDiagnosticsEkranSummary | null;
 }
 
 export interface MediaDiagnosticsSessionMeta {

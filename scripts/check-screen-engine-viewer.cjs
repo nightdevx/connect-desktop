@@ -1,0 +1,443 @@
+#!/usr/bin/env node
+// Self-check for the engine share viewer (src/renderer/src/features/
+// screen-engine/viewer/): decoding the engine's frames in the page.
+//
+//   - decoder config from codec: each engine codec maps to its one WebCodecs
+//     string with prefer-hardware and optimizeForLatency; audio and cursor
+//     frames are no video codec; a key frame's bitstream names its codec;
+//   - reports hw decode caps: the startup query asks prefer-hardware first
+//     and names the largest size; a codec only software decodes is hw false;
+//     a codec nothing decodes is left out;
+//   - recovers from decoder error: a late start skips deltas until a key
+//     frame; an error reports the frame with reset, drops deltas until a key
+//     frame (the gap reported once, each recovery frame again) and the key
+//     frame builds a new decoder; a full decode queue drops deltas until a
+//     key or recovery frame, reported once without reset; a stale label is
+//     corrected from the bitstream and reported once; a software-only cap
+//     opens with prefer-software, and a refused config retries once with
+//     no-preference before it counts; a codec that keeps failing is given up
+//     at the limit;
+//   - reports the viewport: a change (even a burst of resize steps) is reported
+//     once, within 500 ms, with the new size; decode time (p95), drops and
+//     freezes go out each second and count from the previous report.
+//
+// Built with Vite, as the other renderer checks are; WebCodecs is faked.
+//
+//   node scripts/check-screen-engine-viewer.cjs
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+
+const projectRoot = path.join(__dirname, "..");
+const viewerDir = path.join(projectRoot, "src/renderer/src/features/screen-engine/viewer");
+
+const buildViewer = async () => {
+  const { build } = await import("vite");
+  const cacheRoot = path.join(projectRoot, "node_modules", ".cache");
+  fs.mkdirSync(cacheRoot, { recursive: true });
+  const outDir = fs.mkdtempSync(path.join(cacheRoot, "ct-screen-engine-viewer-"));
+  try {
+    await build({
+      root: projectRoot,
+      logLevel: "error",
+      configFile: false,
+      resolve: { alias: { "@shared": path.join(projectRoot, "src/shared") } },
+      build: {
+        outDir,
+        emptyOutDir: true,
+        ssr: true,
+        lib: {
+          entry: {
+            codecs: path.join(viewerDir, "codecs.ts"),
+            decoder: path.join(viewerDir, "frame-decoder.ts"),
+            report: path.join(viewerDir, "viewer-report.ts"),
+          },
+          formats: ["es"],
+          fileName: (_format, name) => `${name}.mjs`,
+        },
+      },
+    });
+    const load = (name) => import(pathToFileURL(path.join(outDir, `${name}.mjs`)).href);
+    return { codecs: await load("codecs"), decoder: await load("decoder"), report: await load("report") };
+  } finally {
+    fs.rmSync(outDir, { recursive: true, force: true });
+  }
+};
+
+// Bitstream heads: H.264 SPS, HEVC VPS, AV1 temporal delimiter + sequence header.
+const H264_KEY = new Uint8Array([0, 0, 0, 1, 0x67, 0x64, 0, 0x34, 0, 0, 0, 1, 0x68, 0xee, 0, 0, 1, 0x65, 0x88]).buffer;
+const HEVC_KEY = new Uint8Array([0, 0, 0, 1, 0x40, 0x01, 0x0c, 0, 0, 0, 1, 0x42, 0x01, 0x01, 0, 0, 1, 0x26, 0x01]).buffer;
+const AV1_KEY = new Uint8Array([0x12, 0x00, 0x0a, 0x0b, 0x00, 0x00, 0x00]).buffer;
+const DELTA = new Uint8Array([0, 0, 0, 1, 0x41, 0x9a]).buffer;
+
+const cases = [];
+const test = (name, run) => cases.push({ name, run });
+
+test("decoder_config_from_codec", ({ codecs }) => {
+  const want = { h264: "avc1.640034", hevc: "hvc1.1.6.L153.B0", av1: "av01.0.13M.08" };
+  assert.deepEqual({ ...codecs.CODEC_STRINGS }, want);
+  for (const [codec, string] of Object.entries(want)) {
+    assert.deepEqual(codecs.decoderConfig(codec), {
+      codec: string,
+      hardwareAcceleration: "prefer-hardware",
+      optimizeForLatency: true,
+    });
+    assert.equal(codecs.isVideoCodec(codec), true);
+  }
+  for (const other of ["opus", "cursor", "vp9", "toString"]) {
+    assert.equal(codecs.isVideoCodec(other), false, other);
+  }
+  assert.equal(codecs.sniffCodec(H264_KEY), "h264");
+  assert.equal(codecs.sniffCodec(HEVC_KEY), "hevc");
+  assert.equal(codecs.sniffCodec(AV1_KEY), "av1");
+  assert.equal(codecs.sniffCodec(new Uint8Array([0, 0, 1, 0x65, 0x88, 0]).buffer), null, "IDR slice without SPS");
+  assert.equal(codecs.sniffCodec(new Uint8Array([0xff, 1, 2]).buffer), null);
+  assert.equal(codecs.sniffCodec(new ArrayBuffer(0)), null);
+});
+
+test("reports_hw_decode_caps", async ({ codecs }) => {
+  const asked = [];
+  const support = {
+    "avc1.640034/prefer-hardware/3840": true,
+    "hvc1.1.6.L153.B0/prefer-hardware/1920": true,
+    "av01.0.13M.08/prefer-software/3840": true,
+  };
+  const isConfigSupported = async (config) => {
+    asked.push(config);
+    assert.equal(config.optimizeForLatency, true);
+    return { supported: !!support[`${config.codec}/${config.hardwareAcceleration}/${config.codedWidth}`], config };
+  };
+  const caps = await codecs.queryDecodeCaps(isConfigSupported);
+  assert.deepEqual(caps, [
+    { codec: "h264", hw: true, maxW: 3840, maxH: 2160, maxFps: 60 },
+    { codec: "hevc", hw: true, maxW: 1920, maxH: 1080, maxFps: 60 },
+    { codec: "av1", hw: false, maxW: 3840, maxH: 2160, maxFps: 60 },
+  ]);
+  assert.equal(asked[0].hardwareAcceleration, "prefer-hardware", "hardware asked first");
+  assert.equal(asked.length, 1 + 2 + 3, "stops at the first supported answer");
+
+  // Nothing decodes (or the query throws): an empty list, never a rejection.
+  assert.deepEqual(await codecs.queryDecodeCaps(async () => ({ supported: false })), []);
+  assert.deepEqual(
+    await codecs.queryDecodeCaps(async () => {
+      throw new Error("gone");
+    }),
+    [],
+  );
+});
+
+test("recovers_from_decoder_error", ({ decoder: mod }) => {
+  let decoders = [];
+  const failed = [];
+  const givenUp = [];
+  const shown = [];
+  const createDecoder = (init) => {
+    const d = {
+      init,
+      state: "unconfigured",
+      decodeQueueSize: 0,
+      configs: [],
+      chunks: [],
+      configure: (config) => (d.configs.push(config), (d.state = "configured")),
+      decode: (chunk) => d.chunks.push(chunk),
+      close: () => (d.state = "closed"),
+      // An error closes a WebCodecs decoder before the callback runs.
+      breakDown: () => ((d.state = "closed"), init.error(new Error("decode error"))),
+      emit: () => {
+        const picture = { closed: false, close: () => (picture.closed = true) };
+        init.output(picture);
+        return picture;
+      },
+    };
+    decoders.push(d);
+    return d;
+  };
+  const makeDecoder = (deps = {}) =>
+    new mod.FrameDecoder({
+      createDecoder,
+      createChunk: (init) => init,
+      onFrame: (picture) => shown.push(picture),
+      decodeFailed: (stream, frameNo, reset) => failed.push([stream, frameNo, reset]),
+      codecFailed: (codec) => givenUp.push(codec),
+      ...deps,
+    });
+  const frame = (frameNo, kind, extra = {}) => ({
+    shareId: "s1",
+    stream: 1,
+    frameNo,
+    kind,
+    codec: "h264",
+    ptsUs: frameNo * 16_667,
+    data: kind === "key" ? H264_KEY : DELTA,
+    ...extra,
+  });
+  const types = (d) => d.chunks.map((c) => c.type);
+  let fd = makeDecoder();
+
+  // audio and cursor frames never reach a decoder
+  fd.push(frame(0, "key", { codec: "opus" }));
+  fd.push(frame(0, "delta", { codec: "cursor" }));
+  assert.equal(decoders.length, 0);
+
+  // late start: old deltas before the first key are skipped, the gap reported once
+  fd.push(frame(1, "delta"));
+  fd.push(frame(2, "delta"));
+  assert.deepEqual(failed, [[1, 1, true]]);
+  assert.equal(decoders.length, 0);
+  failed.length = 0;
+
+  fd.push(frame(3, "key"));
+  fd.push(frame(4, "delta"));
+  assert.equal(decoders.length, 1);
+  assert.deepEqual(decoders[0].configs[0], { codec: "avc1.640034", hardwareAcceleration: "prefer-hardware", optimizeForLatency: true });
+  assert.deepEqual(decoders[0].chunks.map((c) => [c.type, c.timestamp]), [["key", 50_001], ["delta", 66_668]]);
+  decoders[0].emit();
+  assert.equal(shown.length, 1);
+  assert.deepEqual(failed, []);
+
+  // the decoder falls behind: deltas dropped until a recovery frame, reported once without reset
+  decoders[0].decodeQueueSize = mod.MAX_DECODE_QUEUE + 1;
+  fd.push(frame(5, "delta"));
+  fd.push(frame(6, "delta"));
+  assert.deepEqual(failed, [[1, 5, false]]);
+  assert.deepEqual(types(decoders[0]), ["key", "delta"]);
+  decoders[0].decodeQueueSize = 0;
+  fd.push(frame(7, "delta"));
+  assert.deepEqual(types(decoders[0]), ["key", "delta"], "still waiting for a key or recovery frame");
+  fd.push(frame(8, "recovery"));
+  fd.push(frame(9, "delta"));
+  assert.deepEqual(types(decoders[0]), ["key", "delta", "delta", "delta"], "the recovery frame resyncs on the same decoder");
+  assert.equal(decoders.length, 1);
+  failed.length = 0;
+
+  // the error: reported with the last frame handed over and reset, deltas wait for a key
+  decoders[0].breakDown();
+  assert.deepEqual(failed, [[1, 9, true]]);
+  fd.push(frame(10, "delta"));
+  fd.push(frame(11, "delta"));
+  assert.deepEqual(failed, [[1, 9, true]], "the gap is already reported");
+  fd.push(frame(12, "recovery"));
+  assert.deepEqual(failed, [[1, 9, true], [1, 12, true]], "a recovery frame a new decoder cannot use is a miss");
+  fd.push(frame(13, "key"));
+  assert.equal(decoders.length, 2, "the key frame builds a new decoder");
+  assert.equal(decoders[1].configs[0].hardwareAcceleration, "prefer-hardware", "it had shown a picture: no fallback");
+  assert.deepEqual(types(decoders[1]), ["key"]);
+  fd.push(frame(14, "recovery"));
+  assert.deepEqual(types(decoders[1]), ["key", "delta"], "a recovery frame decodes as a delta");
+  // a picture of the broken decoder is dropped
+  const stale = decoders[0].emit();
+  assert.equal(stale.closed, true);
+  assert.equal(shown.length, 1);
+
+  // a codec change whose key frame still says h264: the bitstream wins, reported with reset
+  fd.push(frame(0, "key", { stream: 2, data: HEVC_KEY }));
+  assert.equal(decoders.length, 3);
+  assert.equal(decoders[2].configs[0].codec, "hvc1.1.6.L153.B0");
+  assert.deepEqual(failed.at(-1), [2, 0, true]);
+
+  // a synchronous decode throw is an error too
+  decoders[2].emit();
+  decoders[2].decode = () => {
+    throw new Error("bad chunk");
+  };
+  failed.length = 0;
+  fd.push(frame(1, "delta", { stream: 2, codec: "hevc" }));
+  assert.deepEqual(failed, [[2, 1, true]]);
+  assert.equal(decoders[2].state, "closed");
+
+  // hevc keeps failing without one picture: the first rebuild gets its
+  // no-preference try uncounted, then failures count up to the limit exactly
+  const hevcKey = (n) => fd.push(frame(n, "key", { stream: 2, codec: "hevc", data: HEVC_KEY }));
+  hevcKey(2);
+  assert.equal(decoders.at(-1).configs[0].hardwareAcceleration, "prefer-hardware");
+  decoders.at(-1).breakDown();
+  for (let n = 2; n <= mod.CODEC_FAILURE_LIMIT; n++) {
+    assert.deepEqual(givenUp, [], "not before the limit");
+    hevcKey(n + 1);
+    assert.equal(decoders.at(-1).configs[0].hardwareAcceleration, "no-preference");
+    decoders.at(-1).breakDown();
+  }
+  assert.deepEqual(givenUp, ["hevc"]);
+
+  // closed: nothing decodes, nothing is reported
+  const before = [decoders.length, failed.length];
+  fd.close();
+  fd.push(frame(9, "key", { stream: 3 }));
+  assert.deepEqual([decoders.length, failed.length], before);
+
+  // a software-only cap opens with prefer-software; a refusal before any picture
+  // retries with no-preference without counting toward the limit
+  decoders = [];
+  failed.length = 0;
+  fd = makeDecoder({ preference: (codec) => (codec === "av1" ? "prefer-software" : undefined) });
+  fd.push(frame(0, "key", { codec: "av1", data: AV1_KEY }));
+  assert.equal(decoders[0].configs[0].hardwareAcceleration, "prefer-software");
+  decoders[0].breakDown(); // NotSupportedError arrives through the error callback
+  assert.deepEqual(failed, [[1, 0, true]]);
+  for (let n = 1; n <= mod.CODEC_FAILURE_LIMIT; n++) {
+    fd.push(frame(n * 10, "key", { codec: "av1", data: AV1_KEY }));
+    assert.equal(decoders.at(-1).configs[0].hardwareAcceleration, "no-preference");
+    if (n < mod.CODEC_FAILURE_LIMIT) decoders.at(-1).breakDown();
+  }
+  assert.deepEqual(givenUp, ["hevc"], "the fallback try is not a failure");
+  decoders.at(-1).emit();
+  assert.equal(shown.length, 3, "the no-preference decoder shows pictures");
+
+  // configure throws: retried at once with no-preference, the key frame decodes
+  let throws = 0;
+  const throwingCreate = (init) => {
+    const d = createDecoder(init);
+    d.configure = (config) => {
+      d.configs.push(config);
+      if (throws > 0) {
+        throws -= 1;
+        throw new TypeError("refused");
+      }
+      d.state = "configured";
+    };
+    return d;
+  };
+  decoders = [];
+  failed.length = 0;
+  throws = 1;
+  fd = makeDecoder({ createDecoder: throwingCreate });
+  fd.push(frame(0, "key"));
+  assert.deepEqual(decoders.map((d) => d.configs[0].hardwareAcceleration), ["prefer-hardware", "no-preference"]);
+  assert.deepEqual(types(decoders[1]), ["key"]);
+  assert.deepEqual(failed, []);
+
+  // both refuse on a new, mislabeled stream: one report, with the new stream's
+  // own frame number, and the deltas after it wait for a key
+  decoders = [];
+  fd = makeDecoder({ createDecoder: throwingCreate });
+  fd.push(frame(500, "key"));
+  fd.push(frame(501, "delta"));
+  throws = 2;
+  fd.push(frame(3, "key", { stream: 6, data: HEVC_KEY }));
+  assert.equal(decoders.length, 3);
+  assert.deepEqual(failed, [[6, 3, true]]);
+  fd.push(frame(4, "delta", { stream: 6 }));
+  assert.deepEqual(failed, [[6, 3, true]]);
+});
+
+test("decoder_feeds_report_figures", ({ decoder: mod }) => {
+  let clock = 0;
+  let d;
+  const times = [];
+  const drops = [];
+  const freezes = [];
+  const fd = new mod.FrameDecoder({
+    createDecoder: (init) =>
+      (d = { init, state: "unconfigured", decodeQueueSize: 0, configure: () => (d.state = "configured"), decode: () => {}, close: () => (d.state = "closed") }),
+    createChunk: (init) => init,
+    onFrame: () => {},
+    decodeFailed: () => {},
+    codecFailed: () => {},
+    onDecodeTime: (ms) => times.push(ms),
+    onDrop: () => drops.push(1),
+    onFreeze: () => freezes.push(1),
+    now: () => clock,
+  });
+  const frame = (frameNo, kind) => ({ shareId: "s1", stream: 1, frameNo, kind, codec: "h264", ptsUs: frameNo * 1000, data: kind === "key" ? H264_KEY : DELTA });
+  fd.push(frame(1, "delta")); // before a key frame: dropped
+  assert.equal(drops.length, 1);
+  clock = 100;
+  fd.push(frame(2, "key"));
+  clock = 107;
+  d.init.output({ timestamp: 2000, close() {} });
+  assert.deepEqual(times, [7]);
+  d.decodeQueueSize = mod.MAX_DECODE_QUEUE + 1;
+  fd.push(frame(3, "delta"));
+  assert.deepEqual([drops.length, freezes.length], [2, 1]);
+  d.decodeQueueSize = 0;
+  d.state = "closed";
+  d.init.error(new Error("decode error"));
+  assert.equal(freezes.length, 2);
+});
+
+test("viewport_change_reported_within_500ms", ({ report }) => {
+  // A fake clock: timers fire in time order as it advances.
+  let now = 0;
+  let timers = [];
+  const setTimer = (fn, ms) => {
+    const t = { at: now + ms, fn };
+    timers.push(t);
+    return t;
+  };
+  const clearTimer = (t) => (timers = timers.filter((x) => x !== t));
+  const advance = (ms) => {
+    const end = now + ms;
+    for (;;) {
+      const next = timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!next) break;
+      timers = timers.filter((t) => t !== next);
+      now = next.at;
+      next.fn();
+    }
+    now = end;
+  };
+  let viewport = { w: 640, h: 360, dpr: 1, fullscreen: false, pip: false, refreshHz: 60 };
+  const sent = [];
+  const reporter = report.createViewerReporter({
+    readViewport: () => viewport,
+    send: (payload) => sent.push({ at: now, ...payload }),
+    setTimer,
+    clearTimer,
+  });
+
+  // a resize burst: one report, well within 500 ms of the first step, with the last size
+  advance(100);
+  for (let i = 1; i <= 20; i++) {
+    viewport = { ...viewport, w: 640 + i * 10 };
+    reporter.viewportChanged();
+    advance(5);
+  }
+  advance(400);
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].at - 100 <= 500, `reported ${sent[0].at - 100} ms after the change`);
+  assert.equal(sent[0].viewport.w, 840);
+
+  // fullscreen and PiP changes are reported the same way
+  const before = sent.length;
+  viewport = { ...viewport, fullscreen: true, refreshHz: 144 };
+  reporter.viewportChanged();
+  advance(500);
+  assert.equal(sent.length, before + 1);
+  assert.deepEqual([sent.at(-1).viewport.fullscreen, sent.at(-1).viewport.refreshHz], [true, 144]);
+
+  // the aggregate: p95 decode time, drops and freezes since the previous report
+  sent.length = 0;
+  for (let ms = 1; ms <= 20; ms++) reporter.decodeTime(ms);
+  reporter.drop();
+  reporter.drop();
+  reporter.freeze();
+  advance(report.REPORT_INTERVAL_MS);
+  assert.equal(sent.length, 1);
+  assert.deepEqual([sent[0].decodeMsP95, sent[0].droppedFrames, sent[0].freezes], [19, 2, 1]);
+  advance(report.REPORT_INTERVAL_MS);
+  assert.deepEqual([sent[1].decodeMsP95, sent[1].droppedFrames, sent[1].freezes], [0, 0, 0], "not cumulative");
+
+  // stopped: no more reports
+  reporter.stop();
+  reporter.viewportChanged();
+  advance(5000);
+  assert.equal(sent.length, 2);
+});
+
+const run = async () => {
+  const modules = await buildViewer();
+  for (const { name, run: body } of cases) {
+    await body(modules);
+    console.log(`  ok  ${name}`);
+  }
+  process.stdout.write("screen-engine-viewer self-check passed\n");
+};
+
+run().then(
+  () => process.exit(0),
+  (error) => {
+    process.stderr.write(`${error.stack || error}\n`);
+    process.exit(1);
+  },
+);

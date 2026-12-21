@@ -85,9 +85,10 @@ export const closePip = (): void => {
  * Put `source` in the PiP window. Must be called from a user gesture —
  * Chromium refuses otherwise, and the metadata wait below stays inside the
  * 5s transient-activation window because a live track produces metadata in
- * milliseconds.
+ * milliseconds. `release` runs when the window lets go of a MediaStream (an
+ * engine share's PiP copy stops drawing).
  */
-export const openPip = async (key: string, source: PipSource): Promise<void> => {
+export const openPip = async (key: string, source: PipSource, release?: () => void): Promise<void> => {
   const video = ensureElement();
   detachSource?.();
   detachSource = null;
@@ -97,6 +98,7 @@ export const openPip = async (key: string, source: PipSource): Promise<void> => 
     detachSource = () => source.detach(video);
   } else {
     video.srcObject = source;
+    detachSource = release ?? null;
   }
 
   // The source ending is the one case nothing else notices: the tile that

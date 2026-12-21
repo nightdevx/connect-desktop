@@ -37,7 +37,7 @@ import { conversationPreviewKey } from "./use-conversation-previews";
 import workspaceService from "../../services";
 import { getApiErrorMessage } from "../../workspace-utils";
 import { mentionsUser } from "../../mentions";
-import { SERVICE_RESTART_CLOSE_CODE } from "../core/backend-recovery";
+import { streamReconnect } from "../core/stream-reconnect";
 import {
   newClientNonce,
   pendingMessage,
@@ -46,28 +46,6 @@ import {
   withPendingMessages,
 } from "./pending-sends";
 import { toErrorMessage } from "@shared/error-message";
-
-const DIRECT_STREAM_RECONNECT_BASE_MS = 1_000;
-const DIRECT_STREAM_RECONNECT_MAX_MS = 10_000;
-const DIRECT_STREAM_RECONNECT_MAX_EXPONENT = 5;
-const DIRECT_STREAM_RECONNECT_JITTER_MAX_MS = 350;
-
-// The server restarting (close code 1012): at once, only the jitter.
-const getRestartReconnectDelayMs = (): number =>
-  Math.floor(Math.random() * DIRECT_STREAM_RECONNECT_JITTER_MAX_MS);
-
-const getDirectStreamReconnectDelayMs = (attempt: number): number => {
-  const baseDelay = Math.min(
-    DIRECT_STREAM_RECONNECT_MAX_MS,
-    DIRECT_STREAM_RECONNECT_BASE_MS *
-      2 ** Math.min(attempt, DIRECT_STREAM_RECONNECT_MAX_EXPONENT),
-  );
-
-  return (
-    baseDelay +
-    Math.floor(Math.random() * DIRECT_STREAM_RECONNECT_JITTER_MAX_MS)
-  );
-};
 
 interface UseDirectMessagesParams {
   currentUserId: string;
@@ -211,13 +189,9 @@ export const useDirectMessages = ({
   const [searchResults, setSearchResults] = useState<ChatMessage[] | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const lastTypingPingRef = useRef(0);
-  const streamWantedRef = useRef(false);
-  const reconnectTimerRef = useRef<number | null>(null);
-  const reconnectAttemptRef = useRef(0);
   // Whether the socket has dropped since the last successful connect. The first
   // connect of a session has nothing to backfill.
   const streamDroppedRef = useRef(false);
-  const reconnectInFlightRef = useRef(false);
   const selectedPeerWarnAtRef = useRef(0);
 
   const shouldEmitWarnStatus = (
@@ -233,82 +207,19 @@ export const useDirectMessages = ({
     return true;
   };
 
-  const clearReconnectTimer = (): void => {
-    if (reconnectTimerRef.current !== null) {
-      window.clearTimeout(reconnectTimerRef.current);
-      reconnectTimerRef.current = null;
-    }
-  };
-
-  const isBrowserOnline = (): boolean => {
-    if (typeof navigator === "undefined") {
-      return true;
-    }
-
-    return navigator.onLine;
-  };
-
   // One socket for every conversation. This used to fan out over the whole user
   // directory, opening (and independently reconnecting) a websocket per peer.
   const startDirectMessageStream = async (): Promise<boolean> => {
-    if (!streamWantedRef.current || reconnectInFlightRef.current) {
+    const result = await workspaceService.startDirectMessagesStream();
+    if (result.ok) {
       return true;
     }
 
-    reconnectInFlightRef.current = true;
-    try {
-      const result = await workspaceService.startDirectMessagesStream();
-      if (result.ok) {
-        reconnectAttemptRef.current = 0;
-        return true;
-      }
-
-      if (shouldEmitWarnStatus(selectedPeerWarnAtRef, 10_000)) {
-        setStatus("Mesajlara bağlanılamıyor, yeniden deneniyor.", "warn");
-      }
-
-      return false;
-    } finally {
-      reconnectInFlightRef.current = false;
-    }
-  };
-
-  const scheduleDirectStreamReconnect = (immediate = false, restart = false): void => {
-    if (!streamWantedRef.current) {
-      return;
+    if (shouldEmitWarnStatus(selectedPeerWarnAtRef, 10_000)) {
+      setStatus("Mesajlara bağlanılamıyor, yeniden deneniyor.", "warn");
     }
 
-    if (reconnectTimerRef.current !== null) {
-      return;
-    }
-
-    const delay = immediate
-      ? 0
-      : restart
-        ? getRestartReconnectDelayMs()
-        : getDirectStreamReconnectDelayMs(reconnectAttemptRef.current);
-
-    reconnectTimerRef.current = window.setTimeout(() => {
-      reconnectTimerRef.current = null;
-
-      if (!streamWantedRef.current) {
-        return;
-      }
-
-      if (!isBrowserOnline()) {
-        scheduleDirectStreamReconnect();
-        return;
-      }
-
-      void startDirectMessageStream().then((started) => {
-        if (started) {
-          return;
-        }
-
-        reconnectAttemptRef.current += 1;
-        scheduleDirectStreamReconnect();
-      });
-    }, delay);
+    return false;
   };
 
   const clearUnreadForPeer = (peerUserId: string): void => {
@@ -584,8 +495,7 @@ export const useDirectMessages = ({
       streamEvent.type === "stream-status" &&
       streamEvent.status === "connected"
     ) {
-      reconnectAttemptRef.current = 0;
-      clearReconnectTimer();
+      streamReconnect.connected();
 
       // Everything sent while the socket was down was missed: the stream
       // carries no backlog, and nothing else re-reads a conversation that is
@@ -611,7 +521,7 @@ export const useDirectMessages = ({
         console.error("[direct-messages] stream error:", streamEvent.message);
         setStatus("Mesaj bağlantısı koptu, yeniden bağlanılıyor.", "warn");
       }
-      scheduleDirectStreamReconnect();
+      streamReconnect.retry();
       return;
     }
 
@@ -622,10 +532,7 @@ export const useDirectMessages = ({
       streamDroppedRef.current = true;
       // No notice: the reconnect below is automatic, and the close detail is
       // the socket's own text ("websocket closed (1006)").
-      scheduleDirectStreamReconnect(
-        false,
-        streamEvent.code === SERVICE_RESTART_CLOSE_CODE,
-      );
+      streamReconnect.dropped(streamEvent.code);
     }
   };
 
@@ -901,38 +808,11 @@ export const useDirectMessages = ({
   // app moves in or out of a section that wants messages at all — not every
   // time the user directory changes.
   useEffect(() => {
-    streamWantedRef.current = true;
-
-    let cancelled = false;
-
-    void startDirectMessageStream().then((started) => {
-      if (cancelled || started) {
-        return;
-      }
-
-      reconnectAttemptRef.current += 1;
-      scheduleDirectStreamReconnect();
-    });
-
-    const handleOnline = (): void => {
-      if (!streamWantedRef.current) {
-        return;
-      }
-
-      reconnectAttemptRef.current = 0;
-      clearReconnectTimer();
-      scheduleDirectStreamReconnect(true);
-    };
-
-    window.addEventListener("online", handleOnline);
+    // The shared reconnect schedule starts it now and again after every drop.
+    const unregister = streamReconnect.register("dm", startDirectMessageStream);
 
     return () => {
-      cancelled = true;
-      window.removeEventListener("online", handleOnline);
-      reconnectAttemptRef.current = 0;
-      reconnectInFlightRef.current = false;
-      clearReconnectTimer();
-      streamWantedRef.current = false;
+      unregister();
       void workspaceService.stopDirectMessagesStream();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

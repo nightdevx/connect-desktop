@@ -19,6 +19,10 @@ export type StreamHostRequest =
   | { type: "stop"; kind: StreamKind; senderId: number }
   | { type: "stop-all" }
   | { type: "probe" }
+  // The feature list the sockets announce (?features=), sent when the host
+  // starts and again when it changes. The host cannot work it out itself: the
+  // screen engine's probe runs in main.
+  | { type: "features"; features: string }
   // The page's webContents is gone: its sockets close and its port is dropped.
   | { type: "sender-gone"; senderId: number };
 
