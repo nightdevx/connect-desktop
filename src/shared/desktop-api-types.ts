@@ -85,6 +85,7 @@ import type {
   ScreenEngineWatchPayload,
   ScreenEngineDecodeFailedPayload,
   ScreenEngineDecodeCapsPayload,
+  ScreenEngineSelfPreviewPayload,
 } from "./screen-engine-bridge";
 import type { EngineEvent, FrameChannelInfo } from "./screen-engine-protocol";
 
@@ -1117,6 +1118,7 @@ export interface DesktopApi {
   screenEngineFrameChannel: () => Promise<DesktopResult<FrameChannelInfo>>;
   screenEngineDecodeFailed: (payload: ScreenEngineDecodeFailedPayload) => Promise<DesktopResult<{ sent: true }>>;
   screenEngineDecodeCaps: (payload: ScreenEngineDecodeCapsPayload) => Promise<DesktopResult<{ sent: true }>>;
+  screenEngineSelfPreview: (payload: ScreenEngineSelfPreviewPayload) => Promise<DesktopResult<{ sent: true }>>;
   onScreenEngineEvent: (listener: (event: EngineEvent) => void) => () => void;
   onScreenEngineHealth: (listener: (health: ScreenEngineHealth) => void) => () => void;
   onHotkey: (listener: (event: DesktopHotkeyEvent) => void) => () => void;
@@ -1124,6 +1126,12 @@ export interface DesktopApi {
   onWindowStateChanged: (
     listener: (state: DesktopWindowState) => void,
   ) => () => void;
+  /**
+   * The window went on or off screen: shown and not minimised. Unlike
+   * document.visibilityState it also flips on minimise and on hiding to the
+   * tray (backgroundThrottling is off). Optional: an older preload lacks it.
+   */
+  onWindowShownChanged?: (listener: (shown: boolean) => void) => () => void;
   // Fired when the machine wakes from sleep. Every socket is dead by then and
   // nothing in the page can tell: window "online" does not fire on wake, nor on
   // a network handoff that keeps the interface up.

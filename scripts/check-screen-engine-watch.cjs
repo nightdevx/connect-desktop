@@ -23,6 +23,15 @@
 //   - hidden share reports smallest viewport: parked with a picture, or the
 //     window hidden, reports 0×0 at the lowest rate; a tile brings the real size
 //     back.
+//   - minimized window reports smallest viewport: main's window-shown signal
+//     (minimised or in the tray, which the page's visibility misses) reports
+//     0×0 and sends a report; shown again, the tile's size comes back.
+//   - own tile shows engine preview (F7.5b, self-preview.ts): nothing is asked
+//     of the engine until something shows the preview; a tile asks for it at
+//     its size in device pixels (capped 1280×720, coalesced), NV12 frames are
+//     drawn through a VideoFrame that is always closed, bad frames are dropped;
+//     a minimised window, or no tile and no PiP, turns it off; PiP keeps it on
+//     at the window's size; stop sends nothing more.
 //
 //   node scripts/check-screen-engine-watch.cjs
 const assert = require("node:assert/strict");
@@ -69,13 +78,18 @@ const buildWatch = async () => {
         emptyOutDir: true,
         ssr: true,
         lib: {
-          entry: { watch: path.join(engineDir, "ekran-watch.ts") },
+          entry: {
+            watch: path.join(engineDir, "ekran-watch.ts"),
+            "self-preview": path.join(engineDir, "self-preview.ts"),
+          },
           formats: ["es"],
           fileName: (_format, name) => `${name}.mjs`,
         },
       },
     });
-    return await import(pathToFileURL(path.join(outDir, "watch.mjs")).href);
+    const watch = await import(pathToFileURL(path.join(outDir, "watch.mjs")).href);
+    const self = await import(pathToFileURL(path.join(outDir, "self-preview.mjs")).href);
+    return { ...watch, ...self };
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
@@ -165,7 +179,17 @@ globalThis.Event = class {
   }
 };
 const canvases = [];
-globalThis.window = { devicePixelRatio: 1 };
+// Main's window-shown signal (window-shown.ts subscribes once, on first use).
+let windowShownListener = () => assert.fail("window-shown not subscribed");
+globalThis.window = {
+  devicePixelRatio: 1,
+  desktopApi: {
+    onWindowShownChanged: (listener) => {
+      windowShownListener = listener;
+      return () => undefined;
+    },
+  },
+};
 const docListeners = {};
 globalThis.document = {
   visibilityState: "visible",
@@ -456,6 +480,125 @@ test("hidden share reports smallest viewport", async ({ startEkranWatch }) => {
   assert.ok(changes.n > parked, "parking must send a report");
   assert.deepEqual(reader.read(), unseen);
   watch.stop();
+});
+
+test("minimized window reports smallest viewport", async ({ startEkranWatch }) => {
+  const fake = setup();
+  const watch = startEkranWatch({ shareId: "s_11", room: { kind: "lobby", id: "l1" }, e2eeKey: null, onEnded: () => undefined });
+  const { reader, changes } = readerOf(fake);
+  const video = videoOf();
+  video.videoWidth = 1920;
+  video.videoHeight = 1080;
+  watch.mount(new FakeNode("div"), "tile");
+  assert.equal(reader.read().w, 640);
+  const before = changes.n;
+  windowShownListener(false);
+  assert.ok(changes.n > before, "minimising the window must send a report");
+  assert.equal(document.visibilityState, "visible", "the page still says visible");
+  assert.deepEqual(reader.read(), { w: 0, h: 0, dpr: 1.25, fullscreen: false, pip: false, refreshHz: 1 });
+  windowShownListener(true);
+  assert.equal(reader.read().w, 640, "restoring the window reports the tile");
+  watch.stop();
+});
+
+test("own tile shows engine preview", async ({ startSelfPreview }) => {
+  const sent = [];
+  const timers = [];
+  const made = [];
+  let onFrame = null;
+  const preview = startSelfPreview("own_1", {
+    send: (payload) => sent.push(payload),
+    subscribe: (shareId, fn) => {
+      assert.equal(shareId, "own_1");
+      onFrame = fn;
+      return () => (onFrame = null);
+    },
+    setTimer: (fn) => timers.push(fn),
+    clearTimer: () => undefined,
+    createFrame: (data, init) => {
+      const frame = { data, init, closed: false, close: () => (frame.closed = true) };
+      made.push(frame);
+      return frame;
+    },
+  });
+  const tick = () => {
+    for (const fn of timers.splice(0)) fn();
+  };
+  const last = () => sent.at(-1);
+  const canvas = canvases.at(-1);
+  tick();
+  assert.deepEqual(sent, [], "nothing shows it: nothing is asked of the engine");
+  assert.equal(onFrame, null, "no frames are read while it is off");
+
+  window.devicePixelRatio = 1.5;
+  const host = new FakeNode("div");
+  host.clientWidth = 800;
+  host.clientHeight = 450;
+  const unmount = preview.mount(host, "ct-lobby-tile-video");
+  assert.equal(canvas.parent, host, "the tile shows the preview canvas");
+  assert.equal(canvas.className, "ct-lobby-tile-video", "with the tile's own video class");
+  assert.equal(sent.length, 0, "coalesced, not sent at once");
+  tick();
+  assert.deepEqual(sent, [{ shareId: "own_1", on: true, maxWidth: 1200, maxHeight: 675 }], "the tile's size in device pixels");
+
+  const nv12 = (w, h, extra = 0) => {
+    const data = new ArrayBuffer(4 + (w * h * 3) / 2 + extra);
+    const view = new DataView(data);
+    view.setUint16(0, w, true);
+    view.setUint16(2, h, true);
+    return data;
+  };
+  assert.equal(preview.hasPicture(), false);
+  onFrame({ shareId: "own_1", codec: "nv12", kind: "key", stream: 0, frameNo: 1, ptsUs: 77, data: nv12(64, 36) });
+  assert.equal(made.length, 1);
+  assert.deepEqual(made[0].init, { format: "NV12", codedWidth: 64, codedHeight: 36, timestamp: 77 });
+  assert.equal(made[0].data.byteLength, (64 * 36 * 3) / 2, "the picture without its size header");
+  assert.ok(made[0].closed, "every VideoFrame is closed");
+  assert.deepEqual([canvas.width, canvas.height], [64, 36]);
+  assert.equal(canvas.draws.at(-1).source, made[0], "the picture is drawn");
+  assert.equal(preview.hasPicture(), true);
+  for (const bad of [nv12(64, 36, 1), nv12(63, 36), nv12(2048, 2), new ArrayBuffer(3)]) {
+    onFrame({ shareId: "own_1", codec: "nv12", kind: "key", stream: 0, frameNo: 2, ptsUs: 78, data: bad });
+  }
+  onFrame({ shareId: "own_1", codec: "h264", kind: "key", stream: 0, frameNo: 3, ptsUs: 79, data: nv12(64, 36) });
+  assert.equal(made.length, 1, "frames it cannot trust are dropped");
+
+  host.clientWidth = 2560;
+  host.clientHeight = 1440;
+  document.dispatch("fullscreenchange");
+  tick();
+  assert.deepEqual(last(), { shareId: "own_1", on: true, maxWidth: 1280, maxHeight: 720 }, "fullscreen, capped at 1280×720");
+
+  windowShownListener(false);
+  tick();
+  assert.equal(last().on, false, "a minimised window turns it off");
+  assert.equal(onFrame, null);
+  windowShownListener(true);
+  tick();
+  assert.equal(last().on, true, "shown again, on again");
+
+  const count = sent.length;
+  unmount();
+  const unmountAgain = preview.mount(host, "ct-lobby-tile-video");
+  tick();
+  assert.equal(sent.length, count, "a tile rebuilt by a layout switch does not flap it");
+  unmountAgain();
+  tick();
+  assert.equal(last().on, false, "no tile and no PiP: off");
+
+  const pip = preview.pipStream();
+  const pipWindow = new FakeNode("pip-window");
+  pipWindow.width = 320;
+  pipWindow.height = 180;
+  document.dispatch("enterpictureinpicture", { target: { srcObject: pip.stream }, pictureInPictureWindow: pipWindow });
+  tick();
+  assert.deepEqual(last(), { shareId: "own_1", on: true, maxWidth: 480, maxHeight: 270 }, "PiP keeps it on at its size");
+  const before = sent.length;
+  preview.stop();
+  tick();
+  assert.equal(canvas.track.ended, 1, "stopping under an open PiP window closes it");
+  assert.equal(sent.length, before, "the share's end stops the engine side; stop sends nothing");
+  window.devicePixelRatio = 1;
 });
 
 const run = async () => {

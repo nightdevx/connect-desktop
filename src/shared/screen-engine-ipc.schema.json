@@ -14,7 +14,8 @@
         { "$ref": "#/$defs/unwatch" },
         { "$ref": "#/$defs/viewerReport" },
         { "$ref": "#/$defs/decodeFailed" },
-        { "$ref": "#/$defs/decodeCaps" }
+        { "$ref": "#/$defs/decodeCaps" },
+        { "$ref": "#/$defs/selfPreview" }
       ]
     },
     "event": {
@@ -181,6 +182,19 @@
         "id": { "$ref": "#/$defs/id" },
         "shareId": { "$ref": "#/$defs/shareId" },
         "decode": { "type": "array", "items": { "$ref": "#/$defs/codecCap" } }
+      }
+    },
+    "selfPreview": {
+      "type": "object",
+      "description": "The sharer's own preview (F7.5b): raw NV12 frames of a running share on the frame channel while on. maxWidth/maxHeight are clamped to 16-1280 x 16-720. Unknown or ended shareId: error invalid_command.",
+      "required": ["type", "shareId", "on", "maxWidth", "maxHeight"],
+      "properties": {
+        "type": { "const": "selfPreview" },
+        "id": { "$ref": "#/$defs/id" },
+        "shareId": { "$ref": "#/$defs/shareId" },
+        "on": { "type": "boolean" },
+        "maxWidth": { "$ref": "#/$defs/u32" },
+        "maxHeight": { "$ref": "#/$defs/u32" }
       }
     },
 

@@ -4,6 +4,7 @@ import type {
   EngineEvent,
   FrameChannelInfo,
   ProbeResultEvent,
+  SelfPreviewCommand,
   ShareSource,
   StartShareCommand,
   StopShareCommand,
@@ -27,6 +28,7 @@ export type ScreenEngineUnwatchPayload = Omit<UnwatchCommand, "type">;
 export type ScreenEngineViewerReportPayload = Omit<ViewerReportCommand, "type">;
 export type ScreenEngineDecodeFailedPayload = Omit<DecodeFailedCommand, "type">;
 export type ScreenEngineDecodeCapsPayload = Omit<DecodeCapsCommand, "type">;
+export type ScreenEngineSelfPreviewPayload = Omit<SelfPreviewCommand, "type">;
 
 /** attach(): the engine's health and whether this client says `ekran-share`. */
 export interface ScreenEngineAttachAnswer {

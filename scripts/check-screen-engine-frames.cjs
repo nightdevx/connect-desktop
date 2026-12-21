@@ -3,7 +3,7 @@
 // (src/shared/screen-engine-frames.ts, F5.2), against the layout the engine
 // writes (connect-ekran docs/engine-ipc.md, "Frame channel"):
 //
-//   - decodes every field: kind, codec (cursor too), stream, frameNo, a 48-bit
+//   - decodes every field: kind, codec (cursor and nv12 too), stream, frameNo, a 48-bit
 //     ptsUs, a UTF-8 shareId and the data, which is a copy of its own;
 //   - refuses what it cannot read: another version, unknown kind or codec, a
 //     message cut short, a shareId running past the end or not UTF-8;
@@ -46,9 +46,9 @@ const base = { kind: 2, codec: 1, stream: 3, frameNo: 0xdeadbeef, ptsUs: 0x1234_
     { shareId: "share-ä1", stream: 3, frameNo: 0xdeadbeef, kind: "recovery", codec: "hevc", ptsUs: 0x1234_5678_9abc, data: [1, 2, 3, 250] },
   );
   assert.notEqual(frame.data, message, "data must not alias the message");
-  const names = [["key", "h264"], ["delta", "av1"], ["key", "opus"], ["delta", "cursor"]];
+  const names = [["key", "h264"], ["delta", "av1"], ["key", "opus"], ["delta", "cursor"], ["key", "nv12"]];
   for (const [i, [kind, codec]] of names.entries()) {
-    const f = decodeEngineFrame(encode({ ...base, kind: kind === "key" ? 0 : 1, codec: [0, 2, 3, 4][i], data: [] }));
+    const f = decodeEngineFrame(encode({ ...base, kind: kind === "key" ? 0 : 1, codec: [0, 2, 3, 4, 5][i], data: [] }));
     assert.equal(f.kind, kind);
     assert.equal(f.codec, codec);
     assert.equal(f.data.byteLength, 0);
@@ -59,7 +59,7 @@ const base = { kind: 2, codec: 1, stream: 3, frameNo: 0xdeadbeef, ptsUs: 0x1234_
 {
   assert.equal(decodeEngineFrame(encode({ ...base, version: 2 })), null, "other version");
   assert.equal(decodeEngineFrame(encode({ ...base, kind: 3 })), null, "unknown kind");
-  assert.equal(decodeEngineFrame(encode({ ...base, codec: 5 })), null, "unknown codec");
+  assert.equal(decodeEngineFrame(encode({ ...base, codec: 6 })), null, "unknown codec");
   assert.equal(decodeEngineFrame(new ArrayBuffer(FRAME_HEADER_LEN - 1)), null, "cut short");
   assert.equal(decodeEngineFrame(encode({ ...base, data: [], idLen: 200 })), null, "shareId past the end");
   const bad = new Uint8Array(encode({ ...base, shareId: "ab", data: [] }));

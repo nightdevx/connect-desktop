@@ -131,6 +131,17 @@ export interface DecodeCapsCommand {
   decode: CodecCap[];
 }
 
+/** The sharer's own preview (F7.5b): raw NV12 pictures on the frame channel while on. */
+export interface SelfPreviewCommand {
+  type: "selfPreview";
+  id?: string;
+  shareId: string;
+  on: boolean;
+  /** The engine clamps the box to 16–1280 × 16–720. */
+  maxWidth: number;
+  maxHeight: number;
+}
+
 export type EngineCommand =
   | ProbeCommand
   | StartShareCommand
@@ -139,7 +150,8 @@ export type EngineCommand =
   | UnwatchCommand
   | ViewerReportCommand
   | DecodeFailedCommand
-  | DecodeCapsCommand;
+  | DecodeCapsCommand
+  | SelfPreviewCommand;
 
 // --- events (stdout) ---------------------------------------------------------
 

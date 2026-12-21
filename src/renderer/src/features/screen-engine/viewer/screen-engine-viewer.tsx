@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react";
 import type { EkranWatch } from "../ekran-watch";
 
 interface ScreenEngineViewerProps {
-  watch: EkranWatch;
+  /** A watched share, or the sharer's own preview (self-preview.ts). */
+  watch: Pick<EkranWatch, "mount">;
   /** The tile's own video class, so the picture looks like any other share's. */
   videoClassName: string;
 }

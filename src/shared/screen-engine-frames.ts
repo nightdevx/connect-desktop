@@ -5,6 +5,9 @@
 //
 //   version u8 | kind u8 | codec u8 | stream u8 | frameNo u32 | ptsUs u64 |
 //   shareIdLen u16 | shareId (UTF-8) | data
+//
+// codec 5 ("nv12") is the sharer's own preview (F7.5b): raw, not encoded;
+// data = width u16 | height u16 | Y plane | interleaved UV plane, rows packed.
 
 export const FRAME_FORMAT_VERSION = 1;
 export const FRAME_HEADER_LEN = 18;
@@ -16,13 +19,13 @@ export interface EngineFrame {
   stream: number;
   frameNo: number;
   kind: "key" | "delta" | "recovery";
-  codec: "h264" | "hevc" | "av1" | "opus" | "cursor";
+  codec: "h264" | "hevc" | "av1" | "opus" | "cursor" | "nv12";
   ptsUs: number;
   data: ArrayBuffer;
 }
 
 const KINDS: readonly EngineFrame["kind"][] = ["key", "delta", "recovery"];
-const CODECS: readonly EngineFrame["codec"][] = ["h264", "hevc", "av1", "opus", "cursor"];
+const CODECS: readonly EngineFrame["codec"][] = ["h264", "hevc", "av1", "opus", "cursor", "nv12"];
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
 /** null for a message this page cannot read (other version, unknown code, cut short). */

@@ -27,6 +27,7 @@ import {
   getLowerScreenShareQuality,
   toLiveKitScreenShareQuality,
 } from "@/features/screen-share";
+import { setOwnEkranShare } from "@/features/screen-engine";
 import { logLiveKitDebug } from "@/services/debug-log";
 import workspaceService from "../../services";
 import { useStreamPreviewPublisher } from "./use-stream-preview";
@@ -388,6 +389,8 @@ export const useScreenShareControls = ({
       // No setLobbyScreenSharing: the screen server tells the room, with the
       // provider viewers need to find the share.
       ekranShareIdRef.current = ticket.shareId;
+      // The own tile shows it from the engine's preview (F7.5b).
+      setOwnEkranShare(ticket.shareId);
       // A call has no roster: the peer finds the share by this attribute.
       if (route.roomKind === "call") {
         setCallAttribute(EKRAN_SHARE_ATTRIBUTE, ticket.shareId);
@@ -803,6 +806,7 @@ export const useScreenShareControls = ({
       // An engine share stops here too; the screen server tells the room.
       const shareId = ekranShareIdRef.current;
       ekranShareIdRef.current = null;
+      setOwnEkranShare(null);
       setCallAttribute(EKRAN_SHARE_ATTRIBUTE, null);
       if (shareId) {
         void screenEngineService.stopShare({ shareId });
@@ -818,6 +822,7 @@ export const useScreenShareControls = ({
       setCallAttribute(EKRAN_SHARE_ATTRIBUTE, null);
       const shareId = ekranShareIdRef.current;
       ekranShareIdRef.current = null;
+      setOwnEkranShare(null);
       if (shareId) {
         void screenEngineService.stopShare({ shareId });
       }
@@ -832,6 +837,7 @@ export const useScreenShareControls = ({
       screenEngineService.onEvent((event) => {
         if (event.type === "shareState" && event.state === "ended" && event.shareId === ekranShareIdRef.current) {
           ekranShareIdRef.current = null;
+          setOwnEkranShare(null);
           setScreenEnabled(false);
           patchLobbyMemberState(currentUserId, { screenSharing: false });
         }

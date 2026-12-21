@@ -101,6 +101,11 @@ if (process.platform === "win32") {
 }
 
 const WINDOW_STATE_EVENT_CHANNEL = "desktop:window-state-changed";
+// Whether the window is on screen: shown and not minimised. The page cannot
+// tell by itself: with backgroundThrottling off, document.visibilityState can
+// stay "visible" while the window is minimised or in the tray. The screen
+// engine's pictures (own preview, watched shares) stop or shrink on it.
+const WINDOW_SHOWN_EVENT_CHANNEL = "desktop:window-shown-changed";
 // Waking from sleep and moving between networks both leave every socket dead
 // with nothing to notice it: the renderer's only OS signal is window
 // online/offline, which does not fire for either. Recovery was incidental — a
@@ -169,6 +174,14 @@ const emitWindowState = (win: BrowserWindow): void => {
     isMaximized: win.isMaximized(),
     isVisible: win.isVisible(),
   });
+};
+
+const emitWindowShown = (win: BrowserWindow): void => {
+  if (win.isDestroyed()) {
+    return;
+  }
+
+  win.webContents.send(WINDOW_SHOWN_EVENT_CHANNEL, win.isVisible() && !win.isMinimized());
 };
 
 const showMainWindowFromTray = (): void => {
@@ -431,7 +444,9 @@ function createMainWindow(): BrowserWindow {
     if (getDesktopAppPreferences().minimizeToTray) {
       hideWindowToTray(win);
     }
+    emitWindowShown(win);
   });
+  win.on("restore", () => emitWindowShown(win));
 
   win.on("close", (event) => {
     // Saved on every close, including the one that only hides it to the tray.
@@ -460,11 +475,15 @@ function createMainWindow(): BrowserWindow {
   win.on("show", () => {
     syncTrayWithPreferences();
     emitWindowState(win);
+    emitWindowShown(win);
   });
 
   // The page puts the intro up while the window is hidden and plays it when
   // it shows again (App.tsx).
-  win.on("hide", () => emitWindowState(win));
+  win.on("hide", () => {
+    emitWindowState(win);
+    emitWindowShown(win);
+  });
 
   return win;
 }

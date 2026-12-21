@@ -30,7 +30,13 @@ import {
   useTrackPaused,
   type ParticipantConnectionQuality,
 } from "@/features/livekit";
-import { ScreenEngineViewer, useEkranPicture, useEkranWatch } from "@/features/screen-engine";
+import {
+  ScreenEngineViewer,
+  useEkranPicture,
+  useEkranWatch,
+  useSelfPreview,
+  useSelfPreviewPicture,
+} from "@/features/screen-engine";
 import { ScreenWatcherBadge } from "./lobby-screen-watchers";
 import { StreamPreviewImage } from "./stream-preview-image";
 import { useLobbyEmoteFlash } from "@/store/lobby-emote-flash";
@@ -149,7 +155,12 @@ function LobbyParticipantTileImpl({
   );
   const ekranPicture = useEkranPicture(ekranWatch);
   const ekranShown = ekranWatch !== null && ekranPicture;
-  const hasMedia = previewStream !== null || ekranShown;
+  // The own engine share shows the engine's preview (F7.5b). Like a LiveKit
+  // own share, the tile shows its video area at once, before the first picture.
+  const selfPreview = useSelfPreview(kind === "screen" && participant.isLocalUser);
+  const selfPicture = useSelfPreviewPicture(selfPreview);
+  const engineSurface = ekranWatch ?? selfPreview;
+  const hasMedia = previewStream !== null || ekranShown || selfPreview !== null;
 
   // A remote screen tile with nothing playing means the stream exists but this
   // viewer has not asked for it. Offer the button instead of a black rectangle.
@@ -180,7 +191,7 @@ function LobbyParticipantTileImpl({
   const [hasVideoTrack, setHasVideoTrack] = useState(false);
 
   const canUsePictureInPicture =
-    (ekranWatch ? ekranPicture : hasVideoTrack) && document.pictureInPictureEnabled;
+    (ekranWatch ? ekranPicture : selfPreview ? selfPicture : hasVideoTrack) && document.pictureInPictureEnabled;
 
   // Your own preview, while you are working in another app, is a video nobody
   // is looking at. The capture and the encode still run — viewers need them —
@@ -242,6 +253,9 @@ function LobbyParticipantTileImpl({
       // The window gets a copy with the cursor drawn in; closing it stops the copy.
       const copy = ekranWatch.pipStream();
       void openPip(pipKey, copy.stream, copy.release);
+    } else if (selfPreview) {
+      const own = selfPreview.pipStream();
+      void openPip(pipKey, own.stream, own.release);
     } else if (previewStream) {
       void openPip(pipKey, previewStream);
     }
@@ -282,7 +296,7 @@ function LobbyParticipantTileImpl({
       // already gone. The next run re-derives from the replacement.
       setIsFullscreen(false);
     };
-  }, [previewStream, ekranShown]);
+  }, [previewStream, ekranShown, selfPreview]);
 
   useEffect(() => {
     const videoElement = videoRef.current;
@@ -493,8 +507,8 @@ function LobbyParticipantTileImpl({
           className={`ct-lobby-video-container ${isFullscreen ? "fullscreen" : ""}`}
           onDoubleClick={handleDoubleClick}
         >
-          {ekranWatch ? (
-            <ScreenEngineViewer watch={ekranWatch} videoClassName="ct-lobby-tile-video" />
+          {engineSurface ? (
+            <ScreenEngineViewer watch={engineSurface} videoClassName="ct-lobby-tile-video" />
           ) : (
             <video
               ref={videoRef}

@@ -9,6 +9,7 @@ const DIRECT_MESSAGES_EVENT_CHANNEL = "desktop:direct-messages-event";
 const LOBBY_STREAM_EVENT_CHANNEL = "desktop:lobbies-stream-event";
 const USER_DIRECTORY_EVENT_CHANNEL = "desktop:user-directory-event";
 const WINDOW_STATE_EVENT_CHANNEL = "desktop:window-state-changed";
+const WINDOW_SHOWN_EVENT_CHANNEL = "desktop:window-shown-changed";
 const SYSTEM_RESUMED_EVENT_CHANNEL = "desktop:system-resumed";
 const UPDATE_EVENT_CHANNEL = "desktop:update-event";
 const SCREEN_ENGINE_EVENT_CHANNEL = "desktop:screen-engine-event";
@@ -367,6 +368,7 @@ const desktopApi: DesktopApi = {
   screenEngineFrameChannel: async () => ipcRenderer.invoke("desktop:screen-engine-frame-channel"),
   screenEngineDecodeFailed: async (payload) => ipcRenderer.invoke("desktop:screen-engine-decode-failed", payload),
   screenEngineDecodeCaps: async (payload) => ipcRenderer.invoke("desktop:screen-engine-decode-caps", payload),
+  screenEngineSelfPreview: async (payload) => ipcRenderer.invoke("desktop:screen-engine-self-preview", payload),
   onScreenEngineEvent: (listener) => subscribeScreenEngineEvent(listener),
   onScreenEngineHealth: (listener) => subscribeScreenEngineHealth(listener),
   onWindowStateChanged: (listener) => {
@@ -381,6 +383,17 @@ const desktopApi: DesktopApi = {
 
     return () => {
       ipcRenderer.removeListener(WINDOW_STATE_EVENT_CHANNEL, wrappedListener);
+    };
+  },
+  onWindowShownChanged: (listener) => {
+    const wrappedListener = (_event: Electron.IpcRendererEvent, shown: unknown) => {
+      listener(shown === true);
+    };
+
+    ipcRenderer.on(WINDOW_SHOWN_EVENT_CHANNEL, wrappedListener);
+
+    return () => {
+      ipcRenderer.removeListener(WINDOW_SHOWN_EVENT_CHANNEL, wrappedListener);
     };
   },
   setPresence: async (payload) =>

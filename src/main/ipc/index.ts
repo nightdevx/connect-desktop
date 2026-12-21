@@ -239,6 +239,7 @@ const IPC_INVOKE_CHANNELS = [
   "desktop:screen-engine-frame-channel",
   "desktop:screen-engine-decode-failed",
   "desktop:screen-engine-decode-caps",
+  "desktop:screen-engine-self-preview",
 ] as const;
 
 const clearIpcInvokeHandlers = (): void => {

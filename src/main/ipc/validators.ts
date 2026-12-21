@@ -15,6 +15,7 @@ import type {
   ScreenEngineViewerReportPayload,
   ScreenEngineDecodeFailedPayload,
   ScreenEngineDecodeCapsPayload,
+  ScreenEngineSelfPreviewPayload,
   ScreenEngineWatchPayload,
 } from "../../shared/screen-engine-bridge";
 
@@ -873,6 +874,17 @@ export const screenEngineDecodeCapsSchema = z
   .object({ id: engineId.optional(), shareId: engineId, decode: engineDecodeCaps })
   .strict();
 
+// The box is the shown element's size in device pixels; the engine clamps it to 1280x720.
+export const screenEngineSelfPreviewSchema = z
+  .object({
+    id: engineId.optional(),
+    shareId: engineId,
+    on: z.boolean(),
+    maxWidth: engineInt(0, 16384),
+    maxHeight: engineInt(0, 16384),
+  })
+  .strict();
+
 // A ticket request: a publish names the picked source and never a shareId (the
 // backend mints it); a watch names the share and no source.
 export const screenEngineTicketSchema = z
@@ -926,6 +938,12 @@ type _DecodeFailedSchema = Bound<
 >;
 type _DecodeCapsPayload = Bound<ContractDrift<z.output<typeof screenEngineDecodeCapsSchema>, ScreenEngineDecodeCapsPayload>>;
 type _DecodeCapsSchema = Bound<ContractDrift<ScreenEngineDecodeCapsPayload, z.output<typeof screenEngineDecodeCapsSchema>>>;
+type _SelfPreviewPayload = Bound<
+  ContractDrift<z.output<typeof screenEngineSelfPreviewSchema>, ScreenEngineSelfPreviewPayload>
+>;
+type _SelfPreviewSchema = Bound<
+  ContractDrift<ScreenEngineSelfPreviewPayload, z.output<typeof screenEngineSelfPreviewSchema>>
+>;
 type _TicketPayload = Bound<ContractDrift<z.output<typeof screenEngineTicketSchema>, ScreenEngineTicketPayload>>;
 type _TicketSchema = Bound<ContractDrift<ScreenEngineTicketPayload, z.output<typeof screenEngineTicketSchema>>>;
 type _TicketAnswer = Bound<ContractDrift<z.output<typeof ekranTicketAnswerSchema>, EkranTicket>>;

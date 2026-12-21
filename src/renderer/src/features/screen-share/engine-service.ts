@@ -6,6 +6,7 @@ import type {
   ScreenEngineDecodeFailedPayload,
   ScreenEngineHealth,
   ScreenEngineProbePayload,
+  ScreenEngineSelfPreviewPayload,
   ScreenEngineStartSharePayload,
   ScreenEngineStopSharePayload,
   ScreenEngineTicket,
@@ -58,7 +59,8 @@ const call = <P, T = { sent: true }>(
     | "screenEngineViewerReport"
     | "screenEngineFrameChannel"
     | "screenEngineDecodeFailed"
-    | "screenEngineDecodeCaps",
+    | "screenEngineDecodeCaps"
+    | "screenEngineSelfPreview",
   payload?: P,
 ): Promise<DesktopResult<T>> => {
   const fn = window.desktopApi[name] as ((payload?: P) => Promise<DesktopResult<T>>) | undefined;
@@ -79,6 +81,8 @@ export const screenEngineService = {
   viewerReport: (payload: ScreenEngineViewerReportPayload) => call("screenEngineViewerReport", payload),
   decodeFailed: (payload: ScreenEngineDecodeFailedPayload) => call("screenEngineDecodeFailed", payload),
   decodeCaps: (payload: ScreenEngineDecodeCapsPayload) => call("screenEngineDecodeCaps", payload),
+  /** The sharer's own preview on the frame channel (F7.5b). */
+  selfPreview: (payload: ScreenEngineSelfPreviewPayload) => call("screenEngineSelfPreview", payload),
 
   /** The engine's frame channel (port and token); starts the engine. */
   frameChannel: () => call<never, FrameChannelInfo>("screenEngineFrameChannel"),

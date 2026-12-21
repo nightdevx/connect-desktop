@@ -8,6 +8,7 @@ import { startCursorOverlay } from "./viewer/cursor-overlay";
 import { ScreenAudio } from "./viewer/screen-audio";
 import { startViewerSession } from "./viewer/viewer-session";
 import { watchViewport } from "./viewer/viewer-viewport";
+import { onWindowShownChange, windowShown } from "./window-shown";
 
 // One watched engine share (F7.5): the watch on the engine, the picture, the
 // cursor and the sound. It lives as long as the viewer watches, not as long as
@@ -171,15 +172,15 @@ export function startEkranWatch(options: EkranWatchOptions): EkranWatch {
       viewportChanged();
     }
   };
-  const onVisibility = (): void => viewportChanged();
+  // Minimised or in the tray too, which the page's own visibility misses.
+  const offShown = onWindowShownChange(() => viewportChanged());
   document.addEventListener("enterpictureinpicture", onEnterPip, true);
-  document.addEventListener("visibilitychange", onVisibility);
   const shownViewport = (viewport: Viewport): Viewport => {
     if (pipWindow) {
       return { ...viewport, w: Math.round(pipWindow.width), h: Math.round(pipWindow.height), fullscreen: false, pip: true };
     }
     // Parked with a picture: no tile shows it (a waiting tile mounts it on the first picture).
-    if (document.visibilityState === "hidden" || (host === null && video.videoWidth > 0)) {
+    if (!windowShown() || (host === null && video.videoWidth > 0)) {
       return { ...viewport, ...UNSEEN_VIEWPORT };
     }
     return viewport;
@@ -293,7 +294,7 @@ export function startEkranWatch(options: EkranWatchOptions): EkranWatch {
     stopped = true;
     offEvents();
     document.removeEventListener("enterpictureinpicture", onEnterPip, true);
-    document.removeEventListener("visibilitychange", onVisibility);
+    offShown();
     if (watching) {
       awaitEnd(shareId);
       void screenEngineService.unwatch({ shareId });

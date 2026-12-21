@@ -101,7 +101,7 @@ const run = async () => {
     (m) => m[1],
   );
   assert.deepEqual([...handlers.keys()].sort(), listed.sort(), "registered channels equal the listed ones");
-  assert.equal(listed.length, 11);
+  assert.equal(listed.length, 12);
   assert.ok(indexSource.includes("registerScreenEngineHandlers();"), "registerIpcHandlers calls it");
 
   // untrusted sender
@@ -147,6 +147,8 @@ const run = async () => {
     ["decode-failed", { id: "f1", shareId: "s1", stream: 0, frameNo: 0, reset: false }, "decodeFailed"],
     ["decode-caps", { shareId: "s1", decode: watch.decode }, "decodeCaps"],
     ["decode-caps", { id: "d1", shareId: "s1", decode: [] }, "decodeCaps"],
+    ["self-preview", { shareId: "s1", on: true, maxWidth: 1280, maxHeight: 720 }, "selfPreview"],
+    ["self-preview", { id: "v1", shareId: "s1", on: false, maxWidth: 0, maxHeight: 0 }, "selfPreview"],
   ];
   for (const [name, payload, type] of cases) {
     engine.sent.length = 0;
@@ -202,6 +204,10 @@ const run = async () => {
     ["decode-failed", { shareId: "s1", stream: 1, frameNo: 1, reset: "yes" }],
     ["decode-caps", { shareId: "s1", decode: [{ codec: "opus", hw: false, maxW: 1, maxH: 1, maxFps: 1 }] }],
     ["decode-caps", { shareId: "s1", decode: watch.decode, extra: 1 }],
+    ["self-preview", { shareId: "s1", on: "yes", maxWidth: 1, maxHeight: 1 }],
+    ["self-preview", { shareId: "s1", on: true, maxWidth: -1, maxHeight: 1 }],
+    ["self-preview", { shareId: "s1", on: true, maxWidth: 1.5, maxHeight: 1 }],
+    ["self-preview", { shareId: "s1", on: true, maxWidth: 1 }],
   ];
   for (const [name, payload] of bad) {
     const label = `${name} ${JSON.stringify(payload)}`.slice(0, 90);
