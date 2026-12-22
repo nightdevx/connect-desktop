@@ -7,13 +7,19 @@ import { CODEC_FAILURE_LIMIT } from "./frame-decoder";
 // capture clock, so the sound follows the picture on screen: a frame enters
 // the loop when the shown picture is one loop latency before it, and while a
 // share has sound its pictures wait that same latency (plan: "görüntü aynı
-// kadar bekletilir").
+// kadar bekletilir"). That latency changes and sound stops and comes back; the
+// wait follows slowly (holdMs), or every change would be a hitch in the picture.
 
 /** The plan's sync bound: sound within ±40 ms of the picture. */
 export const AV_SYNC_TOLERANCE_MS = 40;
 /** The loop's latency until its stats say otherwise (F0.11: ~35–40 ms). */
 export const DEFAULT_LOOP_LATENCY_MS = 40;
-export const MAX_LOOP_LATENCY_MS = 200;
+/** Pictures wait at most this long: what MAX_HELD_PICTURES carries at 60 fps. Beyond, the sound is a little late. */
+export const MAX_HOLD_MS = 80;
+/** Sound and picture this close are in step: the wait stays as it is. */
+export const HOLD_SLACK_MS = 20;
+/** The wait changes by at most this share of real time: a few single pictures, not a visible stop or jump. */
+export const HOLD_SLEW = 0.03;
 /** Sound this recent: the share has sound, and pictures wait for it. */
 export const AUDIO_ACTIVE_MS = 1_000;
 /** A timestamp this far from the picture's is another timeline (a restart), not lag: played as it comes. */
@@ -71,16 +77,16 @@ export class AvSync {
 
   /**
    * Milliseconds until a sound frame of `ptsUs` should enter the loop so it is
-   * heard with its picture; negative: late. null: no picture to follow (none
-   * shown yet, or another timeline), play it now.
+   * heard with its picture, which waits `holdMs`; negative: late. null: no
+   * picture to follow (none shown yet, or another timeline), play it now.
    */
-  audioWait(ptsUs: number, nowMs: number, loopMs: number): number | null {
+  audioWait(ptsUs: number, nowMs: number, holdMs: number): number | null {
     if (!this.anchor) {
       return null;
     }
     // A still screen sends no pictures; the clock runs on from the last one.
     const pictureUs = this.anchor.ptsUs + (nowMs - this.anchor.atMs) * 1000;
-    const wait = (ptsUs - pictureUs) / 1000 - loopMs;
+    const wait = (ptsUs - pictureUs) / 1000 - holdMs;
     return Math.abs(wait) > RESYNC_MS ? null : wait;
   }
 }
@@ -120,6 +126,11 @@ export interface ScreenAudioStats {
   silenceFilled: number;
 }
 
+interface QueuedSound {
+  data: AudioData;
+  ptsUs: number;
+}
+
 interface HeldPicture {
   picture: VideoFrame;
   at: number;
@@ -135,11 +146,19 @@ export class ScreenAudio {
   private decoder: AudioDecoderLike | null = null;
   // Decoder failures without one frame out; at the limit this share stays silent.
   private failures = 0;
-  private queue: AudioData[] = [];
+  // pts of the frames inside the decoder. Its output is numbered on from its first frame, so after a
+  // hole (silence, a lost frame) that number is too early; frames come out in order, one for one.
+  private decoding: number[] = [];
+  private queue: QueuedSound[] = [];
   private held: HeldPicture[] = [];
   private audioTimer: unknown = null;
   private pictureTimer: unknown = null;
   private lastAudioAt = Number.NEGATIVE_INFINITY;
+  // How long pictures wait for the sound now, and when that was last worked out.
+  private hold = 0;
+  private holdAt = 0;
+  // The share had sound while a picture came.
+  private sounded = false;
   // pts of the first late frame skipped in a row.
   private catchUpFrom: number | null = null;
   private gain = 1;
@@ -176,6 +195,7 @@ export class ScreenAudio {
     }
     // Every Opus frame stands alone.
     const init: EncodedAudioChunkInit = { type: "key", timestamp: frame.ptsUs, data: frame.data };
+    this.decoding.push(frame.ptsUs);
     try {
       decoder.decode(this.deps.createChunk ? this.deps.createChunk(init) : new EncodedAudioChunk(init));
     } catch {
@@ -183,15 +203,14 @@ export class ScreenAudio {
     }
   }
 
-  /** A decoded picture on its way to `show`; while the share has sound it waits the loop's latency. */
+  /** A decoded picture on its way to `show`; while the share has sound it waits about the loop's latency. */
   showPicture(picture: VideoFrame, show: (picture: VideoFrame) => void): void {
     if (this.closed) {
       picture.close();
       return;
     }
     const now = this.now();
-    const hold = now - this.lastAudioAt < AUDIO_ACTIVE_MS ? this.loopMs() : 0;
-    this.held.push({ picture, at: now + hold, show });
+    this.held.push({ picture, at: now + this.holdMs(now), show });
     if (this.held.length > MAX_HELD_PICTURES) {
       this.stats.picturesEarly += 1;
       this.held[0].at = now;
@@ -208,7 +227,7 @@ export class ScreenAudio {
       this.decoder.close();
     }
     this.decoder = null;
-    for (const data of this.queue) {
+    for (const { data } of this.queue) {
       data.close();
     }
     for (const { picture } of this.held) {
@@ -218,9 +237,24 @@ export class ScreenAudio {
     this.held = [];
   }
 
+  private holdMs(now: number): number {
+    const sounding = now - this.lastAudioAt < AUDIO_ACTIVE_MS;
+    const target = sounding ? this.loopMs() : 0;
+    if (sounding && !this.sounded) {
+      this.sounded = true;
+      this.hold = target; // the share's first sound: in step from the start
+    } else {
+      const goal = Math.max(target - HOLD_SLACK_MS, Math.min(target + HOLD_SLACK_MS, this.hold));
+      const most = (now - this.holdAt) * HOLD_SLEW;
+      this.hold += Math.max(-most, Math.min(most, goal - this.hold));
+    }
+    this.holdAt = now;
+    return this.hold;
+  }
+
   private loopMs(): number {
     const ms = this.deps.loopLatencyMs();
-    return Number.isFinite(ms) ? Math.min(MAX_LOOP_LATENCY_MS, Math.max(0, ms)) : DEFAULT_LOOP_LATENCY_MS;
+    return Number.isFinite(ms) ? Math.min(MAX_HOLD_MS, Math.max(0, ms)) : DEFAULT_LOOP_LATENCY_MS;
   }
 
   private openDecoder(): AudioDecoderLike | null {
@@ -237,11 +271,12 @@ export class ScreenAudio {
           return;
         }
         this.failures = 0;
-        this.enqueue(data);
+        this.enqueue({ data, ptsUs: this.decoding.shift() ?? data.timestamp });
       },
       error: () => this.fail(decoder),
     });
     this.decoder = decoder;
+    this.decoding = [];
     try {
       decoder.configure(OPUS_CONFIG);
     } catch {
@@ -264,12 +299,12 @@ export class ScreenAudio {
     }
   }
 
-  private enqueue(data: AudioData): void {
+  private enqueue(sound: QueuedSound): void {
     if (this.queue.length >= MAX_AUDIO_QUEUE) {
-      this.queue.shift()?.close();
+      this.queue.shift()?.data.close();
       this.stats.droppedOverflow += 1;
     }
-    this.queue.push(data);
+    this.queue.push(sound);
     this.pumpAudio();
   }
 
@@ -278,7 +313,7 @@ export class ScreenAudio {
     this.audioTimer = null;
     while (this.queue.length > 0 && !this.closed) {
       const head = this.queue[0];
-      const wait = this.sync.audioWait(head.timestamp, this.now(), this.loopMs());
+      const wait = this.sync.audioWait(head.ptsUs, this.now(), this.hold);
       // Under a millisecond early is due: no timer resolves finer.
       if (wait !== null && wait >= 1) {
         this.audioTimer = this.setTimer(() => this.pumpAudio(), wait);
@@ -288,9 +323,9 @@ export class ScreenAudio {
       // Late sound is skipped to catch up; still late after MAX_CATCH_UP_MS of
       // it, the lag is the path's own and skipping would only silence it.
       if (wait !== null && wait < -AV_SYNC_TOLERANCE_MS) {
-        this.catchUpFrom ??= head.timestamp;
-        if (head.timestamp - this.catchUpFrom < MAX_CATCH_UP_MS * 1000) {
-          head.close();
+        this.catchUpFrom ??= head.ptsUs;
+        if (head.ptsUs - this.catchUpFrom < MAX_CATCH_UP_MS * 1000) {
+          head.data.close();
           this.stats.droppedLate += 1;
           continue;
         }
@@ -301,10 +336,10 @@ export class ScreenAudio {
     }
   }
 
-  private play(data: AudioData): void {
+  private play({ data, ptsUs }: QueuedSound): void {
     // A hole before this frame (silence the timer has not reached yet) is filled first.
     if (this.writtenUntil !== null) {
-      const holeUs = data.timestamp - this.writtenUntil;
+      const holeUs = ptsUs - this.writtenUntil;
       const frames = Math.floor(holeUs / FRAME_US);
       if (frames > 0 && (frames * FRAME_US) / 1000 <= SILENCE_FILL_MAX_MS - this.filledMs) {
         for (let i = 0; i < frames; i++) {
@@ -312,12 +347,12 @@ export class ScreenAudio {
         }
       }
     }
-    const end = data.timestamp + (data.duration || FRAME_US);
+    const end = ptsUs + (data.duration || FRAME_US);
     // Sound already covered by silence (late after a hole) keeps the later end; another timeline does not.
     const covered = this.writtenUntil !== null && this.writtenUntil > end && this.writtenUntil - end < RESYNC_MS * 1000;
     if (!covered) {
       this.writtenUntil = end;
-      this.writtenUntilAt = this.now() + (end - data.timestamp) / 1000;
+      this.writtenUntilAt = this.now() + (end - ptsUs) / 1000;
     }
     this.filledMs = 0;
     this.scheduleFill();
