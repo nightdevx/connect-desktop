@@ -10,6 +10,9 @@
 //   - dtx gap keeps sync: a quiet moment in the sound stream (the engine
 //     sends nothing in silence) is filled with silence, paced, so the loop's
 //     input has no hole; sound after it is in step; the filling stops at its cap;
+//   - hold changes are no hitch: the loop's latency changing in steps, and sound
+//     that stops and comes back, leave the pictures evenly spaced and dropped
+//     ones at none, and the sound is in step again within the second;
 //   - volume applies: today's per-share control (percent 0–200, muted) maps
 //     to the LiveKit path's gain, ramps over one frame, clips at ±1, and gain
 //     1 passes frames through untouched.
@@ -108,12 +111,19 @@ const makeAudioData = ({ timestamp, numberOfFrames = 4, numberOfChannels = 2, pl
   return data;
 };
 
-// Decodes at once: the output carries the chunk's timestamp.
+// Decodes at once. As Chromium's does, it numbers its output on from its first
+// chunk: a hole in the input does not show in the timestamps. sentPts is the
+// chunk's own, for the checks.
 const fakeDecoder = (init) => {
+  let next = null;
   const decoder = {
     state: "unconfigured",
     configure: () => (decoder.state = "configured"),
-    decode: (chunk) => init.output(makeAudioData({ timestamp: chunk.timestamp })),
+    decode: (chunk) => {
+      const timestamp = next ?? chunk.timestamp;
+      next = timestamp + 20_000;
+      init.output(Object.assign(makeAudioData({ timestamp }), { sentPts: chunk.timestamp }));
+    },
     close: () => (decoder.state = "closed"),
   };
   return decoder;
@@ -126,6 +136,7 @@ const createAudioData = (init) => {
   const planes = Array.from({ length: init.numberOfChannels }, (_, i) => init.data.slice(i * n, (i + 1) * n));
   return makeAudioData({ ...init, planes });
 };
+const ptsMs = (data) => (data.sentPts ?? data.timestamp) / 1000;
 const isSilence = (data) => data.numberOfFrames === 960 && data.planes.every((p) => p.every((x) => x === 0));
 
 const opus = (ptsUs) => ({ shareId: "s", stream: 1, frameNo: 0, kind: "key", codec: "opus", ptsUs, data: new ArrayBuffer(3) });
@@ -143,7 +154,7 @@ test("av_sync_within_40ms", (mod) => {
     const heard = []; // { pts (ms), at (ms) }
     const shown = []; // { pts (ms), at (ms) }
     const audio = new mod.ScreenAudio({
-      play: (data) => heard.push({ pts: data.timestamp / 1000, at: clock.now() + loopMs, silent: isSilence(data) }),
+      play: (data) => heard.push({ pts: ptsMs(data), at: clock.now() + loopMs, silent: isSilence(data) }),
       loopLatencyMs: () => loopMs,
       createDecoder: fakeDecoder,
       createChunk: (init) => init,
@@ -222,7 +233,7 @@ test("av_sync_within_40ms", (mod) => {
     const heard = [];
     const shown = [];
     const audio = new mod.ScreenAudio({
-      play: (data) => heard.push({ pts: data.timestamp / 1000, at: clock.now() + 40, silent: isSilence(data) }),
+      play: (data) => heard.push({ pts: ptsMs(data), at: clock.now() + 40, silent: isSilence(data) }),
       loopLatencyMs: () => 40,
       createDecoder: fakeDecoder,
       createChunk: (init) => init,
@@ -334,7 +345,7 @@ test("dtx_gap_keeps_sync", (mod) => {
   const written = []; // what enters the loop: { pts (ms), at (ms), silent }
   const shown = [];
   const audio = new mod.ScreenAudio({
-    play: (data) => written.push({ pts: data.timestamp / 1000, at: clock.now(), silent: isSilence(data) }),
+    play: (data) => written.push({ pts: ptsMs(data), at: clock.now(), silent: isSilence(data) }),
     loopLatencyMs: () => 40,
     createDecoder: fakeDecoder,
     createChunk: (init) => init,
@@ -379,6 +390,55 @@ test("dtx_gap_keeps_sync", (mod) => {
   const tail = written.slice(lastReal + 1);
   assert.ok(tail.every((w) => w.silent));
   assert.equal(tail.length, mod.SILENCE_FILL_MAX_MS / 20, "capped");
+  audio.close();
+});
+
+test("hold_changes_are_no_hitch", (mod) => {
+  const clock = makeClock();
+  const shown = [];
+  const heard = [];
+  // The loop's stats change once a second, as in the app.
+  const latency = () => [40, 75, 100, 180, 60][Math.floor(clock.now() / 1000)] ?? 60;
+  const audio = new mod.ScreenAudio({
+    play: (data) => heard.push({ pts: ptsMs(data), at: clock.now() + latency(), silent: isSilence(data) }),
+    loopLatencyMs: latency,
+    createDecoder: fakeDecoder,
+    createChunk: (init) => init,
+    createAudioData,
+    now: clock.now,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+  const gap = 1000 / 60;
+  let sent = 0;
+  for (let pts = 0; pts < 10_000; pts += gap, sent++) {
+    const ptsUs = Math.round(pts * 1000);
+    clock.setTimer(
+      () => audio.showPicture({ timestamp: ptsUs, close: () => undefined }, (p) => shown.push({ pts: p.timestamp / 1000, at: clock.now() })),
+      pts + 30,
+    );
+  }
+  // Sound from the start, a pause of two seconds, sound again.
+  for (let pts = 0; pts < 10_000; pts += 20) {
+    if (pts < 5_000 || pts >= 7_000) {
+      clock.setTimer(() => audio.push(opus(pts * 1000)), pts + 25);
+    }
+  }
+  clock.runUntil(11_000);
+  assert.equal(shown.length, sent, "every picture shown");
+  assert.equal(audio.stats.picturesEarly, 0, "none pushed out early");
+  assert.equal(audio.stats.droppedLate, 0, "no sound skipped");
+  for (let i = 1; i < shown.length; i++) {
+    const off = shown[i].at - shown[i - 1].at - gap;
+    assert.ok(Math.abs(off) <= 2, `even at ${shown[i].pts.toFixed(0)}: ${off.toFixed(1)} ms off`);
+  }
+  const pictureAt = (t) => shown.filter((s) => s.at <= t).at(-1).pts;
+  for (const [from, to] of [[1_800, 1_950], [2_800, 2_950], [4_800, 4_950], [9_000, 9_900]]) {
+    for (const h of heard.filter((x) => !x.silent && x.pts >= from && x.pts < to)) {
+      const offset = h.pts - pictureAt(h.at);
+      assert.ok(Math.abs(offset) <= mod.AV_SYNC_TOLERANCE_MS, `in step at ${h.pts}: ${offset.toFixed(1)} ms`);
+    }
+  }
   audio.close();
 });
 
