@@ -7,7 +7,7 @@ import {
   EKRAN_SHARE_ATTRIBUTE,
   resolveScreenContentMode,
   setCallAttribute,
-  type LiveKitMediaSession,
+  type LiveKitVideoSession,
 } from "@/features/livekit";
 import {
   EKRAN_CALL_ATTRIBUTE,
@@ -46,7 +46,7 @@ import {
 interface UseScreenShareControlsParams {
   currentUserId: string;
   activeLobbyRef: MutableRefObject<string | null>;
-  liveKitSessionRef: MutableRefObject<LiveKitMediaSession | null>;
+  liveKitSessionRef: MutableRefObject<LiveKitVideoSession | null>;
   streamPreferences: StreamPreferences;
   // Same setter the settings panel writes through, so a framerate picked from
   // the toolbar menu and one picked in Ayarlar → Yayın cannot disagree.

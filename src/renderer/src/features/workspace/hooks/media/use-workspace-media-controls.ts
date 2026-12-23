@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback, type MutableRefObject } from "react";
 import type { LobbyStateMember, ScreenCaptureSourceDescriptor } from "@shared/desktop-api-types";
-import type { LiveKitMediaSession } from "@/features/livekit";
+import type { LiveKitVideoSession } from "@/features/livekit";
+import type { VoiceSession } from "@/features/voice";
 import { stopMediaStreamTracks, type ScreenShareQualityPreset, type ScreenShareSourceKind } from "../../workspace-media-utils";
 import type { ScreenShareContentMode } from "@/features/screen-share";
 import { stopActiveSystemLoopback } from "@/features/screen-share";
@@ -16,7 +17,8 @@ type StatusTone = "ok" | "warn" | "error";
 interface UseWorkspaceMediaControlsParams {
   currentUserId: string;
   activeLobbyRef: MutableRefObject<string | null>;
-  liveKitSessionRef: MutableRefObject<LiveKitMediaSession | null>;
+  voiceSessionRef: MutableRefObject<VoiceSession | null>;
+  liveKitSessionRef: MutableRefObject<LiveKitVideoSession | null>;
   cameraPreferences: CameraPreferences;
   streamPreferences: StreamPreferences;
   // Not optional: while it was, the one caller never passed it, the toolbar's
@@ -101,6 +103,7 @@ export const useWorkspaceMediaControls = (params: UseWorkspaceMediaControlsParam
   const {
     currentUserId,
     activeLobbyRef,
+    voiceSessionRef,
     liveKitSessionRef,
     cameraPreferences,
     streamPreferences,
@@ -113,7 +116,7 @@ export const useWorkspaceMediaControls = (params: UseWorkspaceMediaControlsParam
   const audio = useAudioControls({
     currentUserId,
     activeLobbyRef,
-    liveKitSessionRef,
+    voiceSessionRef,
     setStatus,
     patchLobbyMemberState,
   });

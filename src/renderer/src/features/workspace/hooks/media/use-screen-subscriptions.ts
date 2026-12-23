@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type MutableRefObject } from "react";
-import type { LiveKitMediaSession } from "@/features/livekit";
+import type { LiveKitVideoSession } from "@/features/livekit";
 
 interface UseScreenSubscriptionsParams {
-  liveKitSessionRef: MutableRefObject<LiveKitMediaSession | null>;
+  liveKitSessionRef: MutableRefObject<LiveKitVideoSession | null>;
   activeLobbyId: string | null;
 }
 

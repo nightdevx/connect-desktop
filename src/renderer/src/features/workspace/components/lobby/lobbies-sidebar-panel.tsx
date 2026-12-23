@@ -36,7 +36,7 @@ import {
   DEFAULT_REMOTE_PARTICIPANT_AUDIO_PREFERENCE,
   isRemoteParticipantMuted,
 } from "../../hooks/media/use-remote-participant-audio";
-import type { RemoteParticipantAudioPreference } from "@/features/livekit";
+import type { VoiceParticipantAudio } from "@/features/voice";
 import type { FriendsController } from "../../hooks/user/use-friends";
 import { getApiErrorMessage } from "../../workspace-utils";
 import { canManageLobby } from "@/features/auth";
@@ -102,7 +102,7 @@ interface LobbiesSidebarPanelProps {
   onOpenConversation?: (userId: string) => void;
   /** Per-participant playback, for members of the room this client is in. */
   participantAudio?: {
-    preferences: Record<string, RemoteParticipantAudioPreference>;
+    preferences: Record<string, VoiceParticipantAudio>;
     setMuted: (userId: string, muted: boolean) => void;
     setVolume: (userId: string, volumePercent: number) => void;
     setEmoteMuted: (userId: string, muted: boolean) => void;

@@ -3,6 +3,7 @@ import type { NoiseSuppressionPreset } from "@/features/voice-processing";
 import type { MediaStatsSnapshot } from "./stats-collector";
 import type { ScreenWatcherMap } from "./screen-watchers";
 import type { CallEncryptionState } from "./call-e2ee";
+import type { MediaDiagnosticsClient } from "@shared/media-diagnostics";
 
 export type ScreenShareMode = "slides" | "motion";
 
@@ -182,6 +183,13 @@ export interface LiveKitStreamManagerCallbacks {
   onMicrophonePermissionChanged?: (allowed: boolean) => void;
   onConnectionQualityChanged?: (identity: string, quality: string) => void;
   onPausedTracksChanged?: (paused: PausedTrackMap) => void;
+  /**
+   * A room is installed, new or rebuilt. Called before the room's first log
+   * line, so the diagnostics session it belongs to is open by then.
+   */
+  onRoomStarted?: (lobbyId: string, client: Partial<MediaDiagnosticsClient>) => void;
+  /** The session left its room without entering another. */
+  onRoomEnded?: () => void;
 }
 
 export interface LiveKitAudioProcessingPreferences {

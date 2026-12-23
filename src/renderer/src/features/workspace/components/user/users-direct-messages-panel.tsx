@@ -66,8 +66,12 @@ import { OdakMenu } from "@/ui/odak-menu";
 import { useLobbyStageLayout } from "../lobby/lobby-stage-layout";
 import { type LobbyParticipantView } from "../lobby/lobby-participant-tile";
 import { type StageParticipantSlot } from "../lobby/lobby-view-utils";
-import type { ParticipantMediaMap, RemoteParticipantAudioPreference } from "@/features/livekit";
-import { useConnectionQuality, type ParticipantConnectionQuality } from "@/features/livekit";
+import type { ParticipantMediaMap } from "@/features/livekit";
+import {
+  useConnectionQuality,
+  type VoiceConnectionQuality,
+  type VoiceParticipantAudio,
+} from "@/features/voice";
 import type {
   LobbyStateMember,
 } from "@shared/desktop-api-types";
@@ -99,7 +103,7 @@ export { mentionsUser } from "../../mentions";
 
 // The other side's connection, as three bars beside the call time. Nothing
 // until LiveKit has reported on it.
-const QUALITY_BARS: Record<ParticipantConnectionQuality, number> = {
+const QUALITY_BARS: Record<VoiceConnectionQuality, number> = {
   excellent: 3,
   good: 3,
   poor: 2,
@@ -107,7 +111,7 @@ const QUALITY_BARS: Record<ParticipantConnectionQuality, number> = {
   unknown: 0,
 };
 
-const QUALITY_LABEL: Record<ParticipantConnectionQuality, string> = {
+const QUALITY_LABEL: Record<VoiceConnectionQuality, string> = {
   excellent: "Bağlantı iyi",
   good: "Bağlantı iyi",
   poor: "Bağlantı zayıf",
@@ -245,7 +249,7 @@ interface UsersDirectMessagesPanelProps {
   localCameraStream?: MediaStream | null;
   localScreenStream?: MediaStream | null;
   remoteParticipantStreams?: ParticipantMediaMap;
-  remoteParticipantAudioPreferences?: Record<string, RemoteParticipantAudioPreference>;
+  remoteParticipantAudioPreferences?: Record<string, VoiceParticipantAudio>;
   onSetRemoteParticipantMuted?: (participantUserId: string, muted: boolean) => void;
   onSetRemoteParticipantVolume?: (participantUserId: string, volumePercent: number) => void;
   onSetRemoteParticipantCameraHidden?: (participantUserId: string, hidden: boolean) => void;

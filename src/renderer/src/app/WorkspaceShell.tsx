@@ -8,13 +8,8 @@ import type { UserRole } from "@shared/auth-contracts";
 // feature says it may. scripts/check-architecture.cjs enforces it.
 import { AdminPanel } from "@/features/admin";
 import { isAdminRole } from "@/features/auth";
-import {
-  useLivekitSession,
-  liveKitConnectRequest,
-  physicalOutputId,
-  pickPlaybackDevice,
-  type LiveKitConnectRequest,
-} from "@/features/livekit";
+import { physicalOutputId, pickPlaybackDevice } from "@/features/livekit";
+import { useVoiceSession, voiceConnectRequest, type VoiceConnectRequest } from "@/features/voice";
 import {
   ScreenShareModal,
   useScreenShareQualityOptions,
@@ -341,7 +336,7 @@ function WorkspaceShell({
     setStatus,
   ]);
 
-  // ----- LIVEKIT SESSION -----
+  // ----- VOICE SESSION -----
   //
   // The media session is created before the lobby hooks that own the reconnect
   // scheduler, and it needs to call into that scheduler when the transport
@@ -364,14 +359,16 @@ function WorkspaceShell({
   );
 
   const {
+    voiceSessionRef,
+    voiceMembers,
     liveKitSessionRef,
     remoteParticipantStreams,
     remoteParticipantAudioPreferences,
     setRemoteParticipantAudioPreferences,
     activeNoiseSuppressionMode,
     remoteParticipantAudioPreferencesRef,
-    liveKitConnectionState,
-  } = useLivekitSession(
+    voiceConnectionState,
+  } = useVoiceSession(
     currentUserId,
     audioPreferences,
     shouldEmitReconnectStatus,
@@ -389,7 +386,7 @@ function WorkspaceShell({
     setCameraHidden: handleSetRemoteParticipantCameraHidden,
     setEmoteMuted: handleSetRemoteParticipantEmoteMuted,
   } = useRemoteParticipantAudio({
-    liveKitSessionRef,
+    voiceSessionRef,
     preferencesRef: remoteParticipantAudioPreferencesRef,
     setPreferences: setRemoteParticipantAudioPreferences,
   });
@@ -557,6 +554,7 @@ function WorkspaceShell({
   } = useWorkspaceMediaControls({
     currentUserId,
     activeLobbyRef,
+    voiceSessionRef,
     liveKitSessionRef,
     cameraPreferences,
     streamPreferences,
@@ -602,14 +600,14 @@ function WorkspaceShell({
       screenSharing: screenEnabled,
     };
 
-    // Only show peer tile if they are actually connected to LiveKit.
-    // When peer does a soft-leave they disconnect from LiveKit, so their entry
-    // disappears from remoteParticipantStreams — we must not render them as present.
-    const peerActuallyInRoom = !!remoteParticipantStreams[callState.peerUser.userId];
+    // Only show peer tile if they are actually connected to the voice room.
+    // When peer does a soft-leave they disconnect from it, so their entry
+    // disappears from voiceMembers — we must not render them as present.
+    const peerActuallyInRoom = !!voiceMembers[callState.peerUser.userId];
     if (!peerActuallyInRoom) {
       return [localMember];
     }
-    const peerEkranShareId = remoteParticipantStreams[callState.peerUser.userId]?.ekranShareId;
+    const peerEkranShareId = voiceMembers[callState.peerUser.userId]?.ekranShareId;
 
     return [
       localMember,
@@ -621,7 +619,7 @@ function WorkspaceShell({
         serverMuted: false,
         deafened: false,
         speaking: false,
-        cameraEnabled: remoteParticipantStreams[callState.peerUser.userId]?.cameraEnabled ?? false,
+        cameraEnabled: voiceMembers[callState.peerUser.userId]?.cameraEnabled ?? false,
         // screenAvailable (published), not screenEnabled (subscribed).
         //
         // Screen shares are opt-in, so screenEnabled only turns true once this
@@ -634,7 +632,7 @@ function WorkspaceShell({
         // Or a share on the own screen system, which a call learns from the
         // peer's attribute rather than a roster.
         screenSharing:
-          (remoteParticipantStreams[callState.peerUser.userId]?.screenAvailable ?? false) ||
+          (voiceMembers[callState.peerUser.userId]?.screenAvailable ?? false) ||
           Boolean(peerEkranShareId),
         screenProvider: peerEkranShareId ? "ekran" : undefined,
         screenProducerId: peerEkranShareId ?? undefined,
@@ -649,7 +647,7 @@ function WorkspaceShell({
     headphoneEnabled,
     cameraEnabled,
     screenEnabled,
-    remoteParticipantStreams,
+    voiceMembers,
   ]);
 
 
@@ -657,7 +655,7 @@ function WorkspaceShell({
     audioPreferences,
     activeLobbyId,
     micEnabled,
-    liveKitSessionRef,
+    voiceSessionRef,
     setStatus,
   });
 
@@ -756,7 +754,7 @@ function WorkspaceShell({
   const performPostJoinSynchronization = useCallback(
     async (
       lobbyId: string,
-      request: LiveKitConnectRequest = liveKitConnectRequest("unspecified"),
+      request: VoiceConnectRequest = voiceConnectRequest("unspecified"),
       options: PostJoinOptions = {},
     ): Promise<void> => {
       // The LiveKit failure used to be swallowed here. The reconnect chain then
@@ -770,13 +768,11 @@ function WorkspaceShell({
             throw new Error(result.error?.message ?? "Ses sunucusuna bağlanılamadı");
           }
 
-          const { token, serverUrl: url, iceServers } = result.data;
-          await liveKitSessionRef.current?.setMicrophoneEnabled(micEnabled);
-          await liveKitSessionRef.current?.connect(
-            url,
-            token,
+          const { token, serverUrl, iceServers } = result.data;
+          await voiceSessionRef.current?.setMicrophoneEnabled(micEnabled);
+          await voiceSessionRef.current?.connect(
             lobbyId,
-            iceServers,
+            { provider: "livekit", serverUrl, token, iceServers },
             request,
           );
         } catch (error) {
@@ -800,7 +796,7 @@ function WorkspaceShell({
       syncLobbyAudioState,
       syncLobbyMediaState,
       setStatus,
-      liveKitSessionRef,
+      voiceSessionRef,
     ],
   );
 
@@ -842,8 +838,8 @@ function WorkspaceShell({
   // effect and replaced if the session hook remounts.
   const isActiveLobbyMediaAlive = useCallback(
     (lobbyId: string): boolean =>
-      liveKitSessionRef.current?.isRoomAliveFor(lobbyId) ?? false,
-    [liveKitSessionRef],
+      voiceSessionRef.current?.isRoomAliveFor(lobbyId) ?? false,
+    [voiceSessionRef],
   );
   // The password the user actually entered for the room they are in, so an
   // automatic re-join can present it. Without it every unattended recovery into
@@ -1095,8 +1091,8 @@ function WorkspaceShell({
     activeLobbyId,
     currentUserId,
     lobbyMembers: activeLobbyId?.startsWith("call_") ? callMembers : activeLobbyRosterMembers,
-    liveKitConnectionState,
-    remoteParticipantStreams,
+    voiceConnectionState,
+    voiceMembers,
   });
 
   // ----- LOBBY ACTIONS -----
@@ -1128,7 +1124,7 @@ function WorkspaceShell({
     activeLobbyReconnectAttemptRef,
     activeLobbyReconnectInFlightRef,
     resetLocalMediaCapture,
-    liveKitSessionRef,
+    voiceSessionRef,
     kickedLobbyIdRef,
     lobbyTransitionRef,
     activeLobbyPasswordRef,
@@ -1178,10 +1174,10 @@ function WorkspaceShell({
     handleLeaveLobbyOrEndCall,
   } = useRoomTransitions({
     activeLobbyRef,
-    liveKitSessionRef,
+    voiceSessionRef,
     activeLobbyId,
     callPeer: callState.peerUser,
-    remoteParticipantStreams,
+    voiceMembers,
     endActiveCall,
     leaveActiveLobby,
     resetLocalMediaCapture,
@@ -1231,7 +1227,7 @@ function WorkspaceShell({
       // Synchronously, for every move: the SFU eviction from the old room is
       // already in flight, and without this it lands as "you were removed from
       // the voice room" a moment before arriving in the new one.
-      liveKitSessionRef.current?.expectRoomChange();
+      voiceSessionRef.current?.expectRoomChange();
       if (moderatorMoveTimerRef.current !== null) {
         window.clearTimeout(moderatorMoveTimerRef.current);
       }
@@ -1527,7 +1523,7 @@ function WorkspaceShell({
       presenceStatus={effectivePresenceStatus}
       voiceRoomId={activeLobbyId}
       onReturnToRoom={returnToVoiceRoom}
-      liveKitConnectionState={liveKitConnectionState}
+      voiceConnectionState={voiceConnectionState}
       whereLabel={
         isInCallRoom
           ? `Görüşmede: ${callState.peerUser?.displayName || callState.peerUser?.username || "arama"}`
@@ -1629,7 +1625,7 @@ function WorkspaceShell({
                 settingsSection,
                 setSettingsSection,
               }}
-              liveKitConnectionState={liveKitConnectionState}
+              voiceConnectionState={voiceConnectionState}
               audioProcessingProps={{
                 enhancedNoiseSuppressionEnabled:
                   audioPreferences.enhancedNoiseSuppressionEnabled,
@@ -1664,6 +1660,7 @@ function WorkspaceShell({
             screenEnabled={screenEnabled}
             localCameraStream={localCameraStream}
             localScreenStream={localScreenStream}
+            voiceMembers={voiceMembers}
             remoteParticipantStreams={remoteParticipantStreams}
             remoteParticipantAudioPreferences={remoteParticipantAudioPreferences}
             avatarByUserId={avatarByUserId}

@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import type { RemoteParticipantAudioPreference } from "@/features/livekit";
+import type { VoiceParticipantAudio } from "@/features/voice";
 import { OdakMenu } from "@/ui/odak-menu";
 import { isRemoteParticipantMuted } from "../../../hooks/media/use-remote-participant-audio";
 import type { MoveTarget } from "./member-move";
@@ -20,7 +20,7 @@ import { PersonMenuHeader, buildPersonMenu } from "../../common/person-menu";
  * that exists.
  */
 export interface LobbyMemberMenuAudio {
-  preference: RemoteParticipantAudioPreference;
+  preference: VoiceParticipantAudio;
   onMute: (muted: boolean) => void;
   onVolume: (volumePercent: number) => void;
   /** Their soundboard only. Their voice is the two above. */

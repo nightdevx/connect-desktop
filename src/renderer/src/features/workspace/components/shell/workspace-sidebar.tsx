@@ -24,10 +24,7 @@ import type {
   SettingsSection,
   WorkspaceSection,
 } from "@/store/ui-store";
-import type {
-  LiveKitConnectionStatus,
-  RemoteParticipantAudioPreference,
-} from "@/features/livekit";
+import type { VoiceConnectionState, VoiceParticipantAudio } from "@/features/voice";
 import type { FriendsController } from "../../hooks/user/use-friends";
 import { FreeGamesSidebarPanel } from "@/features/free-games";
 import { MinigamesSidebarPanel } from "@/features/minigames";
@@ -122,7 +119,7 @@ interface WorkspaceSidebarProps {
     onOpenConversation: (userId: string) => void;
     /** Right-click -> local mute/volume, for the room this client is in. */
     participantAudio: {
-      preferences: Record<string, RemoteParticipantAudioPreference>;
+      preferences: Record<string, VoiceParticipantAudio>;
       setMuted: (userId: string, muted: boolean) => void;
       setVolume: (userId: string, volumePercent: number) => void;
       /** Their soundboard only, silenced locally. */
@@ -135,7 +132,7 @@ interface WorkspaceSidebarProps {
   };
   /** Transport state for the connection card; the numbers it shows come
       from the media-stats store, not from here. */
-  liveKitConnectionState?: LiveKitConnectionStatus;
+  voiceConnectionState?: VoiceConnectionState;
   audioProcessingProps: {
     enhancedNoiseSuppressionEnabled: boolean;
     micEnabled: boolean;
@@ -159,7 +156,7 @@ export function WorkspaceSidebar({
   lobbiesProps,
   settingsProps,
   audioProcessingProps,
-  liveKitConnectionState,
+  voiceConnectionState,
 }: WorkspaceSidebarProps) {
   const [isCreateLobbyOpen, setIsCreateLobbyOpen] = useState(false);
   const [newLobbyName, setNewLobbyName] = useState("");
@@ -837,7 +834,7 @@ export function WorkspaceSidebar({
         <WorkspaceAudioStatus
           activeLobbyId={lobbiesProps.voiceRoomId ?? lobbiesProps.activeLobbyId}
           isAdmin={isAdminRole(lobbiesProps.currentUserRole)}
-          liveKitConnectionState={liveKitConnectionState}
+          voiceConnectionState={voiceConnectionState}
           audioProcessingProps={audioProcessingProps}
         />
       )}

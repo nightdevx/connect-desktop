@@ -31,10 +31,8 @@ import type {
 } from "../settings/settings-main-panel-types";
 import { UsersDirectMessagesPanel } from "../user";
 import type { FriendsHomeProps } from "../odak/odak-friends-page";
-import type {
-  ParticipantMediaMap,
-  RemoteParticipantAudioPreference,
-} from "@/features/livekit";
+import type { ParticipantMediaMap } from "@/features/livekit";
+import type { VoiceMemberMap, VoiceParticipantAudio } from "@/features/voice";
 
 interface WorkspaceMainPanelProps {
   sectionTitle: string;
@@ -50,10 +48,11 @@ interface WorkspaceMainPanelProps {
   screenEnabled: boolean;
   localCameraStream: MediaStream | null;
   localScreenStream: MediaStream | null;
+  voiceMembers: VoiceMemberMap;
   remoteParticipantStreams: ParticipantMediaMap;
   remoteParticipantAudioPreferences: Record<
     string,
-    RemoteParticipantAudioPreference
+    VoiceParticipantAudio
   >;
   avatarByUserId: Record<string, string | null | undefined>;
   /** Live rosters of every room (the WS snapshot), keyed by lobby id. */
@@ -227,6 +226,7 @@ export function WorkspaceMainPanel({
   screenEnabled,
   localCameraStream,
   localScreenStream,
+  voiceMembers,
   remoteParticipantStreams,
   remoteParticipantAudioPreferences,
   avatarByUserId,
@@ -428,6 +428,7 @@ export function WorkspaceMainPanel({
             screenEnabled={screenEnabled}
             localCameraStream={localCameraStream}
             localScreenStream={localScreenStream}
+            voiceMembers={voiceMembers}
             remoteParticipantStreams={remoteParticipantStreams}
             remoteParticipantAudioPreferences={
               remoteParticipantAudioPreferences

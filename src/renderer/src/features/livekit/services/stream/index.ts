@@ -1,4 +1,4 @@
-export { LiveKitMediaSession } from "./stream-manager";
+export { LiveKitMediaSession, type LiveKitVideoSession } from "./stream-manager";
 export { EKRAN_SHARE_ATTRIBUTE, setCallAttribute } from "./call-attributes";
 export {
   MediaStatsCollector,

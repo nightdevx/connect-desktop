@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { LobbyStateMember } from "@shared/desktop-api-types";
-import { useSpeakingStore } from "@/features/livekit";
+import { useSpeakingStore } from "@/features/voice";
 import type { LobbyParticipantView } from "../lobby-participant-tile";
 
 interface UseLobbyParticipantsProps {

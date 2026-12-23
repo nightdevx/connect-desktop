@@ -24,13 +24,8 @@ import {
   pipKeyFor,
   usePipKey,
 } from "../../hooks/media/pip-stream";
-import {
-  isAttachableVideoTrack,
-  useConnectionQuality,
-  useTrackPaused,
-  type ParticipantConnectionQuality,
-  type VideoSource,
-} from "@/features/livekit";
+import { isAttachableVideoTrack, useTrackPaused, type VideoSource } from "@/features/livekit";
+import { useConnectionQuality, type VoiceConnectionQuality } from "@/features/voice";
 import {
   ScreenEngineViewer,
   useEkranPicture,
@@ -51,7 +46,7 @@ import { useUiStore } from "@/store/ui-store";
 // to capture and encode the stream. Remote streams are deliberately NOT paused
 // — watching one is now an explicit choice, and stopping it because the viewer
 // alt-tabbed would undo that choice for them.
-const CONNECTION_QUALITY_LABEL: Record<ParticipantConnectionQuality, string> = {
+const CONNECTION_QUALITY_LABEL: Record<VoiceConnectionQuality, string> = {
   excellent: "Bağlantı iyi",
   good: "Bağlantı iyi",
   poor: "Bağlantısı zayıf",
@@ -62,7 +57,7 @@ const CONNECTION_QUALITY_LABEL: Record<ParticipantConnectionQuality, string> = {
 // Written out rather than interpolated so the class names stay greppable —
 // scripts/check-css-classes.cjs matches literals, and a built-up name is
 // exactly the kind that survives a stylesheet rename with nothing to show it.
-const CONNECTION_QUALITY_CLASS: Record<ParticipantConnectionQuality, string> = {
+const CONNECTION_QUALITY_CLASS: Record<VoiceConnectionQuality, string> = {
   excellent: "ct-quality-excellent",
   good: "ct-quality-good",
   poor: "ct-quality-poor",

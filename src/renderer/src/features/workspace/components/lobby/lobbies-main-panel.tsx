@@ -15,7 +15,8 @@ import type {
   DesktopResult,
   LobbyStateMember,
 } from "@shared/desktop-api-types";
-import type { ParticipantMediaMap, RemoteParticipantAudioPreference } from "@/features/livekit";
+import type { ParticipantMediaMap } from "@/features/livekit";
+import type { VoiceMemberMap, VoiceParticipantAudio } from "@/features/voice";
 import { getApiErrorMessage } from "../../workspace-utils";
 import { canManageLobby } from "@/features/auth";
 import { roomGuildId } from "@/features/guilds";
@@ -75,8 +76,9 @@ interface LobbiesMainPanelProps {
   screenEnabled: boolean;
   localCameraStream: MediaStream | null;
   localScreenStream: MediaStream | null;
+  voiceMembers: VoiceMemberMap;
   remoteParticipantStreams: ParticipantMediaMap;
-  remoteParticipantAudioPreferences: Record<string, RemoteParticipantAudioPreference>;
+  remoteParticipantAudioPreferences: Record<string, VoiceParticipantAudio>;
   avatarByUserId: Record<string, string | null | undefined>;
   /** Live rosters of every room (the WS snapshot), keyed by lobby id. */
   lobbyMembersById: Record<string, LobbyStateMember[]>;
@@ -138,7 +140,7 @@ interface LobbiesMainPanelProps {
   friends: FriendsController;
 }
 
-const DEFAULT_REMOTE_AUDIO_PREFERENCE: RemoteParticipantAudioPreference = {
+const DEFAULT_REMOTE_AUDIO_PREFERENCE: VoiceParticipantAudio = {
   muted: false,
   volumePercent: 100,
 };
@@ -161,6 +163,7 @@ export function LobbiesMainPanel({
   screenEnabled,
   localCameraStream,
   localScreenStream,
+  voiceMembers,
   remoteParticipantStreams,
   remoteParticipantAudioPreferences,
   avatarByUserId,
@@ -637,13 +640,13 @@ export function LobbiesMainPanel({
     if (!musicBotId) {
       return null;
     }
-    const media = remoteParticipantStreams[musicBotId];
-    if (!media) {
+    const member = voiceMembers[musicBotId];
+    if (!member) {
       return { seen: false, publishing: false, subscribed: false, muted: false };
     }
-    const { published, subscribed, muted } = media.microphone;
+    const { published, subscribed, muted } = member.microphone;
     return { seen: true, publishing: published, subscribed, muted };
-  }, [musicBotId, remoteParticipantStreams]);
+  }, [musicBotId, voiceMembers]);
 
   const handleParticipantFocus = (event: MouseEvent<HTMLElement>, participant: LobbyParticipantView): void => {
     if (participant.isLocalUser) return;

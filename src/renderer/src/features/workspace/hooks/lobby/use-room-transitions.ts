@@ -1,9 +1,6 @@
 import { useCallback, type MutableRefObject } from "react";
 import type { UserDirectoryEntry } from "@shared/auth-contracts";
-import type {
-  LiveKitMediaSession,
-  ParticipantMediaMap,
-} from "@/features/livekit";
+import type { VoiceSession, VoiceMemberMap } from "@/features/voice";
 import { resolveRoomTransition } from "./lobby-transition";
 import workspaceService from "../../services";
 
@@ -23,10 +20,10 @@ interface CallPeer {
 
 interface UseRoomTransitionsParams {
   activeLobbyRef: MutableRefObject<string | null>;
-  liveKitSessionRef: MutableRefObject<LiveKitMediaSession | null>;
+  voiceSessionRef: MutableRefObject<VoiceSession | null>;
   activeLobbyId: string | null;
   callPeer: CallPeer | null | undefined;
-  remoteParticipantStreams: ParticipantMediaMap;
+  voiceMembers: VoiceMemberMap;
   endActiveCall: (peerInRoom: boolean) => Promise<void>;
   leaveActiveLobby: (reason?: LobbyLeaveIntent) => Promise<void>;
   resetLocalMediaCapture: () => void;
@@ -38,10 +35,10 @@ interface UseRoomTransitionsParams {
 
 export const useRoomTransitions = ({
   activeLobbyRef,
-  liveKitSessionRef,
+  voiceSessionRef,
   activeLobbyId,
   callPeer,
-  remoteParticipantStreams,
+  voiceMembers,
   endActiveCall,
   leaveActiveLobby,
   resetLocalMediaCapture,
@@ -64,7 +61,7 @@ export const useRoomTransitions = ({
     if (!peerUserId) {
       return false;
     }
-    if (remoteParticipantStreams[peerUserId]) {
+    if (voiceMembers[peerUserId]) {
       return true;
     }
 
@@ -79,17 +76,17 @@ export const useRoomTransitions = ({
       }),
     ]);
     return answer?.ok === true && answer.data?.peerConnected === true;
-  }, [activeLobbyRef, callPeer, remoteParticipantStreams]);
+  }, [activeLobbyRef, callPeer, voiceMembers]);
 
   const teardownCall = useCallback(async (): Promise<void> => {
     await endActiveCall(await isPeerInRoom());
     resetLocalMediaCapture();
     try {
-      await liveKitSessionRef.current?.disconnect();
+      await voiceSessionRef.current?.disconnect();
     } catch {
       // Already gone; the room is being replaced either way.
     }
-  }, [endActiveCall, isPeerInRoom, resetLocalMediaCapture, liveKitSessionRef]);
+  }, [endActiveCall, isPeerInRoom, resetLocalMediaCapture, voiceSessionRef]);
 
   // The decision itself is pure and lives in lobby-transition.ts, where
   // scripts/check-room-transition.cjs can hold it to the matrix. This is only

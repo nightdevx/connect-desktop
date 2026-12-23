@@ -1,10 +1,7 @@
 import { useMemo, type MutableRefObject } from "react";
 import type { LobbyStateMember } from "@shared/desktop-api-types";
-import {
-  pickPlaybackDevice,
-  type LiveKitMediaSession,
-  type RemoteParticipantAudioPreference,
-} from "@/features/livekit";
+import { pickPlaybackDevice, type LiveKitVideoSession } from "@/features/livekit";
+import type { VoiceParticipantAudio } from "@/features/voice";
 import { useEkranWatches, type EkranWatchTarget } from "@/features/screen-engine";
 
 // The own screen system's shares this viewer watches (F7.5), with the same
@@ -17,14 +14,14 @@ export interface EkranWatchSyncOptions {
   currentUserId: string;
   isWatchingScreen: (userId: string) => boolean;
   stopWatchingScreen: (userId: string) => void;
-  preferences: Record<string, RemoteParticipantAudioPreference>;
+  preferences: Record<string, VoiceParticipantAudio>;
   headphoneEnabled: boolean;
   masterVolume: number;
   audioInputDevices: MediaDeviceInfo[];
   audioOutputDevices: MediaDeviceInfo[];
   selectedAudioOutputDeviceId: string | null;
   selectedAudioInputDeviceId: string | null;
-  liveKitSessionRef: MutableRefObject<LiveKitMediaSession | null>;
+  liveKitSessionRef: MutableRefObject<LiveKitVideoSession | null>;
 }
 
 export function useEkranWatchSync(options: EkranWatchSyncOptions): void {

@@ -257,10 +257,10 @@ assert.ok(
 
 const sessionHookPath = path.join(
   projectRoot,
-  "src/renderer/src/features/livekit/hooks/use-livekit-session.ts",
+  "src/renderer/src/features/voice/hooks/use-voice-session.ts",
 );
 assert.ok(
-  fs.readFileSync(sessionHookPath, "utf8").includes("warmUpMicrophoneChain()"),
+  fs.readFileSync(sessionHookPath, "utf8").includes("voice.warmUp()"),
   "the session warms the microphone chain when it is created, so the first join does not pay for it on the path where nobody can hear you yet",
 );
 

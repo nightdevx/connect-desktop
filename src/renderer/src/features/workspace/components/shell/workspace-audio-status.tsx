@@ -12,7 +12,8 @@ import {
   WifiOutlined,
 } from "@ant-design/icons";
 import type { IcePathKind, MouthToEarEstimate } from "@shared/media-stats";
-import { useMediaStats, type LiveKitConnectionStatus } from "@/features/livekit";
+import { useMediaStats } from "@/features/livekit";
+import { useVoiceStats, type VoiceConnectionState } from "@/features/voice";
 import { useVideoQuality } from "../../hooks/lobby/use-video-quality";
 import {
   JITTER_WARN_MS,
@@ -46,7 +47,7 @@ interface WorkspaceAudioStatusProps {
    * the latency breakdown are for whoever is fixing the call, not in it.
    */
   isAdmin: boolean;
-  liveKitConnectionState?: LiveKitConnectionStatus;
+  voiceConnectionState?: VoiceConnectionState;
   audioProcessingProps: {
     enhancedNoiseSuppressionEnabled: boolean;
     micEnabled: boolean;
@@ -101,17 +102,18 @@ const TRANSPORT_PATH_LABELS: Record<IcePathKind, string> = {
 export function WorkspaceAudioStatus({
   activeLobbyId,
   isAdmin,
-  liveKitConnectionState,
+  voiceConnectionState,
   audioProcessingProps,
 }: WorkspaceAudioStatusProps) {
   const [isAudioPopupOpen, setIsAudioPopupOpen] = useState(false);
   const audioAnchorRef = useRef<HTMLDivElement | null>(null);
   const mediaStats = useMediaStats();
+  const voiceStats = useVoiceStats();
 
   const audioConnectionProps = useWorkspaceAudioConnection({
     activeLobbyId,
-    liveKitConnectionState,
-    mediaStats,
+    voiceConnectionState,
+    voiceStats,
   });
 
   const videoQualityProps = useVideoQuality(mediaStats);
@@ -136,12 +138,12 @@ export function WorkspaceAudioStatus({
       </span>
       <strong
         className={
-          (mediaStats.latency?.totalMs ?? 0) > MOUTH_TO_EAR_WARN_MS
+          (voiceStats.latency?.totalMs ?? 0) > MOUTH_TO_EAR_WARN_MS
             ? "alarm"
             : undefined
         }
       >
-        {mediaStats.latency ? `~${mediaStats.latency.totalMs} ms` : "-"}
+        {voiceStats.latency ? `~${voiceStats.latency.totalMs} ms` : "-"}
       </strong>
     </div>
   );
@@ -296,7 +298,7 @@ export function WorkspaceAudioStatus({
             )}
 
             {isAdmin ? (
-              <Tooltip title={describeLatency(mediaStats.latency)}>
+              <Tooltip title={describeLatency(voiceStats.latency)}>
                 {latencyTile}
               </Tooltip>
             ) : (

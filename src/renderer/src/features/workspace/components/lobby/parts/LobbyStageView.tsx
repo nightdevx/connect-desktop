@@ -8,7 +8,8 @@ import {
   type StageParticipantSlot,
   resolvePreviewStream,
 } from "../lobby-view-utils";
-import type { ParticipantMediaMap, RemoteParticipantAudioPreference } from "@/features/livekit";
+import type { ParticipantMediaMap } from "@/features/livekit";
+import type { VoiceParticipantAudio } from "@/features/voice";
 import { WatchStageTile, type WatchRoom } from "@/features/watch";
 import { isRemoteParticipantMuted } from "../../../hooks/media/use-remote-participant-audio";
 
@@ -39,7 +40,7 @@ interface LobbyStageViewProps {
   localCameraStream: MediaStream | null;
   localScreenStream: MediaStream | null;
   remoteParticipantStreams: ParticipantMediaMap;
-  remoteParticipantAudioPreferences: Record<string, RemoteParticipantAudioPreference>;
+  remoteParticipantAudioPreferences: Record<string, VoiceParticipantAudio>;
   focusedParticipantId: string | null;
   stageLayoutStyle: React.CSSProperties;
   handleParticipantFocus: (event: MouseEvent<HTMLElement>, p: LobbyParticipantView) => void;

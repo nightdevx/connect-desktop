@@ -9,10 +9,10 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import type { LobbyDescriptor } from "@shared/auth-contracts";
 import type { DesktopResult } from "@shared/desktop-api-types";
 import {
-  liveKitConnectRequest,
-  type LiveKitConnectRequest,
-  type LiveKitMediaSession,
-} from "@/features/livekit";
+  voiceConnectRequest,
+  type VoiceConnectRequest,
+  type VoiceSession,
+} from "@/features/voice";
 import type { LobbyLeaveReason } from "@shared/desktop-api-types";
 import { soundEffectManager } from "@/features/sound-effects";
 
@@ -46,7 +46,7 @@ interface UseWorkspaceLobbyActionsParams {
   setStatus: (message: string, tone: StatusTone) => void;
   performPostJoinSynchronization: (
     lobbyId: string,
-    request?: LiveKitConnectRequest,
+    request?: VoiceConnectRequest,
     options?: PostJoinOptions,
   ) => Promise<void>;
   clearActiveLobbyReconnectTimer: () => void;
@@ -56,7 +56,7 @@ interface UseWorkspaceLobbyActionsParams {
   activeLobbyReconnectAttemptRef: MutableRefObject<number>;
   activeLobbyReconnectInFlightRef: MutableRefObject<boolean>;
   resetLocalMediaCapture: () => void;
-  liveKitSessionRef: MutableRefObject<LiveKitMediaSession | null>;
+  voiceSessionRef: MutableRefObject<VoiceSession | null>;
   kickedLobbyIdRef: MutableRefObject<string | null>;
   // Claimed synchronously by joinLobby/leaveActiveLobby so the background
   // reconnect scheduler stands down for the duration. See lobby-transition.ts.
@@ -115,7 +115,7 @@ export const useWorkspaceLobbyActions = ({
   activeLobbyReconnectAttemptRef,
   activeLobbyReconnectInFlightRef,
   resetLocalMediaCapture,
-  liveKitSessionRef,
+  voiceSessionRef,
   kickedLobbyIdRef,
   lobbyTransitionRef,
   activeLobbyPasswordRef,
@@ -345,7 +345,7 @@ export const useWorkspaceLobbyActions = ({
     // The time to first remote audio is measured from the click, not from
     // room.connect(): the join round trip and the token fetch are part of what
     // the user sits through.
-    const connectRequest = liveKitConnectRequest("user-join");
+    const connectRequest = voiceConnectRequest("user-join");
 
     lobbyTransitionRef.current.joiningLobbyId = lobbyId;
     setJoiningLobbyId(lobbyId);
@@ -413,7 +413,7 @@ export const useWorkspaceLobbyActions = ({
    * heard the roster flap, or, inside the member-left hold, nothing at all.
    */
   const followModeratorMove = (lobbyId: string, moved: boolean): void => {
-    const connectRequest = liveKitConnectRequest("moderator-move");
+    const connectRequest = voiceConnectRequest("moderator-move");
     activeLobbyPasswordRef.current = null;
     kickedLobbyIdRef.current = null;
     setActiveLobbyId(lobbyId);
@@ -467,7 +467,7 @@ export const useWorkspaceLobbyActions = ({
       // Awaited: ensureCleanRoomTransition awaits this function before joining
       // the next room, and a teardown still in flight when the next connect()
       // starts used to take the new room down with it.
-      await liveKitSessionRef.current?.disconnect();
+      await voiceSessionRef.current?.disconnect();
       // The kick warning already told the user what happened; a second
       // contradicting "ok" toast right after is confusing, not informative.
       refreshLobbiesIfUnstreamed();

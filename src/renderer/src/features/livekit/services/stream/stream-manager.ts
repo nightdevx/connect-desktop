@@ -295,22 +295,10 @@ export class LiveKitMediaSession {
     this.currentLobbyId = lobbyId;
     this.manualDisconnect = false;
 
-    // One diagnostics session per room. A room rebuilt for the same lobby —
-    // after a drop, or in place of one that died — continues the session, so
-    // the drop and the recovery read as one timeline (connect-request below
-    // says what happened). Any other room starts a session of its own, which
-    // closes the previous one, so every room keeps its own lobby, summary and
-    // problem tags.
-    //
-    // Moving rooms used to be written into the running session as
-    // "lobby-changed" — but the teardown had already ended that session, so
-    // the marker and everything the new room did after it were lost.
-    if (!mediaDiagnostics.isActiveFor(lobbyId)) {
-      mediaDiagnostics.startSession(lobbyId, {
-        hardwareSvcCodec: this.encoder.hardwareSvcCodec,
-        prefs: this.buildDiagnosticsPrefs(),
-      });
-    }
+    this.callbacks.onRoomStarted?.(lobbyId, {
+      hardwareSvcCodec: this.encoder.hardwareSvcCodec,
+      prefs: this.buildDiagnosticsPrefs(),
+    });
     recordConnectRequest(
       lobbyId,
       trigger,
@@ -671,10 +659,9 @@ export class LiveKitMediaSession {
     await this.ctx.microphoneController.releaseForRoomChange();
     this.participantMedia.reset();
     this.callbacks.onRemoteStreamsChanged?.({});
-    // A replacement leaves the diagnostics session to connectInternal, which
-    // keeps it for the same lobby and starts a new one for any other.
+    // A replacement is followed by the new room's onRoomStarted.
     if (!replacing) {
-      void mediaDiagnostics.endSession();
+      this.callbacks.onRoomEnded?.();
     }
 
     // Only when a room was actually torn down, and never while replacing it.
@@ -979,3 +966,22 @@ export class LiveKitMediaSession {
     await this.setScreenEnabled(true, stream, mode, quality);
   }
 }
+
+/** The camera and screen share side of the session, for UI code that has no business with its voice. */
+export type LiveKitVideoSession = Pick<
+  LiveKitMediaSession,
+  | "publishCameraStream"
+  | "unpublishCamera"
+  | "publishScreenStream"
+  | "unpublishScreen"
+  | "replaceScreenStream"
+  | "setScreenAudioTrack"
+  | "setScreenSubscription"
+  | "setVideoPublishPreferences"
+  | "warmUpVideoEncoders"
+  | "setEncoderOverloadHandler"
+  | "setEncoderRecoveryHandler"
+  | "resetEncoderOverloadNotice"
+  | "remoteParticipantsHaveAttribute"
+  | "getCallFrameKey"
+>;
