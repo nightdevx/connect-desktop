@@ -1,7 +1,3 @@
-import type {
-  Participant,
-  Track,
-} from "livekit-client";
 import { type ActiveNoiseSuppressionMode } from "../mic";
 import type { NoiseSuppressionPreset } from "@/features/voice-processing";
 import type { MediaStatsSnapshot } from "./stats-collector";
@@ -30,9 +26,34 @@ export type LiveKitConnectionStatus =
   // so reconnecting just reproduces it.
   | "closed";
 
+/**
+ * A video track that manages its own elements: attaching through it is what
+ * lets the SFU size the delivered layer to the element. livekit-client's Track
+ * is one; the UI knows only this much of it.
+ */
+export interface AttachableVideoTrack {
+  readonly mediaStreamTrack: MediaStreamTrack;
+  attach: (element: HTMLMediaElement) => unknown;
+  detach: (element: HTMLMediaElement) => unknown;
+}
+
+export type VideoSource = AttachableVideoTrack | MediaStream;
+
+export const isAttachableVideoTrack = (
+  source: VideoSource | null | undefined,
+): source is AttachableVideoTrack => Boolean(source && "attach" in source);
+
+/** A participant's microphone as this client sees it. */
+export interface ParticipantMicrophoneState {
+  published: boolean;
+  /** This client is receiving it. Always true for the user's own. */
+  subscribed: boolean;
+  muted: boolean;
+}
+
 export interface ParticipantMediaState {
-  participant: Participant;
-  micEnabled: boolean;
+  isLocal: boolean;
+  microphone: ParticipantMicrophoneState;
   cameraEnabled: boolean;
   // screenEnabled means "this stream is subscribed and rendering for me".
   // screenAvailable means "this person is broadcasting".
@@ -55,8 +76,8 @@ export interface ParticipantMediaState {
   // participant tile, competing with the encoder during a screen share. A volume
   // meter would want it back — as its own subscription, not as part of the state
   // every tile depends on.
-  camera: Track | MediaStream | null;
-  screen: Track | MediaStream | null;
+  camera: VideoSource | null;
+  screen: VideoSource | null;
   cameraStream: MediaStream | null;
   screenStream: MediaStream | null;
 }

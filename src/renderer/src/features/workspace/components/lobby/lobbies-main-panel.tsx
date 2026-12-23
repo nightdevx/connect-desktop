@@ -23,7 +23,6 @@ import { MusicModal, useMusicRoom } from "@/features/music";
 import { WatchModal, useWatchRoom } from "@/features/watch";
 import { watchStageIdentity, watchVideoRef } from "@shared/watch";
 import { MUSIC_BOT_NAME, musicBotIdentity } from "@shared/music";
-import { Track } from "livekit-client";
 import { CloseOutlined, MessageOutlined } from "@ant-design/icons";
 import { Button, Tooltip } from "antd";
 import { useUiStore } from "@/store/ui-store";
@@ -642,15 +641,8 @@ export function LobbiesMainPanel({
     if (!media) {
       return { seen: false, publishing: false, subscribed: false, muted: false };
     }
-    const publication = media.participant.getTrackPublication(
-      Track.Source.Microphone,
-    );
-    return {
-      seen: true,
-      publishing: publication !== undefined,
-      subscribed: publication?.isSubscribed === true,
-      muted: publication?.isMuted === true,
-    };
+    const { published, subscribed, muted } = media.microphone;
+    return { seen: true, publishing: published, subscribed, muted };
   }, [musicBotId, remoteParticipantStreams]);
 
   const handleParticipantFocus = (event: MouseEvent<HTMLElement>, participant: LobbyParticipantView): void => {

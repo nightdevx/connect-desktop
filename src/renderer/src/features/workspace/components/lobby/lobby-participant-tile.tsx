@@ -12,7 +12,6 @@ import {
   SignalFilled,
   VideoCameraOutlined,
 } from "@ant-design/icons";
-import { Track } from "livekit-client";
 import type { LobbyStateMember } from "@shared/desktop-api-types";
 import { logLiveKitDebug } from "@/services/debug-log";
 import { hueStyle } from "../../workspace-utils";
@@ -26,9 +25,11 @@ import {
   usePipKey,
 } from "../../hooks/media/pip-stream";
 import {
+  isAttachableVideoTrack,
   useConnectionQuality,
   useTrackPaused,
   type ParticipantConnectionQuality,
+  type VideoSource,
 } from "@/features/livekit";
 import {
   ScreenEngineViewer,
@@ -80,7 +81,7 @@ export interface LobbyParticipantView extends LobbyStateMember {
 interface LobbyParticipantTileProps {
   participant: LobbyParticipantView;
   avatarUrl?: string | null;
-  previewStream?: Track | MediaStream | null;
+  previewStream?: VideoSource | null;
   kind?: "camera" | "screen" | "avatar";
   isSelected?: boolean;
   isFocusedLayout?: boolean;
@@ -319,10 +320,8 @@ function LobbyParticipantTileImpl({
     videoElement.setAttribute("autoplay", "true");
     videoElement.setAttribute("playsinline", "true");
 
-    const isLiveKitTrack = previewStream instanceof Track;
-
-    if (isLiveKitTrack) {
-      const track = previewStream as Track;
+    if (isAttachableVideoTrack(previewStream)) {
+      const track = previewStream;
       track.attach(videoElement);
       // LiveKit attach sets srcObject, but we should ensure it plays
       videoElement.play().catch((err) => {
@@ -335,7 +334,7 @@ function LobbyParticipantTileImpl({
         track.detach(videoElement);
       };
     } else {
-      const mediaStream = previewStream as MediaStream | null;
+      const mediaStream = previewStream;
       if (videoElement.srcObject !== mediaStream) {
         videoElement.srcObject = mediaStream;
         if (mediaStream instanceof MediaStream) {

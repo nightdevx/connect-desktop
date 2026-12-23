@@ -1,5 +1,4 @@
-import type { Track } from "livekit-client";
-import type { ParticipantMediaMap } from "@/features/livekit";
+import type { ParticipantMediaMap, VideoSource } from "@/features/livekit";
 import type { LobbyParticipantView } from "./lobby-participant-tile";
 
 export type ParticipantSourcePreference = "auto" | "screen" | "camera";
@@ -36,12 +35,9 @@ export function resolveMappedTracks(
   // placeholder built before the server confirmed the join, so the local
   // participant is worth finding by flag rather than by key.
   //
-  // `isLocal`, not `instanceof LocalParticipant`: an instanceof check compares
-  // against one module instance, and two copies of livekit-client in a bundle make
-  // it answer false for a genuine LocalParticipant with nothing to show for it.
   if (participant.isLocalUser) {
     return Object.values(remoteParticipantStreams).find(
-      (state) => state.participant.isLocal,
+      (state) => state.isLocal,
     );
   }
 
@@ -54,7 +50,7 @@ export function resolveSourceStream(
   localScreenStream: MediaStream | null,
   remoteParticipantStreams: ParticipantMediaMap,
   source: "screen" | "camera",
-): Track | MediaStream | null {
+): VideoSource | null {
   const mappedTracks = resolveMappedTracks(
     participant,
     remoteParticipantStreams,
@@ -83,7 +79,7 @@ export function resolvePreviewStream(
   remoteParticipantStreams: ParticipantMediaMap,
   sourcePreference: ParticipantSourcePreference = "auto",
   cameraHidden = false,
-): Track | MediaStream | null {
+): VideoSource | null {
   if (cameraHidden) {
     // If we only want to hide camera, we still allow screen share
     if (sourcePreference === "screen") {
