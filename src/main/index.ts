@@ -55,6 +55,7 @@ if (process.env.SENTRY_DSN && !isDev) {
 import { cleanupBeforeAppQuit, registerIpcHandlers } from "./ipc";
 import { streamHub } from "./ipc/context";
 import { scheduleCapabilityProbe, screenFeature } from "./ekran-engine/instance";
+import { startVoiceEngine } from "./ses-engine/instance";
 import { installPictureProtocol, registerPictureScheme } from "./picture-protocol";
 import {
   startFreeGamesPoller,
@@ -416,6 +417,7 @@ function createMainWindow(): BrowserWindow {
 
   win.once("ready-to-show", () => {
     scheduleCapabilityProbe();
+    startVoiceEngine(() => streamHub.refreshFeatures());
     if (startHiddenInTray) {
       startHiddenInTray = false;
       // maximize() would show it, so that waits for the first show.

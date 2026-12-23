@@ -18,6 +18,7 @@ import {
 import { STREAM_PORT_REQUEST_CHANNEL } from "./stream-host-client";
 import { isTrustedSender } from "./handle";
 import { closeScreenEngineForQuit } from "../ekran-engine/instance";
+import { closeVoiceEngineForQuit } from "../ses-engine/instance";
 
 const IPC_INVOKE_CHANNELS = [
   "app:ping",
@@ -250,8 +251,8 @@ const clearIpcInvokeHandlers = (): void => {
 
 export async function cleanupBeforeAppQuit(): Promise<void> {
   streamHub.stopAll();
-  // Alongside the lobby leave: the engine gets its grace period while that runs.
-  const engineClosed = closeScreenEngineForQuit();
+  // Alongside the lobby leave: the engines get their grace period while that runs.
+  const enginesClosed = Promise.all([closeScreenEngineForQuit(), closeVoiceEngineForQuit()]);
 
   const current = getSessionStore().get();
   if (current) {
@@ -263,7 +264,7 @@ export async function cleanupBeforeAppQuit(): Promise<void> {
       // Best-effort cleanup; app shutdown should continue even if backend is unreachable.
     }
   }
-  await engineClosed;
+  await enginesClosed;
 }
 
 export function registerIpcHandlers(): void {

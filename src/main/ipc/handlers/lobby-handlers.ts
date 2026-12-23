@@ -1,4 +1,5 @@
 import { handle } from "../handle";
+import { waitForVoiceEngine } from "../../ses-engine/voice-engine";
 import {
   backendClient,
   streamHub,
@@ -124,6 +125,8 @@ export function registerLobbyHandlers(): void {
   handle("desktop:lobbies-join", async (_event, payload: unknown) => {
     try {
       const parsed = lobbyJoinSchema.parse(payload);
+      // The join tells the backend whether this client has a voice engine.
+      await waitForVoiceEngine();
       const result = await withAccessToken((accessToken) => {
         return backendClient.lobby.joinLobby(accessToken, parsed.lobbyId, parsed.password);
       });

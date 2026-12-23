@@ -1,6 +1,7 @@
 import { net } from "electron";
 import { attachPictureUrls } from "../../shared/picture-urls";
 import { withScreenFeature } from "../ekran-engine/feature";
+import { withVoiceFeature } from "../ses-engine/voice-engine";
 
 export interface ErrorResponse {
   code?: string;
@@ -109,11 +110,12 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 8_000;
 // that does not say so sees NIGHT only. "staff-view": platform staff get every
 // server's rooms, to open one without joining. Sockets say it as ?features=.
 // "ekran-share" is not in the fixed list: the screen engine's probe decides it
-// at run time (ekran-engine/feature.ts), so every request asks getClientFeatures().
+// at run time (ekran-engine/feature.ts), and so does the voice engine for
+// "ses-1" (ses-engine/voice-engine.ts), so every request asks getClientFeatures().
 export const FEATURES_HEADER = "X-Connect-Features";
 // The fixed part, a literal: scripts/check-staff-view.cjs reads it from source.
 export const CLIENT_FEATURES = "guilds,staff-view";
-export const getClientFeatures = (): string => withScreenFeature(CLIENT_FEATURES);
+export const getClientFeatures = (): string => withVoiceFeature(withScreenFeature(CLIENT_FEATURES));
 
 /** "?guildId=…" for the routes scoped to one server, "" for NIGHT. */
 export const guildQuery = (guildId?: string): string =>
