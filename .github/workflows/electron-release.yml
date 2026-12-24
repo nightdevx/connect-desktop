@@ -165,6 +165,15 @@ jobs:
             throw "native/ekran-engine/bin/ekran-engine.exe is missing: refusing to package without the engine"
           }
 
+      # Own voice engine, optional for now: skipped while
+      # native/ses-engine/ENGINE_REF names no commit. A pinned commit that does
+      # not build fails the release.
+      - name: Build voice engine
+        uses: ./.github/actions/build-ses-engine
+        with:
+          repository: ${{ secrets.EKRAN_REPO }}
+          ssh-key: ${{ secrets.EKRAN_DEPLOY_KEY }}
+
       - name: Build desktop release artifacts
         env:
           # Without this @sentry/vite-plugin silently skips the source-map

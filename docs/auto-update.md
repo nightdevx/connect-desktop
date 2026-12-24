@@ -60,6 +60,18 @@ workflow). It builds the engine and schema check only and uploads
 `ekran-engine.exe` as an artifact. Its optional `engine_ref` input tries a commit
 without editing `ENGINE_REF`.
 
+## Voice engine in release builds
+
+`ses-engine.exe` comes from the same repository, with the same secrets, built by
+`.github/actions/build-ses-engine` from the commit in
+`native/ses-engine/ENGINE_REF`. It is optional for now: with no commit there the
+release ships without it and the app keeps the voice engine off. Its schema check
+is in `scripts/copy-engine.mjs` (`docs/ses-engine-ipc.schema.json` against
+`src/shared/voice-engine-ipc.schema.json`).
+
+`native/ses-engine/THIRD-PARTY-NOTICES.txt` ships beside the exe. Update it when
+the engine's dependencies or models change.
+
 Windows code-signing is disabled for now (`CSC_IDENTITY_AUTO_DISCOVERY=false`).
 
 ## Release workflow behavior
