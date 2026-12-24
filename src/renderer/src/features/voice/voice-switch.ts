@@ -350,7 +350,7 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
     onCallEncryptionChanged: (state) => {
       if (active === "livekit" && !callKeys) videoEvents.onCallEncryptionChanged?.(state);
     },
-    sharedCallKeys: (roomId) => (roomId === room ? callKeys : null),
+    sharedCallKeys: (roomId) => (callKeys && roomId === CALL_PREFIX + callKeys.callId ? callKeys : null),
   });
 
   let engineSession: EngineVoice | null = null;
@@ -563,6 +563,9 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
       unreachableRoom = null;
     }
 
+    if (!sameRoom) {
+      forgetCall();
+    }
     if (active === "livekit" && !changed && !leaving) {
       return liveKit.voice.connect(roomId, credentials, request);
     }
@@ -571,7 +574,6 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
       sharers = new Set();
       local.camera = false;
       local.screen = false;
-      forgetCall();
     }
     if (changed || !sameRoom) {
       link.leave();

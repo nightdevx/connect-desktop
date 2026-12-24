@@ -66,6 +66,8 @@ export const callSafetyCode = async (publicA: string, publicB: string): Promise<
 
 /** This side's half of one call's key exchange, for every room that carries a part of the call. */
 export interface CallKeys {
+  /** The keys fit this call only: the media key is derived with it. */
+  callId: string;
   publicKey: string;
   /** The call's media key, base64, once both sides hold it. Never for the backend or a log. */
   key: () => string | null;
@@ -103,6 +105,7 @@ export const createCallKeys = async (
   };
 
   return {
+    callId,
     publicKey,
     key: () => agreed && toBase64(agreed),
     peerTold: (value) => {

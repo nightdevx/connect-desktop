@@ -441,6 +441,22 @@ const main = async () => {
     assert.notEqual(together(both, "LIVEKIT, back again")[0], before[0]);
   }
   {
+    // Straight from a call that came over from the voice server into the next one.
+    const both = pair();
+    const { w, ann, bob } = both;
+    await ann.join("call_c1");
+    await bob.join("call_c1");
+    w.move("c1");
+    await settle();
+    const [code] = together(both, "LIVEKIT, first call");
+    w.calls.c2 = { id: "c2", caller: "bob", callee: "ann", provider: "livekit", epoch: 9 };
+    await ann.join("call_c2");
+    assert.deepEqual(ann.codes.at(-1), { encrypted: false, safetyCode: null }, "LIVEKIT: alone, and encrypted");
+    await bob.leave();
+    await bob.join("call_c2");
+    assert.notEqual(together(both, "LIVEKIT, next call")[0], code, "LIVEKIT: the last call's code");
+  }
+  {
     // Nobody reaches the voice server.
     const both = pair();
     const { w, ann, bob } = both;
