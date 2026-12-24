@@ -39,6 +39,8 @@ interface UseWorkspaceMediaControlsParams {
 
 export interface WorkspaceMediaControlsState {
   micEnabled: boolean;
+  /** The same as of now, for code that runs after an await. */
+  micEnabledRef: Readonly<MutableRefObject<boolean>>;
   // A moderator mute stands. micEnabled still carries what the user wants — the
   // session republishes from it when the restriction lifts — so this is the flag
   // the buttons disable on.

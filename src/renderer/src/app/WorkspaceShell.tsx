@@ -539,6 +539,7 @@ function WorkspaceShell({
   // ----- MEDIA CONTROLS -----
   const {
     micEnabled,
+    micEnabledRef,
     micLocked,
     setMicEnabled,
     headphoneEnabled,
@@ -801,7 +802,7 @@ function WorkspaceShell({
           if (!credentials) {
             return;
           }
-          await voiceSessionRef.current?.setMicrophoneEnabled(micEnabled);
+          await voiceSessionRef.current?.setMicrophoneEnabled(micEnabledRef.current);
           await voiceSessionRef.current?.connect(lobbyId, credentials, request);
         } catch (error) {
           console.error("[livekit] connect failed:", error);
@@ -820,7 +821,7 @@ function WorkspaceShell({
       ]);
     },
     [
-      micEnabled,
+      micEnabledRef,
       syncLobbyAudioState,
       syncLobbyMediaState,
       setStatus,

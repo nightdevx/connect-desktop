@@ -41,6 +41,13 @@ export const useAudioControls = ({
     () => readAudioPreferences().defaultHeadphoneEnabled
   );
 
+  // What the user wants now, for the join: it holds on to the render it began
+  // in, and what was muted or deafened while it waited must not be undone.
+  const micEnabledRef = useRef(micEnabled);
+  micEnabledRef.current = micEnabled;
+  const headphoneEnabledRef = useRef(headphoneEnabled);
+  headphoneEnabledRef.current = headphoneEnabled;
+
   // A moderator has taken this user's microphone away.
   //
   // Kept apart from micEnabled on purpose: micEnabled is what the person WANTS,
@@ -105,13 +112,13 @@ export const useAudioControls = ({
       // setMicrophoneEnabled here queued a full redundant apply behind — or in
       // front of — the real one in the serialised mic queue, and left a dropped
       // promise on every join.
-      voiceSessionRef.current?.setDeafened(!headphoneEnabled);
+      voiceSessionRef.current?.setDeafened(!headphoneEnabledRef.current);
 
       if (declare) {
-        await declareAudioState(lobbyId, micEnabled, headphoneEnabled);
+        await declareAudioState(lobbyId, micEnabledRef.current, headphoneEnabledRef.current);
       }
     },
-    [micEnabled, headphoneEnabled, voiceSessionRef, declareAudioState],
+    [voiceSessionRef, declareAudioState],
   );
 
   // Drift watchdog.
@@ -302,6 +309,7 @@ export const useAudioControls = ({
 
   return {
     micEnabled,
+    micEnabledRef,
     micLocked,
     setMicEnabled,
     headphoneEnabled,
