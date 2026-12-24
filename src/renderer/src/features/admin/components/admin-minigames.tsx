@@ -8,7 +8,7 @@ import {
 } from "@ant-design/icons";
 import { toErrorMessage } from "@shared/error-message";
 import type { MinigamePlayer, MinigameTableOverview } from "@shared/minigames";
-import { MINIGAMES } from "@/features/minigames";
+import { ALL_MINIGAMES } from "@/features/minigames";
 import adminService from "../services/admin-service";
 import {
   AdminPageHeader,
@@ -72,7 +72,7 @@ export default function AdminMinigames() {
   );
 
   const gameLabel = (id: string): string =>
-    MINIGAMES.find((entry) => entry.id === id)?.label ?? id;
+    ALL_MINIGAMES.find((entry) => entry.id === id)?.label ?? id;
 
   return (
     <div className="ct-admin-page">
@@ -172,11 +172,11 @@ export default function AdminMinigames() {
         title="Oyun görünürlüğü"
         description="Kapalı bir oyun kullanıcıların oyun listesinde görünmez."
         icon={<PlayCircleOutlined />}
-        hint={`${MINIGAMES.length - disabled.length}/${MINIGAMES.length} açık`}
+        hint={`${ALL_MINIGAMES.length - disabled.length}/${ALL_MINIGAMES.length} açık`}
         flush
       >
         <ul className="ct-admin-minigames-toggles">
-          {MINIGAMES.map((entry) => {
+          {ALL_MINIGAMES.map((entry) => {
             const isEnabled = !disabled.includes(entry.id);
             return (
               <li key={entry.id} className="ct-settings-row">

@@ -22,6 +22,7 @@ import {
   FlagOutlined,
   FontSizeOutlined,
   FormatPainterOutlined,
+  GlobalOutlined,
   GoldOutlined,
   NodeIndexOutlined,
   PicCenterOutlined,
@@ -364,6 +365,12 @@ const BY_ID: Record<MinigameId, MinigameEntry> = {
     "Texas Hold'em, oyun çipiyle. Yan potlar dahil.",
     <DollarOutlined />,
   ),
+  turkiye: versus(
+    "turkiye",
+    "Türkiye Turu",
+    "Şehirleri al, kirayı topla, takas yap.",
+    <GlobalOutlined />,
+  ),
 };
 
 /** Sidebar order. Owned by MINIGAME_IDS so the store and the page agree. */
@@ -392,6 +399,9 @@ export const PARTY_MINIGAMES = MINIGAMES.filter(
     isMultiplayerGameId(entry.id) &&
     MULTIPLAYER_SEATS[entry.id].max > 2,
 );
+
+/** MINIGAMES and the games with their own entry: what an admin can switch off. */
+export const ALL_MINIGAMES: readonly MinigameEntry[] = [...MINIGAMES, BY_ID.turkiye];
 
 /** Every versus game, for anything that does not care about the split. */
 export const VERSUS_MINIGAMES = MINIGAMES.filter((entry) => entry.mode === "versus");

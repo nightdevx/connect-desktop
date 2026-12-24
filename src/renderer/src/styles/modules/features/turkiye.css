@@ -25,3 +25,279 @@
   --tt-shadow: 0 10px 26px -10px rgb(60 30 10 / 0.45);
   --tt-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
+
+/* --- entry: the sign on the games page ----------------------------------- */
+
+.tt-entry {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: var(--tt-radius);
+  background: var(--tt-sign);
+  /* A road sign's inner white line. */
+  box-shadow: inset 0 0 0 4px var(--tt-sign), inset 0 0 0 6px var(--tt-paper);
+  color: var(--tt-paper);
+  font-family: var(--tt-text);
+}
+
+.tt-entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tt-entry h2 {
+  margin: 0;
+  font-family: var(--tt-display);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.tt-entry p {
+  margin: 4px 0 0;
+}
+
+.tt-entry button,
+.tt-entry-chip {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 2px solid transparent;
+  border-radius: var(--tt-radius-s);
+  font: 700 16px var(--tt-text);
+  background: var(--tt-paper);
+  color: var(--tt-ink);
+  cursor: pointer;
+}
+
+.tt-entry button.tt-entry-go {
+  background: var(--tt-go);
+  padding: 0 28px;
+}
+
+.tt-entry button.tt-entry-go:hover {
+  background: var(--tt-go-hover);
+}
+
+.tt-entry button:focus-visible,
+.tt-entry-chip:focus-visible {
+  outline: 3px solid var(--tt-go);
+  outline-offset: 2px;
+}
+
+.tt-entry-tables {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 160px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.tt-entry-tables li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 14px;
+  border-radius: var(--tt-radius-s);
+  background: var(--tt-sign-deep);
+}
+
+.tt-entry-names {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tt-entry-chip {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  justify-content: center;
+  padding-block: 6px;
+  background: var(--tt-sign);
+  color: var(--tt-paper);
+  text-align: left;
+}
+
+/* --- the window ----------------------------------------------------------- */
+
+/* Under the title bar, above the app. The call card (900), dialogs (1000),
+   the update gate (1500) and toasts (2000) all stay on top of it. */
+.tt-shell {
+  position: fixed;
+  inset: var(--ct-titlebar-height) 0 0 0;
+  z-index: 850;
+  overflow: hidden;
+  background: var(--tt-paper-2);
+  color: var(--tt-ink);
+  font-family: var(--tt-text);
+  outline: none;
+}
+
+.tt-shell-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tt-shell-strip {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.tt-shell-view {
+  position: relative;
+}
+
+.tt-shell-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 190px;
+  padding: 8px;
+  border-radius: var(--tt-radius);
+  background: var(--tt-paper-2);
+  box-shadow: var(--tt-shadow);
+}
+
+.tt-shell-menu label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.tt-shell-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--tt-line);
+  border-radius: var(--tt-radius-s);
+  background: var(--tt-paper);
+  color: var(--tt-ink);
+  font: 700 15px var(--tt-text);
+  box-shadow: var(--tt-shadow);
+  cursor: pointer;
+}
+
+.tt-shell-button.is-icon {
+  padding: 0;
+  font-size: 18px;
+}
+
+.tt-shell-button[aria-pressed="true"],
+.tt-shell-button.is-bad {
+  background: var(--tt-bad);
+  color: var(--tt-paper);
+}
+
+.tt-shell-button.is-go {
+  background: var(--tt-go);
+}
+
+.tt-shell-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.tt-shell-button:focus-visible {
+  outline: 3px solid var(--tt-sign);
+  outline-offset: 2px;
+}
+
+.tt-shell-notes {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(440px, 92%);
+  transform: translateX(-50%);
+}
+
+.tt-shell-notes p,
+.tt-shell-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: var(--tt-radius);
+  background: var(--tt-sign);
+  color: var(--tt-paper);
+  font-weight: 700;
+  box-shadow: var(--tt-shadow);
+}
+
+.tt-shell-notes p.is-error {
+  background: var(--tt-bad);
+}
+
+.tt-shell-empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+
+.tt-shell-empty p {
+  margin: 0;
+}
+
+.tt-shell-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: rgb(8 30 60 / 0.55);
+}
+
+.tt-shell-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  width: min(420px, 92%);
+  padding: 20px;
+  border-radius: var(--tt-radius);
+  background: var(--tt-paper);
+  box-shadow: var(--tt-shadow);
+}
+
+.tt-shell-confirm p {
+  width: 100%;
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 700;
+}
