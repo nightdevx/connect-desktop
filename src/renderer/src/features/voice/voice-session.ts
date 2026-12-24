@@ -6,7 +6,7 @@ import type {
   ParticipantMicrophoneState,
   RemoteParticipantAudioPreference,
 } from "@/features/livekit";
-import type { MediaDiagnosticsClient } from "@shared/media-diagnostics";
+import type { MediaDiagnosticsClient, MediaDiagnosticsVoiceProvider } from "@shared/media-diagnostics";
 import type { IcePathKind, MouthToEarEstimate } from "@shared/media-stats";
 import type { VoiceRoomRef } from "@shared/voice-engine-bridge";
 import type { SetProcessingCommand } from "@shared/voice-engine-protocol";
@@ -140,7 +140,12 @@ export interface VoiceSessionEvents {
    * A room is being entered, before anything about it is logged; again when the
    * same room is rebuilt after a drop. Starts the diagnostics session.
    */
-  onRoomStarted(roomId: string, client: Partial<MediaDiagnosticsClient>): void;
+  onRoomStarted(
+    roomId: string,
+    client: Partial<MediaDiagnosticsClient>,
+    /** Added by the switch, which knows whose room it is. */
+    provider?: MediaDiagnosticsVoiceProvider,
+  ): void;
   /** Left for good; a move to another room reports only the new room's start. */
   onRoomEnded(): void;
 }
