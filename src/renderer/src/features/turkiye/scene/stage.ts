@@ -6,8 +6,10 @@ import {
   InstancedMesh,
   type Material,
   Mesh,
+  MeshStandardMaterial,
   NeutralToneMapping,
   PCFShadowMap,
+  PMREMGenerator,
   PlaneGeometry,
   Raycaster,
   Scene,
@@ -17,13 +19,16 @@ import {
   Vector2,
   Vector3,
   WebGLRenderer,
+  type WebGLRenderTarget,
 } from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { TURKIYE_PAWNS, type TurkiyeBoard, type TurkiyeDeck, type TurkiyeEvent } from "@shared/turkiye";
 import type { SceneFocus, SceneQuality, TurkiyeScene, TurkiyeSceneOptions } from "../contract";
 import { BoardView, canvasTexture, sharedMaterials, type Shared } from "./board";
 import { CameraRig } from "./camera";
 import { Director } from "./director";
 import { loadFigures } from "./figure-loader";
+import type { LoadFigures } from "./figures/types";
 import { TILE_COUNT, TILE_TOP, tileRect } from "./layout";
 import { MapView } from "./map";
 import { Timeline } from "./motion";
@@ -59,7 +64,7 @@ export class TurkiyeStage implements TurkiyeScene {
 
   private readonly scene = new Scene();
   private readonly view = { width: 1, height: 1 };
-  private readonly timeline = new Timeline();
+  private readonly timeline = new Timeline(() => this.wake());
   private readonly shared: Shared;
   private readonly map: MapView;
   private readonly board: BoardView;
@@ -73,6 +78,8 @@ export class TurkiyeStage implements TurkiyeScene {
   private readonly listeners = new AbortController();
   private readonly observer: ResizeObserver;
 
+  /** What enamel, dice and water mirror: a plain studio. */
+  private reflections: WebGLRenderTarget | null = null;
   private quality: SceneQuality;
   /** 0 full, 1 plain pixels, 2 no shadows either. */
   private step = 0;
@@ -85,7 +92,7 @@ export class TurkiyeStage implements TurkiyeScene {
   private viewChanged = true;
   private press: { x: number; y: number; dragged: boolean } | null = null;
 
-  public constructor(private readonly options: TurkiyeSceneOptions) {
+  public constructor(private readonly options: TurkiyeSceneOptions, load: LoadFigures | null = loadFigures) {
     const { canvas, seats, quality } = options;
     window.clearTimeout(closing.get(canvas));
     this.quality = quality;
@@ -95,7 +102,7 @@ export class TurkiyeStage implements TurkiyeScene {
       powerPreference: "high-performance",
     });
     this.renderer.toneMapping = NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1;
+    this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -129,16 +136,15 @@ export class TurkiyeStage implements TurkiyeScene {
     this.rig.cut();
     this.listen();
     this.wake();
-    void this.bringFigures(seats);
+    if (load !== null) {
+      void this.bringFigures(load, seats);
+    }
   }
 
   /** The board does not wait for them; without them the simple pawns stay. */
-  private async bringFigures(seats: number): Promise<void> {
-    if (loadFigures === null) {
-      return;
-    }
+  private async bringFigures(load: LoadFigures, seats: number): Promise<void> {
     try {
-      const figures = await loadFigures(seats);
+      const figures = await load(seats);
       if (this.disposed) {
         figures.forEach((figure) => figure.dispose());
         return;
@@ -162,6 +168,8 @@ export class TurkiyeStage implements TurkiyeScene {
     } else {
       this.pawns.setMover(turn.seat);
     }
+    const over = board.phase === "over" ? board.events.find((event) => event.kind === "over") : undefined;
+    this.pawns.crown(over?.seat ?? -1);
     this.dice.show(board.dice);
     this.changed();
   }
@@ -195,12 +203,12 @@ export class TurkiyeStage implements TurkiyeScene {
     } else if (target.kind === "seat") {
       const at = this.pawns.position(target.seat);
       if (at !== null) {
-        this.rig.look(at.clone().setY(0), 14, 0.92, 0);
+        this.rig.look(new Vector3(at.x * 0.8, 0, at.z * 0.72), 13, 0.92, 0);
       }
     } else {
       if (target.tile >= 0 && target.tile < TILE_COUNT) {
         const { x, z } = tileRect(target.tile);
-        this.rig.look(new Vector3(x * 0.92, 0, z * 0.92), 11, 0.88, 0);
+        this.rig.look(new Vector3(x * 0.84, 0, z * 0.86), 11, 0.88, 0);
       }
     }
     this.changed();
@@ -235,6 +243,7 @@ export class TurkiyeStage implements TurkiyeScene {
     window.cancelAnimationFrame(this.raf);
     this.listeners.abort();
     this.observer.disconnect();
+    this.freeLookup(this.shared.paint);
     this.pawns.dispose();
     for (const spare of this.board.spares()) {
       spare.dispose();
@@ -261,6 +270,7 @@ export class TurkiyeStage implements TurkiyeScene {
     if (this.scene.background instanceof Texture) {
       this.scene.background.dispose();
     }
+    this.reflections?.dispose();
     this.sun.dispose();
     this.scene.clear();
     this.renderer.dispose();
@@ -269,9 +279,42 @@ export class TurkiyeStage implements TurkiyeScene {
     closing.set(canvas, window.setTimeout(() => this.renderer.forceContextLoss(), 400));
   }
 
+  /** three shares one small lookup texture between all renderers. It remembers
+   *  every renderer that used it, and would keep this one alive for good. */
+  private freeLookup(user: Material): void {
+    const used = this.renderer.properties.get(user);
+    if (typeof used !== "object" || used === null || !("uniforms" in used)) {
+      return;
+    }
+    const { dfgLUT } = used.uniforms as Record<string, { value: unknown } | undefined>;
+    if (dfgLUT?.value instanceof Texture) {
+      dfgLUT.value.dispose();
+    }
+  }
+
+  private mirror(): void {
+    this.reflections?.dispose();
+    const studio = new RoomEnvironment();
+    const maker = new PMREMGenerator(this.renderer);
+    // Its own shaders make Direct3D print harmless warnings about rounding.
+    this.renderer.debug.checkShaderErrors = false;
+    this.reflections = maker.fromScene(studio, 0.04);
+    this.renderer.debug.checkShaderErrors = true;
+    maker.dispose();
+    studio.traverse((part) => {
+      if (part instanceof Mesh && part.material instanceof MeshStandardMaterial) {
+        this.freeLookup(part.material);
+      }
+    });
+    studio.dispose();
+    this.scene.environment = this.reflections.texture;
+  }
+
   private light(): void {
     this.scene.background = backdrop();
-    this.scene.add(new HemisphereLight("#fff6ea", "#e6c6ac", 1.75));
+    this.mirror();
+    this.scene.environmentIntensity = 0.38;
+    this.scene.add(new HemisphereLight("#fff6ea", "#e6c6ac", 0.7));
     const { sun } = this;
     sun.position.set(-5.5, 11, 5);
     sun.castShadow = true;
@@ -399,7 +442,11 @@ export class TurkiyeStage implements TurkiyeScene {
       );
       this.changed();
     }, { signal, passive: false });
-    canvas.addEventListener("webglcontextrestored", () => this.changed(), { signal });
+    canvas.addEventListener("webglcontextrestored", () => {
+      // three uploads everything again except what was drawn on the graphics card.
+      this.mirror();
+      this.changed();
+    }, { signal });
     document.addEventListener("visibilitychange", () => this.sleepOrWake(), { signal });
   }
 
@@ -472,14 +519,16 @@ export class TurkiyeStage implements TurkiyeScene {
     if (this.timeline.busy) {
       this.timeline.update(dt);
       this.renderer.shadowMap.needsUpdate = true;
-    } else if (this.pawns.lively) {
+    } else if (this.pawns.casting) {
       this.renderer.shadowMap.needsUpdate = true;
     }
     const travelling = this.rig.update(dt);
     const alive = !this.options.reducedMotion;
     if (alive) {
       this.map.move(this.seconds);
-      this.pawns.breathe(this.seconds);
+      if (!this.timeline.busy) {
+        this.pawns.breathe(this.seconds);
+      }
       this.pawns.update(dt);
       this.decks.breathe(this.seconds);
     }

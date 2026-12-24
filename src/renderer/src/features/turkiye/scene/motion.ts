@@ -22,6 +22,9 @@ interface Tween {
 export class Timeline {
   private readonly tweens = new Set<Tween>();
 
+  /** `started` must see to it that frames are drawn until nothing is busy. */
+  public constructor(private readonly started: () => void) {}
+
   public get busy(): boolean {
     return this.tweens.size > 0;
   }
@@ -30,6 +33,7 @@ export class Timeline {
     step(0);
     return new Promise((done) => {
       this.tweens.add({ elapsed: 0, ms, step, done });
+      this.started();
     });
   }
 

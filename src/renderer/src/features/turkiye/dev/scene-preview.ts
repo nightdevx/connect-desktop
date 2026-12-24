@@ -1,12 +1,17 @@
 // The scene alone, for headless screenshots:
-//   /turkiye-scene.html?view=overview|top|city|seat|pawns&tile=35&seats=6&play=roll
-//   &quality=high|low|auto&reduced=1&seat=2
-// "city" and "tile" both go to a tile; view=pawns lines all six up on Yola Çık.
+//   /turkiye-scene.html?view=overview|top|city|seat|pawns|map&tile=35&seats=6&play=roll
+//   &quality=high|low|auto&reduced=1&seat=2&figures=1|fail&late=1500
+// "figures" puts simple stand-ins on the board that write down which clip runs.
+// "city" and "tile" both go to a tile; view=pawns lines all six up on Yola Çık;
+// view=map goes close to the landscape: &x=0&z=0&dist=18&el=0.75&az=0.
 // window.sahne has the scene, the events and check(), which returns what is wrong.
+import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
 import type { TurkiyeEvent, TurkiyeEventKind } from "@shared/turkiye";
 import type { SceneFocus, SceneQuality } from "../contract";
 import { PAWN_BASE } from "../scene/characters";
+import type { Figure, FigureClip, LoadFigures } from "../scene/figures/types";
 import { TILE_COUNT, pawnSlot, tileRect } from "../scene/layout";
+import { seatColor } from "../scene/palette";
 import { TurkiyeStage } from "../scene/stage";
 import { sampleBoard } from "./sample";
 
@@ -52,6 +57,85 @@ const canvas = document.querySelector("canvas");
 if (canvas === null) {
   throw new Error("no canvas");
 }
+
+/** What a stand-in shows, how long it lasts, and whether it goes on for good. */
+const CLIPS: Record<FigureClip, { color: string; seconds: number; loop: boolean }> = {
+  idle: { color: "#9aa4ad", seconds: 2, loop: true },
+  walk: { color: "#2f7fc4", seconds: 0.8, loop: true },
+  cheer: { color: "#2f8a5b", seconds: 1.4, loop: false },
+  sad: { color: "#5b4b8a", seconds: 1.6, loop: false },
+  stuck: { color: "#cf9420", seconds: 2, loop: true },
+  wave: { color: "#ef4f6f", seconds: 1.2, loop: false },
+  win: { color: "#ffc933", seconds: 1, loop: true },
+  lose: { color: "#22303a", seconds: 1.9, loop: false },
+};
+const clips: string[] = [];
+let alive = 0;
+
+function standIn(seat: number): Figure {
+  const object = new Group();
+  const cloth = new MeshStandardMaterial();
+  const body = new Mesh(new BoxGeometry(0.34, 0.8, 0.22).translate(0, 0.5, 0), cloth);
+  const nose = new Mesh(new BoxGeometry(0.12, 0.12, 0.2).translate(0, 0.72, 0.16), new MeshStandardMaterial({ color: "#f2c9a5" }));
+  const base = new Mesh(new CylinderGeometry(PAWN_BASE, PAWN_BASE, 0.06), new MeshStandardMaterial({ color: seatColor(seat) }));
+  body.add(nose);
+  object.add(body, base);
+  alive += 1;
+  let now: FigureClip = "idle";
+  let loop = true;
+  let time = 0;
+  let done: (() => void) | null = null;
+  const change = (clip: FigureClip): void => {
+    clips.push(`${seat}:${clip}`);
+    const ended = done;
+    done = null;
+    now = clip;
+    time = 0;
+    cloth.color.set(CLIPS[clip].color);
+    ended?.();
+  };
+  return {
+    object,
+    play(clip, options) {
+      change(clip);
+      loop = options?.loop ?? CLIPS[clip].loop;
+      return new Promise((resolve) => {
+        done = resolve;
+      });
+    },
+    update(seconds) {
+      time += seconds;
+      const { seconds: length } = CLIPS[now];
+      const beat = Math.sin((time / length) * Math.PI * 2);
+      body.rotation.set(now === "sad" ? 0.35 : 0, 0, now === "walk" ? beat * 0.2 : 0);
+      body.position.y = now === "cheer" || now === "win" ? Math.abs(beat) * 0.2 : 0;
+      if (!loop && time > length && done !== null) {
+        const ended = done;
+        done = null;
+        ended();
+      }
+    },
+    still: change,
+    dispose() {
+      alive -= 1;
+      for (const mesh of [body, nose, base]) {
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
+    },
+  };
+}
+
+const loadStandIns: LoadFigures = async (count) => {
+  await new Promise((done) => {
+    window.setTimeout(done, Number(params.get("late") ?? 0));
+  });
+  if (params.get("figures") === "fail") {
+    throw new Error("no figures today");
+  }
+  return Array.from({ length: count }, (_, seat) => standIn(seat));
+};
+
 const open = (): TurkiyeStage => {
   const stage = new TurkiyeStage({
     canvas,
@@ -60,7 +144,7 @@ const open = (): TurkiyeStage => {
     reducedMotion: params.has("reduced"),
     onTile: (id) => clicks.push(`tile:${id}`),
     onDeck: (deck) => clicks.push(`deck:${deck}`),
-  });
+  }, params.has("figures") ? loadStandIns : undefined);
   const board = sampleBoard("roll", seats);
   if (params.get("view") === "pawns") {
     board.seats = board.seats.map((seat) => ({ ...seat, pos: 0, bankrupt: false }));
@@ -78,7 +162,12 @@ const VIEWS: Record<string, SceneFocus> = {
   pawns: { kind: "tile", tile: 0 },
   seat: { kind: "seat", seat: Number(params.get("seat") ?? 0) },
 };
-stage.focus(VIEWS[params.get("view") ?? "overview"]);
+if (params.get("view") === "map") {
+  const at = (name: string, usual: number): number => Number(params.get(name) ?? usual);
+  stage.rig.look(new Vector3(at("x", 0), 0, at("z", 0)), at("dist", 18), at("el", 0.75), at("az", 0));
+} else {
+  stage.focus(VIEWS[params.get("view") ?? "overview"]);
+}
 stage.rig.cut();
 
 /** Pawns that would touch each other or stand off their tile, for every crowd. */
@@ -104,7 +193,7 @@ function check(): string[] {
   return wrong;
 }
 
-Object.assign(window, { sahne: { stage, open, event, clicks, check } });
+Object.assign(window, { sahne: { stage, open, event, clicks, clips, alive: () => alive, check } });
 
 const play = params.get("play");
 if (play !== null) {

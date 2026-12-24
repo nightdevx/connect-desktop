@@ -48,6 +48,8 @@ export class ScreenLabel {
     this.sprite.removeFromParent();
     this.sprite.material.map?.dispose();
     this.sprite.material.dispose();
+    // All sprites share one geometry, which would otherwise remember this renderer.
+    this.sprite.geometry.dispose();
   }
 }
 

@@ -6,8 +6,6 @@ export const CREAM = "#fdf6e8";
 export const PALETTE = {
   frame: "#17535d",
   rim: "#e2b657",
-  sea: "#5fb3c4",
-  shore: "#a5dcda",
   card: "#fffaf0",
   transport: "#31506b",
   utility: "#5d7f86",

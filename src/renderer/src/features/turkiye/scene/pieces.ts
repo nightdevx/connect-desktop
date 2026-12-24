@@ -19,10 +19,10 @@ import { type Shared, canvasTexture } from "./board";
 import { PAWN_BASE, character } from "./characters";
 import type { Figure, FigureClip } from "./figures/types";
 import { Kit } from "./kit";
-import { TILE_COUNT, TILE_TOP, pawnSlot } from "./layout";
+import { TILE_COUNT, TILE_TOP, passing, pawnSlot } from "./layout";
 import { DIE_SIZE, coin, die, dieUp } from "./models";
 import { clamp, easeInOut, easeOut, lerp, steady } from "./motion";
-import { CREAM, PALETTE, mix } from "./palette";
+import { PALETTE } from "./palette";
 import { drawDeck } from "./tile-face";
 
 interface PawnView {
@@ -32,6 +32,8 @@ interface PawnView {
   /** Null until the animated figures have loaded, or for good if they cannot. */
   figure: Figure | null;
   clip: FigureClip;
+  /** Counts the clips, so that the end of an old one is not taken for the new one's. */
+  shown: number;
   /** How much faster than drawn the clip runs. */
   rate: number;
   tile: number;
@@ -64,7 +66,7 @@ export class PawnsView {
       body.add(simple);
       const group = new Group();
       group.add(body);
-      this.pawns.push({ group, body, figure: null, clip: "idle", rate: 1, tile: 0, out: false, stuck: false });
+      this.pawns.push({ group, body, figure: null, clip: "idle", shown: 0, rate: 1, tile: 0, out: false, stuck: false });
       this.group.add(group);
     }
     this.ring = new Mesh(
@@ -93,6 +95,10 @@ export class PawnsView {
       }
       view.body.clear();
       figure.object.scale.setScalar(FIGURE_SCALE);
+      figure.object.traverse((part) => {
+        part.castShadow = true;
+        part.receiveShadow = true;
+      });
       view.body.add(figure.object);
       view.figure = figure;
       this.show(view, this.rest(view));
@@ -103,9 +109,19 @@ export class PawnsView {
     return this.pawns.some(({ figure }) => figure !== null);
   }
 
-  /** Somebody does more than stand around: worth every frame and fresh shadows. */
+  /** Somebody does something short: worth every frame. What goes on for minutes,
+   *  such as standing in traffic or the winner's dance, is not. */
   public get lively(): boolean {
-    return !this.still && this.pawns.some(({ figure, clip, out }) => figure !== null && !out && clip !== "idle");
+    return this.playing(["walk", "cheer", "sad", "wave", "lose"]);
+  }
+
+  /** Somebody moves enough for the shadow to show it. */
+  public get casting(): boolean {
+    return this.lively || this.playing(["win"]);
+  }
+
+  private playing(clips: FigureClip[]): boolean {
+    return !this.still && this.pawns.some(({ figure, clip, out }) => figure !== null && !out && clips.includes(clip));
   }
 
   public update(seconds: number): void {
@@ -124,6 +140,15 @@ export class PawnsView {
     }
   }
 
+  /** The winner dances until the next game; -1 for a game that is still on. */
+  public crown(winner: number): void {
+    this.pawns.forEach((view, seat) => {
+      if (seat === winner ? view.clip !== "win" : view.clip === "win") {
+        this.show(view, seat === winner ? "win" : this.rest(view));
+      }
+    });
+  }
+
   public hold(seat: number, stuck: boolean): void {
     const view = this.pawns[seat];
     if (view !== undefined && view.stuck !== stuck) {
@@ -139,6 +164,7 @@ export class PawnsView {
   private show(view: PawnView, clip: FigureClip): void {
     const { figure } = view;
     view.clip = clip;
+    view.shown += 1;
     view.rate = 1;
     if (figure === null) {
       return;
@@ -147,11 +173,12 @@ export class PawnsView {
       figure.still(clip);
       return;
     }
+    const mine = view.shown;
     const over = figure.play(clip);
     if (clip === "cheer" || clip === "sad" || clip === "wave") {
       void over.then(() => {
         // Another clip may have taken over: then it is not ours to end.
-        if (view.clip === clip) {
+        if (view.shown === mine) {
           this.show(view, this.rest(view));
         }
       });
@@ -164,15 +191,17 @@ export class PawnsView {
         view.body.clear();
         view.figure.dispose();
         view.figure = null;
+        view.shown += 1;
       }
     }
   }
 
   public setMover(seat: number): void {
-    this.mover = seat;
-    if (this.still) {
+    if (this.still && this.mover !== seat) {
+      // Still poses do not end by themselves; the next turn is the end of them.
       this.pawns.forEach((view) => this.show(view, this.rest(view)));
     }
+    this.mover = seat;
     this.arrange();
   }
 
@@ -180,6 +209,9 @@ export class PawnsView {
     const view = this.pawns[seat];
     if (view !== undefined) {
       view.tile = tile;
+      if (view.out && !out) {
+        this.show(view, this.rest(view));
+      }
       view.out = out;
       this.hold(seat, stuck);
     }
@@ -225,15 +257,34 @@ export class PawnsView {
     const last = this.slot(seat);
     const stops = [view.group.position.clone()];
     for (let i = 1; i < steps; i += 1) {
-      const { x, z } = pawnSlot((from + i) % TILE_COUNT, 1, 0);
+      const { x, z } = passing((from + i) % TILE_COUNT);
       stops.push(new Vector3(x, TILE_TOP, z));
     }
     stops.push(last.at);
-    if (view.figure !== null) {
-      return { steps, step: this.stroll(view, stops, last.scale) };
-    }
-    // Short hops on a long way: they hurry instead of bouncing wildly.
-    return { steps, step: this.hops(view, stops, clamp(2.4 / steps, 0.1, 0.34), last.scale) };
+    const go = view.figure !== null
+      ? this.stroll(view, stops, last.scale)
+      // Short hops on a long way: they hurry instead of bouncing wildly.
+      : this.hops(view, stops, clamp(2.4 / steps, 0.1, 0.34), last.scale);
+    return { steps, step: this.together(go, seat) };
+  }
+
+  /** Those who stay close ranks or make room while `go` moves somebody. */
+  private together(go: (t: number) => void, seat: number): (t: number) => void {
+    const others = this.pawns.flatMap((view, index) => {
+      const to = this.slot(index);
+      const { position, scale } = view.group;
+      return index === seat || view.out || position.distanceTo(to.at) < 0.01
+        ? []
+        : [{ view, to, from: position.clone(), size: scale.x }];
+    });
+    return (t) => {
+      const part = easeInOut(clamp(t * 2, 0, 1));
+      for (const { view, to, from, size } of others) {
+        view.group.position.lerpVectors(from, to.at, part);
+        view.group.scale.setScalar(lerp(size, to.scale, part));
+      }
+      go(t);
+    };
   }
 
   /** On foot, at an even pace, turning into every corner. */
@@ -249,6 +300,7 @@ export class PawnsView {
     // Faster feet than this are a blur; the base slides the rest.
     view.rate = clamp(pace, 1, 2.3);
     let heading = view.body.rotation.y;
+    const size = view.group.scale.x;
     let before = 0;
     return (t) => {
       if (t === 1) {
@@ -264,7 +316,7 @@ export class PawnsView {
       }
       const part = clamp((along - ends[leg]) / Math.max(0.001, ends[leg + 1] - ends[leg]), 0, 1);
       view.group.position.lerpVectors(stops[leg], stops[leg + 1], part);
-      view.group.scale.setScalar(scale);
+      view.group.scale.setScalar(lerp(size, scale, t));
       const aim = t > 0.93 ? 0 : headings[leg];
       heading = turned(heading, aim, clamp((t - before) * walkTime(headings.length) * 0.012, 0, 1));
       before = t;
@@ -281,7 +333,7 @@ export class PawnsView {
     }
     view.tile = tile;
     const last = this.slot(seat);
-    return this.hops(view, [view.group.position.clone(), last.at], 1.3, last.scale);
+    return this.together(this.hops(view, [view.group.position.clone(), last.at], 1.3, last.scale), seat);
   }
 
   private hops(view: PawnView, stops: Vector3[], height: number, scale: number): (t: number) => void {
@@ -340,7 +392,8 @@ export class PawnsView {
 /** How long a walk over that many tiles takes, in milliseconds. */
 export const walkTime = (steps: number): number => clamp(380 + steps * 270, 700, 3000);
 
-const TRAY = new Vector3(-1.35, 0.03, 2.47);
+/** In the open water south of the gulf of Antalya. */
+const TRAY = new Vector3(-1.95, 0.03, 2.42);
 
 export class DiceView {
   public readonly group = new Group();
@@ -350,8 +403,8 @@ export class DiceView {
   public constructor(shared: Shared) {
     const tray = new Mesh(
       new Kit()
-        .cylinder(0.64, 0.64, 0.03, CREAM, {}, 48)
-        .cylinder(0.6, 0.6, 0.035, mix(PALETTE.frame, PALETTE.sea, 0.25), {}, 48)
+        .lathe([[0.68, 0], [0.67, 0.06], [0.63, 0.085], [0.58, 0.075], [0.56, 0.03]], "#a9683a")
+        .cylinder(0.575, 0.575, 0.035, PALETTE.frame, {}, 40)
         .build(),
       shared.paint,
     );
@@ -492,10 +545,6 @@ export class DecksView {
 
   public at(deck: TurkiyeDeck): Vector3 {
     return DECK_AT[deck];
-  }
-
-  public get waiting(): boolean {
-    return this.invited !== null;
   }
 
   public invite(deck: TurkiyeDeck | null): void {

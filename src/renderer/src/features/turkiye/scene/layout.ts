@@ -66,13 +66,24 @@ export interface PawnSlot {
 
 /** By how many share a tile: how big they are and how far apart they stand. */
 const CROWD = [
-  { scale: 1.16, along: 0, step: 0 },
+  { scale: 1.06, along: 0, step: 0 },
   { scale: 1.06, along: 0.46, step: 0.46 },
   { scale: 1.06, along: 0.46, step: 0.46 },
   { scale: 1.06, along: 0.46, step: 0.46 },
   { scale: 0.97, along: 0.44, step: 0.42 },
   { scale: 0.97, along: 0.44, step: 0.42 },
 ];
+
+/** Where somebody walks over a tile: beside those who stand at its edge, and
+ *  around the outside of whoever stands in a corner. */
+export function passing(tile: number): { x: number; z: number } {
+  const { x, z, side } = tileRect(tile);
+  if (side === "corner") {
+    return { x: x + Math.sign(x) * 0.5, z: z + Math.sign(z) * 0.5 };
+  }
+  const [inX, inZ] = inward(side);
+  return { x: x - inX * 0.04, z: z - inZ * 0.04 };
+}
 
 /** Pawns gather at the outer edge, so the name of the tile stays readable. */
 export function pawnSlot(tile: number, count: number, index: number): PawnSlot {
