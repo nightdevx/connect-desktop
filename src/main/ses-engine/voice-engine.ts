@@ -1,11 +1,11 @@
-import { EngineProcessManager, type EngineOptions } from "../engine-process";
-import {
-  VOICE_ENGINE_KIND,
-  type VoiceEngineCommand,
-  type VoiceEngineEvent,
-  type VoiceEngineLink,
-  type VoiceEngineReady,
-} from "./link";
+import type { VoiceRoomRef } from "../../shared/voice-engine-bridge";
+import type {
+  VoiceEngineCommand,
+  VoiceEngineEvent,
+  VoiceEngineReadyEvent,
+} from "../../shared/voice-engine-protocol";
+import { EngineProcessManager, type EngineHealth, type EngineOptions } from "../engine-process";
+import { VOICE_ENGINE_KIND, type VoiceEngineLink } from "./link";
 
 // The voice engine and the room it is in: keeps it running, puts it back into
 // its room after a crash, and stops offering it when it keeps crashing. No
@@ -26,17 +26,21 @@ const DEFAULTS = {
 };
 
 export class VoiceEngine {
-  private readonly manager: EngineProcessManager<VoiceEngineCommand, VoiceEngineEvent, VoiceEngineReady>;
-  private roomId: string | null = null;
+  private readonly manager: EngineProcessManager<VoiceEngineCommand, VoiceEngineEvent, VoiceEngineReadyEvent>;
+  private room: VoiceRoomRef | null = null;
   // Moved by everything that makes an entry in progress out of date.
   private entry = 0;
+  // The entry whose ticket is being fetched; 0: none.
+  private entering = 0;
+  // Settles once a new engine process has been given the settings.
+  private configured: Promise<unknown> = Promise.resolve();
   private available = false;
   private closed = false;
   // For the rest of this app run: a machine it crashes on stays on LiveKit
   // instead of trying again every ten minutes, in the middle of a call.
   private gaveUp = false;
   private readonly availabilityListeners = new Set<() => void>();
-  private readonly roomLostListeners = new Set<(roomId: string) => void>();
+  private readonly roomLostListeners = new Set<(room: VoiceRoomRef, error?: unknown) => void>();
 
   public constructor(
     private readonly link: VoiceEngineLink,
@@ -44,9 +48,14 @@ export class VoiceEngine {
   ) {
     this.manager = new EngineProcessManager(VOICE_ENGINE_KIND, { ...DEFAULTS, ...options });
     this.manager.onHealth((health) => {
-      if (health === "restarting") {
+      if (health === "ready") {
+        this.configured = Promise.all(link.settings().map((command) => this.manager.send(command))).catch(
+          () => undefined, // it died again; the next one is configured anew
+        );
+      } else if (health === "restarting") {
         // The entry went to an engine that is gone; onRestore makes a new one.
         this.entry += 1;
+        this.entering = 0;
       } else if (health === "unhealthy") {
         this.gaveUp = true;
         // First, so that a listener who rejoins already says so without `ses-1`.
@@ -55,15 +64,11 @@ export class VoiceEngine {
       }
     });
     this.manager.onRestore(async () => {
-      if (this.roomId === null) {
-        return;
-      }
-      const entry = this.entry + 1;
-      try {
-        await this.enter(this.roomId);
-      } catch (error) {
-        if (entry === this.entry) {
-          this.loseRoom();
+      if (this.room) {
+        try {
+          await this.enter(this.room);
+        } catch (error) {
+          this.loseRoom(error);
           throw error; // the manager logs it
         }
       }
@@ -105,37 +110,75 @@ export class VoiceEngine {
     });
   }
 
-  /**
-   * Enters a room and keeps the engine in it across crashes. Rejects when it
-   * could not be entered; resolves without entering when a later join, a leave
-   * or a restart took over.
-   */
-  public async joinRoom(roomId: string): Promise<void> {
+  /** The room the engine is kept in, also while it is entered or restored. */
+  public getRoom(): VoiceRoomRef | null {
+    return this.room;
+  }
+
+  /** Whether a ticket for the room is on its way to the engine. */
+  public isEntering(): boolean {
+    return this.entering !== 0;
+  }
+
+  public getHealth(): EngineHealth {
+    return this.manager.getHealth();
+  }
+
+  public onHealth(listener: (health: EngineHealth) => void): () => void {
+    return this.manager.onHealth(listener);
+  }
+
+  public onEvent(listener: (event: VoiceEngineEvent) => void): () => void {
+    return this.manager.onEvent(listener);
+  }
+
+  /** Waits for an engine that is starting; never brings back one that was given up. */
+  public async send(command: VoiceEngineCommand): Promise<void> {
     if (!this.available) {
       throw new Error("voice engine not available");
     }
-    this.roomId = roomId;
-    const entry = this.entry + 1;
+    await this.manager.send(command);
+  }
+
+  /**
+   * Enters a room and keeps the engine in it across crashes. Rejects when it
+   * could not be entered, and is then in no room; resolves without entering
+   * when a later join, a leave or a restart took over.
+   */
+  public async joinRoom(room: VoiceRoomRef): Promise<void> {
+    if (!this.available) {
+      throw new Error("voice engine not available");
+    }
+    this.room = room;
     try {
-      await this.enter(roomId);
+      await this.enter(room);
     } catch (error) {
-      // Overtaken: a crash on the way in, for one, leaves the entry to the
-      // restart, and onRoomLost speaks if that fails too.
-      if (entry === this.entry) {
-        this.roomId = null;
-        throw error;
-      }
+      this.leaveRoom();
+      throw error;
     }
   }
 
-  public async leaveRoom(): Promise<void> {
-    const roomId = this.roomId;
-    this.roomId = null;
-    this.entry += 1;
-    // An engine that is not running is in no room, and must not start for this.
-    if (roomId !== null && this.manager.getHealth() === "ready") {
-      await this.manager.send(this.link.leaveCommand(roomId));
+  /** Enters the current room again, with a new ticket. */
+  public async reenterRoom(): Promise<void> {
+    if (this.room) {
+      await this.enter(this.room);
     }
+  }
+
+  public leaveRoom(): void {
+    const wasInRoom = this.room !== null;
+    this.forgetRoom();
+    // An engine that is not running is in no room, and must not start for this.
+    if (wasInRoom && this.manager.getHealth() === "ready") {
+      this.manager.send({ type: "leave" }).catch(() => undefined); // it died: out as well
+    }
+  }
+
+  /** The engine is out of its room already. */
+  public forgetRoom(): void {
+    this.room = null;
+    this.entry += 1;
+    this.entering = 0;
   }
 
   /** Runs when `ses-1` is to be said, or no longer. */
@@ -145,11 +188,12 @@ export class VoiceEngine {
   }
 
   /**
-   * Runs when the engine cannot get back into its room. The app then rejoins
+   * Runs when the engine cannot get (back) into its room, with what stopped it
+   * if anything but the engine did. The app then rejoins
    * the ordinary way; if the engine was given up, `ses-1` is already withdrawn
    * and the backend moves the room to LiveKit.
    */
-  public onRoomLost(listener: (roomId: string) => void): () => void {
+  public onRoomLost(listener: (room: VoiceRoomRef, error?: unknown) => void): () => void {
     this.roomLostListeners.add(listener);
     return () => this.roomLostListeners.delete(listener);
   }
@@ -158,30 +202,42 @@ export class VoiceEngine {
   public dispose(): Promise<void> {
     this.closed = true;
     this.available = false;
-    this.roomId = null;
-    this.entry += 1;
+    this.forgetRoom();
     return this.manager.dispose();
   }
 
-  private async enter(roomId: string): Promise<void> {
-    const entry = ++this.entry;
-    // Ready first: a ticket is short-lived and must not age while it starts.
-    await this.manager.ensureStarted();
-    if (entry !== this.entry) {
-      return;
-    }
-    const command = await this.link.joinCommand(roomId);
-    if (entry === this.entry) {
-      await this.manager.send(command);
+  private loseRoom(error?: unknown): void {
+    const room = this.room;
+    this.leaveRoom();
+    if (room) {
+      this.roomLostListeners.forEach((listener) => listener(room, error));
     }
   }
 
-  private loseRoom(): void {
-    const roomId = this.roomId;
-    this.roomId = null;
-    this.entry += 1;
-    if (roomId !== null) {
-      this.roomLostListeners.forEach((listener) => listener(roomId));
+  // Rejects only while nothing else took over: a crash on the way in, for one,
+  // leaves the entry to the restart, and onRoomLost speaks if that fails too.
+  private async enter(room: VoiceRoomRef): Promise<void> {
+    const entry = ++this.entry;
+    this.entering = entry;
+    try {
+      // Ready first: a ticket is short-lived and must not age while it starts.
+      await this.manager.ensureStarted();
+      await this.configured;
+      if (entry !== this.entry) {
+        return;
+      }
+      const command = await this.link.entryCommand(room);
+      if (entry === this.entry) {
+        await this.manager.send(command);
+      }
+    } catch (error) {
+      if (entry === this.entry) {
+        throw error;
+      }
+    } finally {
+      if (this.entering === entry) {
+        this.entering = 0;
+      }
     }
   }
 

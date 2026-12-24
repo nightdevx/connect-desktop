@@ -9,6 +9,7 @@ import { registerWatchHandlers } from "./handlers/watch-handlers";
 import { registerMediaDiagnosticsHandlers } from "./handlers/media-diagnostics-handlers";
 import { registerGuildHandlers } from "./handlers/guild-handlers";
 import { registerScreenEngineHandlers } from "./handlers/screen-engine-handlers";
+import { registerVoiceEngineHandlers } from "./handlers/voice-engine-handlers";
 import {
   streamHub,
   getSessionStore,
@@ -241,6 +242,12 @@ const IPC_INVOKE_CHANNELS = [
   "desktop:screen-engine-decode-failed",
   "desktop:screen-engine-decode-caps",
   "desktop:screen-engine-self-preview",
+  "desktop:media-session",
+  "desktop:voice-engine-attach",
+  "desktop:voice-engine-join",
+  "desktop:voice-engine-leave",
+  "desktop:voice-engine-command",
+  "desktop:voice-engine-net-test",
 ] as const;
 
 const clearIpcInvokeHandlers = (): void => {
@@ -282,6 +289,7 @@ export function registerIpcHandlers(): void {
   registerMediaDiagnosticsHandlers();
   registerGuildHandlers();
   registerScreenEngineHandlers();
+  registerVoiceEngineHandlers();
 
   // Every page load asks for its port to the stream host (see the preload).
   // A listener rather than a handler: the answer is a port, posted back.
