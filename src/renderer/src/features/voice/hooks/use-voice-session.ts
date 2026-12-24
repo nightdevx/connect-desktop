@@ -11,7 +11,7 @@ import {
 } from "@/features/livekit";
 import type { ActiveNoiseSuppressionMode } from "@/features/voice-processing";
 import { createEngineVoice } from "../engine-voice";
-import { createLiveKitVoice, type LiveKitVideoEvents } from "../livekit-voice";
+import { createLiveKitVoice, type LiveKitVideoEvents, type LiveKitVideoLink } from "../livekit-voice";
 import { useConnectionQualityStore } from "../store/connection-quality-store";
 import { useSpeakingStore } from "../store/speaking-store";
 import { useVoiceStatsStore } from "../store/voice-stats-store";
@@ -195,6 +195,7 @@ export function useVoiceSession(
 
   // Stable initialization of the session
   useEffect(() => {
+    let liveKitLink: LiveKitVideoLink | undefined;
     const voiceEvents: VoiceSessionEvents = {
       onMembersChanged: setVoiceMembers,
       onSpeakingChanged: (userIds) => {
@@ -274,6 +275,7 @@ export function useVoiceSession(
       },
       onStats: (stats) => {
         useVoiceStatsStore.getState().setStats(stats);
+        liveKitLink?.setVoiceRoundTrip(stats.rttMs);
       },
       onConnectionQualityChanged: (userId, quality) => {
         useConnectionQualityStore.getState().setQuality(userId, quality);
@@ -328,7 +330,11 @@ export function useVoiceSession(
         createMediaSession: (request) => window.desktopApi.createMediaSession(request),
         createLiveKitToken: (payload) => window.desktopApi.createLiveKitToken(payload),
       },
-      createLiveKit: createLiveKitVoice,
+      createLiveKit: (...args) => {
+        const liveKit = createLiveKitVoice(...args);
+        liveKitLink = liveKit.link;
+        return liveKit;
+      },
       createEngine: createEngineVoice,
       pageSound: { start: startPageSound, stop: stopPageSound },
       onAdopted: setAdoptedVoiceRoom,

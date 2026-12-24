@@ -754,6 +754,11 @@ export class LiveKitMediaSession {
     this.audio.setAudioProcessingPreferences(prefs);
   }
 
+  /** For the share's audio guard while the voice is not LiveKit's. */
+  public setVoiceRoundTrip(rttMs: number | null): void {
+    this.link.setVoiceRoundTrip(rttMs);
+  }
+
   public setDeafened(deafened: boolean): void {
     this.audio.setDeafened(deafened);
   }
