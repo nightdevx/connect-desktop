@@ -143,6 +143,7 @@ const main = async () => {
       assert.equal(last().settled, false);
       assert.equal(last().shown.seats[0].money, 1000, "money moved before the piece arrived");
       assert.equal(last().shown.seats[0].pos, 0);
+      assert.deepEqual(last().shown.events.map((e) => e.id), [1], "the feed told an event before it was played");
 
       // The same frame again must not queue anything twice, and must not move
       // the pieces under a running animation.

@@ -367,7 +367,7 @@ li[data-turn] > .tth-seat {
 }
 
 .tth-seat-text > span {
-  overflow: hidden;
+  overflow: clip visible;
   font-size: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -552,7 +552,7 @@ li[data-out] > .tth-seat > i {
 }
 
 .tth-auction-bid > span > span:last-child {
-  overflow: hidden;
+  overflow: clip visible;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -642,7 +642,7 @@ li[data-out] > .tth-seat > i {
 
 .tth-panel-head h2 {
   flex: 1;
-  overflow: hidden;
+  overflow: clip visible;
   font: 700 22px/1.2 var(--tt-display);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -697,7 +697,7 @@ li[data-out] > .tth-seat > i {
 
 .tth-place > span:not(.tth-plate, .tth-houses) {
   flex: 1;
-  overflow: hidden;
+  overflow: clip visible;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -792,7 +792,7 @@ li[data-out] > .tth-seat > i {
 }
 
 .tth-card-owner > span:not(.tth-badge) {
-  overflow: hidden;
+  overflow: clip visible;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1107,7 +1107,7 @@ li[data-out] > .tth-seat > i {
 }
 
 .tth-flip-who > span:last-child {
-  overflow: hidden;
+  overflow: clip visible;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1198,7 +1198,7 @@ li[data-out] > .tth-seat > i {
 }
 
 .tth-lobby-seats :is(b, small) {
-  overflow: hidden;
+  overflow: clip visible;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

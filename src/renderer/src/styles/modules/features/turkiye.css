@@ -112,7 +112,7 @@
 .tt-entry-names {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
+  overflow: clip visible;
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;

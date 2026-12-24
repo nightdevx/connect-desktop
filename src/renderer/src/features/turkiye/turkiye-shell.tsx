@@ -255,10 +255,13 @@ export function TurkiyeShell({
   // --- drawing ---------------------------------------------------------------
   const finished = table ? isTableFinished(table) : false;
   const running = Boolean(table?.started) && !finished;
+  // Whose turn it is belongs to the story too: the next player must not light up
+  // while the last one's piece is still on its way.
+  const turn = settled ? undefined : board?.events.filter((event) => event.kind === "turn").at(-1)?.seat;
   const panel: TurkiyePanelProps | null =
     table && board
       ? {
-          table,
+          table: turn === undefined ? table : { ...table, turn },
           board,
           settled,
           mySeat,

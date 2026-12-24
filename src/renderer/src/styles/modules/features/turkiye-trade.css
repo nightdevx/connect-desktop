@@ -123,7 +123,7 @@
   background: var(--tt-sign);
 }
 .tt-tr-name {
-  overflow: hidden;
+  overflow: clip visible;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -273,7 +273,7 @@
 }
 .tt-offer h4 span {
   min-width: 0;
-  overflow: hidden;
+  overflow: clip visible;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -299,7 +299,7 @@
   line-height: 28px;
 }
 .tt-offer-side dt {
-  overflow: hidden;
+  overflow: clip visible;
   color: var(--tt-ink-2);
   font-size: 13px;
   text-overflow: ellipsis;
@@ -422,14 +422,14 @@
   background: var(--tt-paper-2);
 }
 .tt-partner b {
-  overflow: hidden;
+  overflow: clip visible;
   font: 700 16px/1.2 var(--tt-display);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .tt-partner small {
   grid-column: 2;
-  overflow: hidden;
+  overflow: clip visible;
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -483,7 +483,7 @@
 }
 .tt-money-title small {
   display: block;
-  overflow: hidden;
+  overflow: clip visible;
   color: var(--tt-ink-2);
   font-size: 13px;
   text-overflow: ellipsis;
@@ -543,7 +543,7 @@
 .tt-group h5 small {
   min-width: 0;
   margin-left: auto;
-  overflow: hidden;
+  overflow: clip visible;
   color: var(--tt-ink-2);
   font-size: 13px;
   font-weight: 500;
@@ -703,7 +703,7 @@
 }
 .tt-still li span {
   max-width: 14ch;
-  overflow: hidden;
+  overflow: clip visible;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -868,7 +868,7 @@
 }
 .tt-result-who > span {
   min-width: 0;
-  overflow: hidden;
+  overflow: clip visible;
   text-overflow: ellipsis;
 }
 .tt-result-who small {

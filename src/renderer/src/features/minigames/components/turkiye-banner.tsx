@@ -13,8 +13,10 @@ import { useMultiplayerTables } from "../use-multiplayer-tables";
 export function TurkiyeBanner({ currentUserId, compact = false }: { currentUserId: string; compact?: boolean }) {
   const { allTables, myTable, watching, watch, stopWatching } = useMultiplayerTables("turkiye", currentUserId);
   const disabled = useDisabledGames().includes("turkiye");
-  const tables = allTables.filter((table) => table.game === "turkiye");
   const mine = myTable?.game === "turkiye" ? myTable : null;
+  const others = allTables.filter(
+    (table) => table.game === "turkiye" && table.id !== mine?.id && !isTableFinished(table),
+  );
   const myTurn = mine !== null && isMyTurn(mine, currentUserId);
 
   const back = (): void => {
@@ -58,11 +60,9 @@ export function TurkiyeBanner({ currentUserId, compact = false }: { currentUserI
         )}
       </div>
 
-      {tables.some((table) => table !== mine) ? (
+      {others.length > 0 ? (
         <ul className="tt-entry-tables">
-          {tables
-            .filter((table) => table !== mine)
-            .map((table) => (
+          {others.map((table) => (
               <li key={table.id}>
                 <span className="tt-entry-names">
                   {table.players.map((player) => player.username).join(", ")}
@@ -102,6 +102,5 @@ function isMyTurn(table: MinigameTable, userId: string): boolean {
 
 function describe(table: MinigameTable): string {
   const seats = `${table.players.length}/${tableSeats(table).max} kişi`;
-  if (isTableFinished(table)) return `${seats}, bitti`;
   return `${seats}, ${table.started ? "oynanıyor" : "oyuncu bekliyor"}`;
 }

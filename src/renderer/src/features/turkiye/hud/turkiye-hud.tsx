@@ -108,7 +108,7 @@ export function TurkiyeHud(props: TurkiyeHudProps) {
           <TradeButton {...props} />
         </div>
       )}
-      <EventFeed table={table} events={board.events} mySeat={mySeat} />
+      {board.phase === "trade" ? null : <EventFeed table={table} events={board.events} mySeat={mySeat} />}
       {reveal && (
         <CardReveal
           key={`${reveal.seat}:${reveal.card}`}

@@ -28,7 +28,7 @@ export interface Playback {
 }
 
 const INSTANT: ReadonlySet<TurkiyeEventKind> = new Set<TurkiyeEventKind>(["bid", "turn", "debt"]);
-const TILE_COUNT = 40;
+const TILE_COUNT = 36;
 
 /** About how long the scene takes, only to tell a backlog too long to sit through. */
 export function eventCost(event: TurkiyeEvent): number {
@@ -43,7 +43,7 @@ export function eventCost(event: TurkiyeEvent): number {
 export function applyEvent(board: TurkiyeBoard, event: TurkiyeEvent): TurkiyeBoard {
   const seats = board.seats.map((seat) => ({ ...seat }));
   const tiles = board.tiles.map((tile) => ({ ...tile }));
-  const next: TurkiyeBoard = { ...board, seats, tiles };
+  const next: TurkiyeBoard = { ...board, seats, tiles, events: [...board.events, event] };
   const seat = seats[event.seat];
   const other = seats[event.other];
   const tile = tiles[event.tile];
@@ -145,6 +145,8 @@ function under(shown: TurkiyeBoard, live: TurkiyeBoard): TurkiyeBoard {
     doubles: shown.doubles,
     round: shown.round,
     pot: shown.pot,
+    // The feed and whose turn it is are read from these: no news before its time.
+    events: shown.events,
     tiles: shown.tiles,
     seats: live.seats.map((seat, index) => {
       const held = shown.seats[index];
