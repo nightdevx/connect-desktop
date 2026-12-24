@@ -5,6 +5,7 @@ import type { MicrophoneProcessingPreferences } from "../mic/types";
 import { summarizeAudioCodecs } from "./audio-codec-summary";
 import { DEFAULT_AUDIO_PROCESSING_PREFERENCES } from "./constants";
 import type { SessionContext } from "./session-context";
+import { HANDS_FREE_TEXT } from "./session-texts";
 import type {
   LiveKitAudioProcessingPreferences,
   RemoteParticipantAudioPreference,
@@ -162,9 +163,7 @@ export class SessionAudio {
       logLiveKitDebug("stream-manager", "hands-free-output", {
         picked: Boolean(prefs.selectedAudioOutputDeviceId),
       });
-      this.ctx.callbacks.onWarning?.(
-        "Bluetooth kulaklık arama (Hands-Free) modunda: sesler telefon kalitesinde ve daha gecikmeli gelir. Kulaklığın mikrofonu yerine başka bir mikrofon kullanırsan kulaklık stereo moda geçer.",
-      );
+      this.ctx.callbacks.onWarning?.(HANDS_FREE_TEXT);
     }
   }
 

@@ -1,4 +1,4 @@
-import type { LiveKitTokenPayload } from "./desktop-api-types";
+import type { LiveKitTokenPayload } from "./livekit-contracts";
 import type {
   EchoDecisionEvent,
   MicTestCommand,

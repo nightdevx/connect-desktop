@@ -43,6 +43,7 @@ import {
 import { ScreenPublisher } from "./screen-publisher";
 import { SessionAudio } from "./session-audio";
 import { createSessionContext, type SessionContext } from "./session-context";
+import { SESSION_END_TEXT } from "./session-texts";
 import { SpeakingMonitor } from "./speaking-monitor";
 
 // The media session of one room at a time. This file is the room's lifecycle
@@ -916,11 +917,11 @@ export class LiveKitMediaSession {
     if (isFinal && !this.ctx.videoOnly) {
       const explanation =
         reason === DisconnectReason.DUPLICATE_IDENTITY
-          ? "Bu hesap başka bir cihazda sese katıldı, bu bağlantı kapatıldı."
+          ? SESSION_END_TEXT.replaced
           : reason === DisconnectReason.PARTICIPANT_REMOVED
-            ? "Sesli odadan çıkarıldınız."
+            ? SESSION_END_TEXT.removed
             : reason === DisconnectReason.ROOM_DELETED
-              ? "Sesli oda kapatıldı."
+              ? SESSION_END_TEXT.roomDeleted
               : null;
 
       if (explanation) {
