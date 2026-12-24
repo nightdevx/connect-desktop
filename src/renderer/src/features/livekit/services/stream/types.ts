@@ -117,6 +117,10 @@ export type LiveKitConnectTrigger =
   | "livekit-disconnected"
   | "membership-lost"
   | "moderator-move"
+  // The running room went to the other voice system.
+  | "voice-system-change"
+  // Cameras and screen shares of a room whose voice is not LiveKit's.
+  | "video-only"
   | "unspecified";
 
 /**

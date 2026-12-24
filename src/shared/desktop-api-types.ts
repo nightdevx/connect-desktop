@@ -217,6 +217,10 @@ export interface LobbyRealtimeSnapshot {
   // The room's member ceiling. Optional: an older server omits it.
   capacity?: number;
   disabledFeatures?: LobbyFeatureId[];
+  // Who carries the room's voice ("ses" is the own voice server) and a number
+  // that grows with every change of it. Absent: LiveKit, as it always was.
+  voiceProvider?: string;
+  voiceEpoch?: number;
 }
 
 // Inline file upload carried in the same payload as the message. mimeType is a

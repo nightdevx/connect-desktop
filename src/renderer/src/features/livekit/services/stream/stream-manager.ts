@@ -109,6 +109,7 @@ export class LiveKitMediaSession {
   // Single-flight guard for connect().
   private connectPromise: Promise<void> | null = null;
   private connectingLobbyId: string | null = null;
+  private connectingVideoOnly = false;
   // Bumped by every connect that installs a room and by every deliberate
   // disconnect(). An in-flight connect compares it on the way out: if it moved,
   // something newer owns the session and this attempt's failure is not a drop.
@@ -169,24 +170,28 @@ export class LiveKitMediaSession {
     lobbyId: string,
     iceServers?: RTCIceServer[],
     request: LiveKitConnectRequest = liveKitConnectRequest("unspecified"),
+    /** Cameras and screen shares only; see SessionContext.videoOnly. */
+    videoOnly = false,
   ): Promise<void> {
     // Single-flight. Without it, a second connect() landing while the first was
     // still awaiting room.connect() took the `if (this.ctx.room)` branch and ran
     // disconnect(), which nulls this.ctx.room — and the first call then resumed and
     // dereferenced it, throwing, emitting "disconnected" and scheduling yet
     // another reconnect. A self-sustaining failure loop.
-    if (this.connectPromise && this.connectingLobbyId === lobbyId) {
+    if (this.connectPromise && this.connectingLobbyId === lobbyId && this.connectingVideoOnly === videoOnly) {
       recordConnectRequest(lobbyId, request.trigger, "joined-in-flight");
       return this.connectPromise;
     }
 
     this.connectingLobbyId = lobbyId;
+    this.connectingVideoOnly = videoOnly;
     const attempt: Promise<void> = this.connectInternal(
       url,
       token,
       lobbyId,
       iceServers,
       request,
+      videoOnly,
     ).finally(() => {
       // Only the attempt that still owns the guard may clear it. When a connect
       // for another room starts while this one is in flight, it replaces both
@@ -224,12 +229,69 @@ export class LiveKitMediaSession {
     );
   }
 
+  /**
+   * Leaves the room for the next one, which may be the same room rebuilt. No
+   * word about it goes out: the caller reports what comes next.
+   */
+  private async leaveRoomFor(lobbyId: string, sameRoom: boolean): Promise<void> {
+    // Another room (a click, or a move by a moderator) ends the camera and
+    // the screen share instead of carrying them over: leaving the old room
+    // stops every local track, so a carried share would be a dead one. The
+    // capture's own "ended" handlers turn the UI off and release it. A
+    // rebuild of the SAME room after a drop is not a switch; it keeps going.
+    if (!sameRoom && (this.ctx.desiredScreenEnabled || this.ctx.desiredCameraEnabled)) {
+      const screenStream = this.ctx.desiredScreenEnabled ? this.ctx.desiredScreenStream : null;
+      const cameraStream = this.ctx.desiredCameraEnabled ? this.ctx.desiredCameraStream : null;
+      logLiveKitDebug("stream-manager", "room-switch-ends-share", {
+        screen: this.ctx.desiredScreenEnabled,
+        camera: this.ctx.desiredCameraEnabled,
+        from: this.currentLobbyId,
+        to: lobbyId,
+      });
+      this.ctx.desiredScreenEnabled = false;
+      this.ctx.desiredScreenStream = null;
+      this.ctx.desiredCameraEnabled = false;
+      this.ctx.desiredCameraStream = null;
+      for (const stream of [screenStream, cameraStream]) {
+        if (!stream) continue;
+        stream.getTracks().forEach((track) => track.stop());
+        stream.getVideoTracks()[0]?.dispatchEvent(new Event("ended"));
+      }
+    }
+    this.replacingRoom = true;
+    this.replacementLobbyId = sameRoom ? this.currentLobbyId : lobbyId;
+    try {
+      await this.disconnect();
+    } finally {
+      this.replacingRoom = false;
+      this.replacementLobbyId = null;
+    }
+  }
+
+  /**
+   * The voice goes on without LiveKit, in this room or in the next. In the same
+   * room the camera, the share and what is watched wait for the next connect().
+   */
+  public async standDown(nextLobbyId: string, sameRoom: boolean): Promise<void> {
+    // An attempt under way is over; the next connect() must not join it.
+    this.connectPromise = null;
+    this.connectingLobbyId = null;
+    const publishing = this.ctx.desiredCameraEnabled || this.ctx.desiredScreenEnabled;
+    if (this.ctx.room || (!sameRoom && publishing)) {
+      await this.leaveRoomFor(nextLobbyId, sameRoom);
+    } else if (!sameRoom) {
+      // Watched without a room here: shares of the own screen system.
+      this.ctx.watchedScreenIdentities.clear();
+    }
+  }
+
   private async connectInternal(
     url: string,
     token: string,
     lobbyId: string,
     iceServers: RTCIceServer[] | undefined,
     request: LiveKitConnectRequest,
+    videoOnly: boolean,
   ): Promise<void> {
     const { trigger } = request;
     const connectStartedAt = performance.now();
@@ -249,6 +311,7 @@ export class LiveKitMediaSession {
     if (
       this.ctx.room &&
       this.currentLobbyId === lobbyId &&
+      this.ctx.videoOnly === videoOnly &&
       isLiveConnectionState(this.ctx.room.state)
     ) {
       recordConnectRequest(lobbyId, trigger, "noop-alive", this.ctx.room.state);
@@ -258,42 +321,12 @@ export class LiveKitMediaSession {
     const previousState = this.ctx.room?.state;
     const replacing = this.ctx.room !== null;
     if (this.ctx.room) {
-      // Another room (a click, or a move by a moderator) ends the camera and
-      // the screen share instead of carrying them over: leaving the old room
-      // stops every local track, so a carried share would be a dead one. The
-      // capture's own "ended" handlers turn the UI off and release it. A
-      // rebuild of the SAME room after a drop is not a switch; it keeps going.
-      if (this.currentLobbyId !== lobbyId && (this.ctx.desiredScreenEnabled || this.ctx.desiredCameraEnabled)) {
-        const screenStream = this.ctx.desiredScreenEnabled ? this.ctx.desiredScreenStream : null;
-        const cameraStream = this.ctx.desiredCameraEnabled ? this.ctx.desiredCameraStream : null;
-        logLiveKitDebug("stream-manager", "room-switch-ends-share", {
-          screen: this.ctx.desiredScreenEnabled,
-          camera: this.ctx.desiredCameraEnabled,
-          from: this.currentLobbyId,
-          to: lobbyId,
-        });
-        this.ctx.desiredScreenEnabled = false;
-        this.ctx.desiredScreenStream = null;
-        this.ctx.desiredCameraEnabled = false;
-        this.ctx.desiredCameraStream = null;
-        for (const stream of [screenStream, cameraStream]) {
-          if (!stream) continue;
-          stream.getTracks().forEach((track) => track.stop());
-          stream.getVideoTracks()[0]?.dispatchEvent(new Event("ended"));
-        }
-      }
-      this.replacingRoom = true;
-      this.replacementLobbyId = lobbyId;
-      try {
-        await this.disconnect();
-      } finally {
-        this.replacingRoom = false;
-        this.replacementLobbyId = null;
-      }
+      await this.leaveRoomFor(lobbyId, this.currentLobbyId === lobbyId);
     }
 
     const generation = ++this.roomGeneration;
     this.currentLobbyId = lobbyId;
+    this.ctx.videoOnly = videoOnly;
     this.manualDisconnect = false;
 
     this.callbacks.onRoomStarted?.(lobbyId, {
@@ -355,8 +388,10 @@ export class LiveKitMediaSession {
     this.ctx.room = room;
     this.link.watchIceStates(room, connectStartedAt);
     installPerLayerPli(room);
-    this.ctx.remoteMediaHandler = new RemoteMediaHandler(room, (identity) =>
-      this.ctx.watchedScreenIdentities.has(identity),
+    this.ctx.remoteMediaHandler = new RemoteMediaHandler(
+      room,
+      (identity) => this.ctx.watchedScreenIdentities.has(identity),
+      videoOnly,
     );
 
     // Re-seed the handler with the user's actual preferences.
@@ -391,7 +426,9 @@ export class LiveKitMediaSession {
     );
 
     this.roomEventManager.registerEvents();
-    this.speaking.startAudioMonitoring();
+    if (!videoOnly) {
+      this.speaking.startAudioMonitoring();
+    }
 
     this.encoder.resetGuards();
     this.screen.resetSoftwareSvcTicks();
@@ -490,7 +527,9 @@ export class LiveKitMediaSession {
       // A track that is already in counts as heard now; one still on its way
       // arrives as a TrackSubscribed, and nothing between room.connect()
       // resolving and here yields, so it cannot be missed.
-      timeFirstRemoteAudio(this.ctx, room, lobbyId, request, connectStartedAt);
+      if (!videoOnly) {
+        timeFirstRemoteAudio(this.ctx, room, lobbyId, request, connectStartedAt);
+      }
 
       // Subscribe to what is already in the room BEFORE touching the
       // microphone. The two are independent — hearing the room does not depend
@@ -525,7 +564,9 @@ export class LiveKitMediaSession {
       // restorePublishingState starts with applyMicrophoneState, so the mic is
       // published here; it used to be called explicitly as well, which was a
       // second (idempotent, but still awaited) pass over the same work.
-      this.ctx.microphoneController.prepareParticipantAudioContext(room.localParticipant);
+      if (!videoOnly) {
+        this.ctx.microphoneController.prepareParticipantAudioContext(room.localParticipant);
+      }
       await this.restorePublishingState();
     } catch (error) {
       // Superseded: a newer connect or a deliberate leave took the session
@@ -608,7 +649,7 @@ export class LiveKitMediaSession {
     // that queue used to hold the whole leave with the user still audible and
     // still on the roster. microphoneController.dispose() below stops the track
     // regardless; this is politeness, not the mechanism.
-    if (room) {
+    if (room && !this.ctx.videoOnly) {
       const participant = room.localParticipant;
       try {
         await Promise.race([
@@ -719,6 +760,11 @@ export class LiveKitMediaSession {
 
   public isWatchingScreen(identity: string): boolean {
     return this.subscriptions.isWatchingScreen(identity);
+  }
+
+  /** Whose shares this user watches, also those that do not come over LiveKit. */
+  public watchedScreens(): string[] {
+    return [...this.ctx.watchedScreenIdentities];
   }
 
   public setScreenSubscription(identity: string, watch: boolean): void {
@@ -869,7 +915,7 @@ export class LiveKitMediaSession {
     // message that gets reported as a random drop — which is how this whole
     // class of bug reached the user in the first place. CLIENT_INITIATED is
     // deliberately silent: we asked for it.
-    if (isFinal) {
+    if (isFinal && !this.ctx.videoOnly) {
       const explanation =
         reason === DisconnectReason.DUPLICATE_IDENTITY
           ? SESSION_END_TEXT.replaced

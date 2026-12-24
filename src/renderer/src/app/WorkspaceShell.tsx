@@ -388,6 +388,8 @@ function WorkspaceShell({
 
   const {
     voiceSessionRef,
+    voiceSwitchRef,
+    adoptedVoiceRoom,
     voiceMembers,
     liveKitSessionRef,
     remoteParticipantStreams,
@@ -536,7 +538,9 @@ function WorkspaceShell({
   const {
     micEnabled,
     micLocked,
+    setMicEnabled,
     headphoneEnabled,
+    setHeadphoneEnabled,
     cameraEnabled,
     screenEnabled,
     localCameraStream,
@@ -791,18 +795,12 @@ function WorkspaceShell({
       // throw so the caller can retry with backoff.
       const liveKitTask = (async () => {
         try {
-          const result = await workspaceService.createLiveKitToken({ room: lobbyId });
-          if (!result.ok || !result.data) {
-            throw new Error(result.error?.message ?? "Ses sunucusuna bağlanılamadı");
+          const credentials = await voiceSwitchRef.current?.requestCredentials(lobbyId);
+          if (!credentials) {
+            return;
           }
-
-          const { token, serverUrl, iceServers } = result.data;
           await voiceSessionRef.current?.setMicrophoneEnabled(micEnabled);
-          await voiceSessionRef.current?.connect(
-            lobbyId,
-            { provider: "livekit", serverUrl, token, iceServers },
-            request,
-          );
+          await voiceSessionRef.current?.connect(lobbyId, credentials, request);
         } catch (error) {
           console.error("[livekit] connect failed:", error);
           setStatus("Ses bağlantısı kurulamadı. Tekrar dene.", "warn");
@@ -825,6 +823,7 @@ function WorkspaceShell({
       syncLobbyMediaState,
       setStatus,
       voiceSessionRef,
+      voiceSwitchRef,
     ],
   );
 
@@ -1123,6 +1122,41 @@ function WorkspaceShell({
     voiceMembers,
   });
 
+  // ----- WHICH SYSTEM CARRIES THE VOICE -----
+  useEffect(() => {
+    voiceSwitchRef.current?.roomsTold(lobbies);
+  }, [lobbies, voiceSwitchRef]);
+
+  // voiceConnectionState: a roster that came before the room was entered counts
+  // again once it is.
+  const activeRosterForVoice = activeLobbyId ? lobbyMembersById[activeLobbyId] : undefined;
+  useEffect(() => {
+    if (activeLobbyId && activeRosterForVoice) {
+      voiceSwitchRef.current?.rosterTold(activeLobbyId, activeRosterForVoice);
+    }
+  }, [activeLobbyId, activeRosterForVoice, voiceConnectionState, voiceSwitchRef]);
+
+  // The page was reloaded while the voice went on: back into the room as it
+  // is, without a join. A held push-to-talk key is not known here, so its
+  // microphone starts closed.
+  const adoptedMicEnabled =
+    adoptedVoiceRoom?.micEnabled === true && desktopPreferences?.pushToTalk !== true;
+  const adoptedMicEnabledRef = useRef(adoptedMicEnabled);
+  useEffect(() => {
+    adoptedMicEnabledRef.current = adoptedMicEnabled;
+  });
+  useEffect(() => {
+    if (!adoptedVoiceRoom) {
+      return;
+    }
+    setMicEnabled(adoptedMicEnabledRef.current);
+    // Said here too: the state may hold this value already, and then nothing
+    // passes it on.
+    void voiceSessionRef.current?.setMicrophoneEnabled(adoptedMicEnabledRef.current).catch(() => undefined);
+    setHeadphoneEnabled(adoptedVoiceRoom.headphoneEnabled);
+    setActiveLobbyId(adoptedVoiceRoom.roomId);
+  }, [adoptedVoiceRoom, setMicEnabled, setHeadphoneEnabled, voiceSessionRef]);
+
   // ----- LOBBY ACTIONS -----
   const {
     isCreatingLobby,
@@ -1172,6 +1206,7 @@ function WorkspaceShell({
   // ----- STAYING IN A ROOM YOU DID NOT LEAVE -----
   useLobbyMembershipWatchdog({
     activeLobbyId,
+    adoptedLobbyId: adoptedVoiceRoom?.roomId ?? null,
     currentUserId,
     lobbyMembersById,
     activeLobbyRef,

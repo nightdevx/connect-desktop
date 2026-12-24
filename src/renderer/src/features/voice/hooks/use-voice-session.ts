@@ -10,7 +10,8 @@ import {
   type VideoPublishPreferences,
 } from "@/features/livekit";
 import type { ActiveNoiseSuppressionMode } from "@/features/voice-processing";
-import { createLiveKitVoice } from "../livekit-voice";
+import { createEngineVoice } from "../engine-voice";
+import { createLiveKitVoice, type LiveKitVideoEvents } from "../livekit-voice";
 import { useConnectionQualityStore } from "../store/connection-quality-store";
 import { useSpeakingStore } from "../store/speaking-store";
 import { useVoiceStatsStore } from "../store/voice-stats-store";
@@ -21,9 +22,12 @@ import {
   type VoiceMemberMap,
   type VoiceParticipantAudio,
   type VoiceSession,
+  type VoiceSessionEvents,
 } from "../voice-session";
+import { createVoiceSwitch, type AdoptedVoiceRoom, type VoiceSwitch } from "../voice-switch";
 import { useUiStore } from "@/store/ui-store";
 import { mediaDiagnostics } from "@/services/media-diagnostics";
+import { startPageSound, stopPageSound } from "@/services/page-sound";
 
 // Deliberately NOT imported from the workspace feature's reconnect hook, which
 // is where the full key union lives. The workspace composes voice, so an
@@ -142,7 +146,7 @@ const saveStoredParticipantAudio = (
 };
 
 export function useVoiceSession(
-  _currentUserId: string,
+  currentUserId: string,
   // The voice-owned subset, not the workspace's AudioPreferences: this feature
   // must not import the one that composes it. The caller passes a superset,
   // which is assignable, and the six fields this actually reads are named here
@@ -183,13 +187,19 @@ export function useVoiceSession(
     saveStoredParticipantAudio(remoteParticipantAudioPreferences);
   }, [remoteParticipantAudioPreferences]);
 
+  // The room this page found its voice in after a reload.
+  const [adoptedVoiceRoom, setAdoptedVoiceRoom] = useState<AdoptedVoiceRoom | null>(null);
+  // What the shell knows about the rooms goes in here, and the way into one
+  // comes out; everything else about the session is voiceSessionRef's.
+  const voiceSwitchRef = useRef<VoiceSwitch | null>(null);
+
   // Stable initialization of the session
   useEffect(() => {
-    const { voice, video } = createLiveKitVoice({
+    const voiceEvents: VoiceSessionEvents = {
       onMembersChanged: setVoiceMembers,
       onSpeakingChanged: (userIds) => {
         // A session on its way out must not light a ring after the reset below.
-        if (voiceSessionRef.current === voice) {
+        if (voiceSwitchRef.current === voiceSwitch) {
           useSpeakingStore.getState().setSpeakingUserIds(userIds);
         }
       },
@@ -286,7 +296,8 @@ export function useVoiceSession(
       onRoomEnded: () => {
         void mediaDiagnostics.endSession();
       },
-    }, {
+    };
+    const videoEvents: LiveKitVideoEvents = {
       onRemoteStreamsChanged: setRemoteParticipantStreams,
       // Straight into the store, not React state: this fires once a second for
       // the whole time the user is in a room, and only the connection card and
@@ -305,8 +316,26 @@ export function useVoiceSession(
       onPausedTracksChanged: (paused) => {
         usePausedTracksStore.getState().setPaused(paused);
       },
+    };
+    const voiceSwitch: VoiceSwitch = createVoiceSwitch({
+      userId: currentUserId,
+      events: voiceEvents,
+      videoEvents,
+      bridge: {
+        attach: () => window.desktopApi.voiceEngineAttach(),
+        onEvent: (listener) => window.desktopApi.onVoiceEngineEvent(listener),
+        command: (command) => window.desktopApi.voiceEngineCommand(command),
+        createMediaSession: (request) => window.desktopApi.createMediaSession(request),
+        createLiveKitToken: (payload) => window.desktopApi.createLiveKitToken(payload),
+      },
+      createLiveKit: createLiveKitVoice,
+      createEngine: createEngineVoice,
+      pageSound: { start: startPageSound, stop: stopPageSound },
+      onAdopted: setAdoptedVoiceRoom,
     });
+    const { voice, video } = voiceSwitch;
 
+    voiceSwitchRef.current = voiceSwitch;
     voiceSessionRef.current = voice;
     liveKitSessionRef.current = video;
 
@@ -323,6 +352,7 @@ export function useVoiceSession(
       masterVolume: audioPreferences.masterVolume,
       microphoneVolume: audioPreferences.microphoneVolume,
       voiceLevellingEnabled: audioPreferences.voiceLevellingEnabled,
+      engine: audioPreferences.engine,
     });
 
     // The expensive, room-independent half of the microphone chain: an
@@ -358,6 +388,7 @@ export function useVoiceSession(
     }
 
     return () => {
+      voiceSwitchRef.current = null;
       voiceSessionRef.current = null;
       liveKitSessionRef.current = null;
       useMediaStatsStore.getState().setSnapshot(EMPTY_MEDIA_STATS);
@@ -366,10 +397,11 @@ export function useVoiceSession(
       usePausedTracksStore.getState().reset();
       useSpeakingStore.getState().setSpeakingUserIds([]);
       useConnectionQualityStore.getState().reset();
-      void voice.disconnect();
+      void voiceSwitch.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    currentUserId,
     setStatus,
     shouldEmitReconnectStatus,
     activeLobbyRef,
@@ -401,6 +433,7 @@ export function useVoiceSession(
         masterVolume: audioPreferences.masterVolume,
         microphoneVolume: audioPreferences.microphoneVolume,
         voiceLevellingEnabled: audioPreferences.voiceLevellingEnabled,
+        engine: audioPreferences.engine,
       });
     }
   }, [
@@ -412,10 +445,13 @@ export function useVoiceSession(
     audioPreferences.masterVolume,
     audioPreferences.microphoneVolume,
     audioPreferences.voiceLevellingEnabled,
+    audioPreferences.engine,
   ]);
 
   return {
     voiceSessionRef,
+    voiceSwitchRef,
+    adoptedVoiceRoom,
     voiceMembers,
     liveKitSessionRef,
     remoteParticipantStreams,

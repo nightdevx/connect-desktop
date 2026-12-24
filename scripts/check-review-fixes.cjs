@@ -126,12 +126,13 @@ const main = async () => {
     const session = require("./media-session-sources.cjs").all();
     assert.doesNotMatch(session, /keepScreenShare/, "R8: nothing may keep a share alive across a room switch any more");
     assert.doesNotMatch(session, /unpublishTrack\([^)]*,\s*false\s*\)/, "R8: tracks are never unpublished without being stopped");
-    const from = manager.indexOf("const replacing = this.ctx.room !== null");
-    assert.ok(from > 0, "the replacing branch of connectInternal was not found");
+    const from = manager.indexOf("private async leaveRoomFor(");
+    assert.ok(from > 0, "leaveRoomFor was not found");
     const to = manager.indexOf("await this.disconnect(", from);
-    assert.ok(to > from, "the old room is no longer left with this.disconnect() in connectInternal");
+    assert.ok(to > from, "the old room is no longer left with this.disconnect() in leaveRoomFor");
     const switchBlock = manager.slice(from, to);
-    assert.match(switchBlock, /this\.currentLobbyId\s*!==\s*lobbyId|lobbyId\s*!==\s*this\.currentLobbyId/, "R8: only a switch to ANOTHER room ends them; a rebuild of the same room after a drop is not a room switch");
+    assert.match(manager, /leaveRoomFor\(lobbyId, this\.currentLobbyId === lobbyId\)/, "R8: connect() must say whether it is the same room");
+    assert.match(switchBlock, /!sameRoom/, "R8: only a switch to ANOTHER room ends them; a rebuild of the same room after a drop is not a room switch");
     assert.match(switchBlock, /logLiveKitDebug\(\s*"stream-manager",\s*"room-switch-ends-share"/, "R8: a room switch logs stream-manager / room-switch-ends-share, before the old room is left");
     assert.match(switchBlock, /desiredScreenEnabled/, "R8: the room switch must end the screen share");
     assert.match(switchBlock, /desiredCameraEnabled/, "R8: the room switch must end the camera");

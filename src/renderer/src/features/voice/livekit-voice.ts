@@ -31,6 +31,12 @@ export type LiveKitVideoEvents = Pick<
   | "onPausedTracksChanged"
 >;
 
+/** What the voice switch does with the session in a room whose voice is not LiveKit's. */
+export type LiveKitVideoLink = Pick<
+  LiveKitMediaSession,
+  "connect" | "standDown" | "isRoomAliveFor" | "watchedScreens"
+>;
+
 const toVoiceMembers = (media: ParticipantMediaMap): VoiceMemberMap =>
   Object.fromEntries(
     Object.entries(media).map(
@@ -119,7 +125,7 @@ const toVoiceStats = (snapshot: MediaStatsSnapshot): VoiceStats => {
 export const createLiveKitVoice = (
   events: VoiceSessionEvents,
   videoEvents: LiveKitVideoEvents,
-): { voice: VoiceSession; video: LiveKitVideoSession } => {
+): { voice: VoiceSession; video: LiveKitVideoSession; link: LiveKitVideoLink } => {
   // The two halves of "who is talking": either callback can fire on its own and
   // the answer needs both.
   let media: ParticipantMediaMap = {};
@@ -190,5 +196,5 @@ export const createLiveKitVoice = (
     warmUp: () => session.warmUpMicrophoneChain(),
   };
 
-  return { voice, video: session };
+  return { voice, video: session, link: session };
 };

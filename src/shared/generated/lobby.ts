@@ -49,6 +49,8 @@ export interface LobbySummary {
   hasPassword: boolean;
   isTextOnly: boolean;
   disabledFeatures: string[];
+  voiceProvider?: string;
+  voiceEpoch?: number /* uint64 */;
 }
 export interface LobbyStateSnapshot {
   lobby: LobbySummary;
@@ -103,6 +105,8 @@ export interface LobbyRealtimeSnapshot {
   hasPassword: boolean;
   isTextOnly: boolean;
   disabledFeatures: string[];
+  voiceProvider?: string;
+  voiceEpoch?: number /* uint64 */;
 }
 export interface LobbiesSnapshotFrame {
   type: string;

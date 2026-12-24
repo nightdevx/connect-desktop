@@ -191,7 +191,7 @@ export class SessionAudio {
   }
 
   public async applyMicrophoneState(): Promise<void> {
-    if (!this.ctx.room) return;
+    if (!this.ctx.room || this.ctx.videoOnly) return;
     await this.ctx.microphoneController.applyMicrophoneState({
       enabled: this.desiredMicEnabled,
       participant: this.ctx.room.localParticipant,
@@ -252,7 +252,7 @@ export class SessionAudio {
   }
 
   public async refreshMicrophoneProcessing(): Promise<void> {
-    if (!this.ctx.room) return;
+    if (!this.ctx.room || this.ctx.videoOnly) return;
     await this.ctx.microphoneController.refreshMicrophoneProcessing({
       participant: this.ctx.room.localParticipant,
       preferences: this.buildMicrophonePreferences(),
