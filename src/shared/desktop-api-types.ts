@@ -1133,6 +1133,8 @@ export interface DesktopApi {
   /** Steps arrive as netTestStep events. */
   voiceEngineNetTest: () => Promise<DesktopResult<{ sent: true }>>;
   onVoiceEngineEvent: (listener: (event: VoiceBridgeEvent) => void) => () => void;
+  /** Asks for a port to the voice engine's sound pipe (page-sound-contracts.ts). */
+  openSoundPort: (id: number, capture: boolean) => void;
   onHotkey: (listener: (event: DesktopHotkeyEvent) => void) => () => void;
   getWindowState: () => Promise<DesktopResult<DesktopWindowState>>;
   onWindowStateChanged: (
