@@ -149,7 +149,7 @@ export const FINAL_ENDS: Partial<Record<VoiceEndReason, string | null>> = {
 
 export const MICROPHONE_ERROR_TEXT: Record<VoiceDeviceError, string> = {
   "permission-denied":
-    "Windows mikrofona izin vermiyor. Windows ayarlarında Gizlilik → Mikrofon bölümünden izin ver.",
+    "Windows mikrofona izin vermiyor. Windows ayarlarında Gizlilik ve güvenlik → Mikrofon bölümünden izin ver.",
   "device-busy": "Mikrofonu başka bir program kullanıyor. O programı kapat ya da başka bir mikrofon seç.",
   "no-device": "Mikrofon bulunamadı. Bir mikrofon takınca kendiliğinden açılır.",
   "device-lost": "Mikrofonun bağlantısı koptu. Geri gelince kendiliğinden açılır.",
