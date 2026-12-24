@@ -316,6 +316,7 @@ const desktopApi: DesktopApi = {
     ipcRenderer.invoke("desktop:screen-capture-sources", options),
   openScreenRecordingSettings: async () =>
     ipcRenderer.invoke("desktop:open-screen-recording-settings"),
+  openMicrophoneSettings: async () => ipcRenderer.invoke("desktop:open-microphone-settings"),
   getRunningGame: async () => ipcRenderer.invoke("desktop:running-game"),
   getLobbyState: async (payload) =>
     ipcRenderer.invoke("desktop:lobbies-state", payload),

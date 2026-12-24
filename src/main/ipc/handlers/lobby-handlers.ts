@@ -503,7 +503,7 @@ export function registerLobbyHandlers(): void {
     try {
       const parsed = liveKitTokenSchema.parse(payload);
       const result = await withAccessToken((accessToken) => {
-        return backendClient.media.createLiveKitToken(accessToken, parsed.room);
+        return backendClient.media.createLiveKitToken(accessToken, parsed.room, parsed.videoOnly);
       });
       return ok(result);
     } catch (error) {
