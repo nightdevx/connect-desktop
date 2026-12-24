@@ -599,6 +599,9 @@ export function useWorkspaceLobbies({
             // on the first push after the REST seed.
             capacity: snapshot.capacity,
             disabledFeatures: snapshot.disabledFeatures,
+            // Dropped, a room on the own voice server would read as LiveKit's.
+            voiceProvider: snapshot.voiceProvider,
+            voiceEpoch: snapshot.voiceEpoch,
           };
         });
 

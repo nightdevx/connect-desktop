@@ -240,6 +240,8 @@ export interface CallSignalPayload {
   callerName: string;
   callerUsername: string;
   targetUserId: string;
+  voiceProvider?: string;
+  voiceEpoch?: number /* uint64 */;
 }
 export interface UserDirectoryWSMessage {
   type: string;
