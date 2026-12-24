@@ -4,7 +4,7 @@
 // script that speaks the engine's protocol.
 //
 //   - a killed engine is replaced, given the latest settings and then put back
-//     into its room with a new ticket;
+//     into its room with a new ticket; the app's sounds go to the new one;
 //   - the third crash in ten minutes is the last: `ses-1` is withdrawn before
 //     the page is told to rejoin, and nothing is started again;
 //   - tickets: the kept one is used once, for its room and while it is young;
@@ -68,7 +68,7 @@ const say = (event) => process.stdout.write(JSON.stringify(event) + "\\n");
 const state = (state) => say({ type: "connection", state });
 const enter = (roomId) => { state("joined"); say({ type: "room", roomId, epoch: 1, you: "me", members: [] }); };
 note({ start: true });
-const ready = () => say({ type: "ready", version: "0", protocol: 1, pid: process.pid });
+const ready = () => say({ type: "ready", version: "0", protocol: 1, pid: process.pid, soundPipe: "pipe-" + process.pid });
 if (readyAfter === 0) ready(); else if (readyAfter > 0) setTimeout(ready, readyAfter);
 if (crashAfter > 0) setTimeout(() => process.exit(101), crashAfter);
 require("node:readline").createInterface({ input: process.stdin })
@@ -179,6 +179,8 @@ const started = (name, options) => {
 const cases = {
   "a killed engine goes back into its room, with the settings first": async () => {
     const t = started("killed");
+    const pipes = [];
+    t.engine.onSoundPipe((pipe) => pipe !== pipes.at(-1) && pipes.push(pipe));
     const say = (command) => t.control.command(command);
     await say({ type: "setVolume", userId: "a", percent: 10 });
     await say({ type: "setVolume", userId: "b", percent: 20 });
@@ -215,6 +217,8 @@ const cases = {
     await sleep(200);
     assert.equal(t.commands("join").length, 2, "a room that was left came back after a crash");
     assert.deepEqual(t.commands("setAttributes").at(-1).set, { muted: "1" }, "attributes outlived the room");
+    const [first, second, third] = t.starts().map(({ pid }) => `pipe-${pid}`);
+    assert.deepEqual(pipes, [first, null, second, null, third], "the app's sounds go to an engine that is gone");
     return `back in its room after ${tookMs} ms`;
   },
 

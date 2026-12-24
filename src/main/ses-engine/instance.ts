@@ -2,6 +2,7 @@ import { app } from "electron";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { VoiceBridgeEvent } from "../../shared/voice-engine-bridge";
+import { setPageSoundPipe } from "./page-sound";
 import { requestMediaSession } from "./request-session";
 import { VoiceControl } from "./voice-control";
 import { setVoiceEngine } from "./voice-engine";
@@ -60,6 +61,7 @@ export const startVoiceEngine = (onAvailabilityChange: () => void): void => {
     echoFile: join(app.getPath("userData"), "voice-echo.json"),
   });
   control.engine.onAvailabilityChange(onAvailabilityChange);
+  control.engine.onSoundPipe(setPageSoundPipe);
   setVoiceEngine(control.engine);
   control.engine.start();
 };

@@ -128,6 +128,20 @@ export class VoiceEngine {
     return this.manager.onHealth(listener);
   }
 
+  /** Where the running engine takes the app's own sounds, null while there is none. */
+  public onSoundPipe(listener: (path: string | null) => void): void {
+    this.manager.onHealth((health) => {
+      if (health !== "ready") {
+        listener(null);
+        return;
+      }
+      this.manager.ensureStarted().then(
+        (ready) => listener(ready.soundPipe ?? null),
+        () => undefined, // it died again, which was said already
+      );
+    });
+  }
+
   public onEvent(listener: (event: VoiceEngineEvent) => void): () => void {
     return this.manager.onEvent(listener);
   }
