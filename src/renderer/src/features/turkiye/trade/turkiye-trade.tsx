@@ -129,7 +129,9 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
     .filter(
       (seat) => inGame(table, board, seat) && board.seats[seat].online && !board.seats[seat].ready,
     );
-  const seconds = useSecondsLeft(deadline);
+  const left = useSecondsLeft(deadline);
+  // The long idle limit is no hurry: the clock shows for the last minute only.
+  const seconds = left !== null && left <= 60 ? left : null;
   const ready = trading && board.seats[mySeat].ready;
 
   const look = (id: number | null) => ({
