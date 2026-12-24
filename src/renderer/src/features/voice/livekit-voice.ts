@@ -174,8 +174,10 @@ export const createLiveKitVoice = (
   });
 
   const voice: VoiceSession = {
-    connect: (roomId, { serverUrl, token, iceServers }, request) =>
-      session.connect(serverUrl, token, roomId, iceServers, request),
+    connect: (roomId, credentials, request) =>
+      credentials.provider === "livekit"
+        ? session.connect(credentials.serverUrl, credentials.token, roomId, credentials.iceServers, request)
+        : Promise.reject(new Error(`not a LiveKit room: ${credentials.provider}`)),
     disconnect: () => session.disconnect(),
     isRoomAliveFor: (roomId) => session.isRoomAliveFor(roomId),
     expectRoomChange: () => session.expectRoomChange(),

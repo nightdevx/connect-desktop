@@ -8,6 +8,8 @@ import type {
 } from "@/features/livekit";
 import type { MediaDiagnosticsClient } from "@shared/media-diagnostics";
 import type { IcePathKind, MouthToEarEstimate } from "@shared/media-stats";
+import type { VoiceRoomRef } from "@shared/voice-engine-bridge";
+import type { SetProcessingCommand } from "@shared/voice-engine-protocol";
 
 // The line between the UI and the voice system. Everything the UI needs from
 // voice goes through VoiceSession (what it asks for) and VoiceSessionEvents
@@ -26,18 +28,34 @@ import type { IcePathKind, MouthToEarEstimate } from "@shared/media-stats";
 
 export type VoiceConnectionState = LiveKitConnectionStatus;
 export type VoiceConnectRequest = LiveKitConnectRequest;
-/** Device ids in here are the voice system's own names for its devices. */
-export type VoiceAudioPreferences = LiveKitAudioProcessingPreferences;
+
+/** What only the voice engine knows; LiveKit's voice ignores it. */
+export interface VoiceEnginePreferences {
+  /** The engine's device ids, which are not the browser's. Null: the system's device for calls. */
+  inputDeviceId: string | null;
+  outputDeviceId: string | null;
+  echo: SetProcessingCommand["echo"];
+  /** Ids of the microphones whose Windows sound processing stays on. */
+  windowsProcessing: string[];
+}
+
+/** The two selected…DeviceId are the browser's ids. */
+export type VoiceAudioPreferences = LiveKitAudioProcessingPreferences & {
+  engine?: VoiceEnginePreferences;
+};
 export type VoiceParticipantAudio = RemoteParticipantAudioPreference;
 export type VoiceConnectionQuality = "excellent" | "good" | "poor" | "lost" | "unknown";
 
 /** What it takes to enter a room. Each voice system adds its own variant. */
-export type VoiceCredentials = {
-  provider: "livekit";
-  serverUrl: string;
-  token: string;
-  iceServers?: RTCIceServer[];
-};
+export type VoiceCredentials =
+  | {
+      provider: "livekit";
+      serverUrl: string;
+      token: string;
+      iceServers?: RTCIceServer[];
+    }
+  /** Main keeps the ticket (voice-engine-bridge.ts). */
+  | { provider: "ses"; room: VoiceRoomRef };
 
 /** Somebody connected to the room's voice, this user included. */
 export interface VoiceMember {
