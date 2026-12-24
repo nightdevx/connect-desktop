@@ -1345,6 +1345,11 @@ li[data-out] > .tth-seat > i {
     max-height: calc(100% - 212px);
   }
 
+  /* The wide auction panel reaches under this column. */
+  .tth-hud:has(.tth-auction) .tth-panel {
+    max-height: calc(100% - 268px);
+  }
+
   .tth-seats {
     gap: 4px;
   }

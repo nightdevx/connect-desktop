@@ -39,9 +39,6 @@ assert.deepEqual(logic.sanitizeDraft(table, board, 0, draft), {
 tiles[3].level = 2;
 tiles[1].level = 1;
 assert.equal(logic.houseLocked(board, 4), true);
-assert.equal(logic.canSellHouse(board, 3), true);
-assert.equal(logic.canSellHouse(board, 1), false);
-assert.equal(logic.houseRefund(3), 25);
 assert.equal(logic.offerStillPossible(board, { from: 0, to: 1, give: [1], want: [], giveMoney: 0, wantMoney: 0 }), false);
 
 const sent = { id: 1, from: 0, to: 1, give: [12, 5], giveMoney: 0, want: [], wantMoney: 40 };

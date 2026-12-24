@@ -70,8 +70,18 @@ export function TurkiyeShell({
   useEffect(() => {
     if (error) leaving.current = false;
   }, [error]);
+  const stopAndClose = (): void => {
+    game.stopWatching();
+    closeTurkiye();
+  };
   const leave = (): void => {
     setConfirming(false);
+    // The server's leave names no table: from the audience it would end this
+    // account's own game somewhere else.
+    if (mySeat < 0) {
+      stopAndClose();
+      return;
+    }
     leaving.current = true;
     game.leave();
   };
@@ -90,10 +100,8 @@ export function TurkiyeShell({
   const seatCount = table?.players.length ?? 0;
   const tableId = table?.id ?? "";
 
-  const actRef = useRef(act);
-  useEffect(() => {
-    actRef.current = act;
-  }, [act]);
+  /** Set only while the deck asks for a draw and nothing is on its way. */
+  const deckDraw = useRef<(() => void) | null>(null);
 
   /** A broken scene must not take the screens over it down. */
   const onScene = useCallback((call: (live: TurkiyeScene) => void) => {
@@ -118,7 +126,12 @@ export function TurkiyeShell({
           quality: qualityRef.current,
           reducedMotion,
           onTile: selectTile,
-          onDeck: () => actRef.current(turkiyeMove.draw()),
+          onDeck: () => {
+            // Spent at once: a double click must not send a second draw.
+            const draw = deckDraw.current;
+            deckDraw.current = null;
+            draw?.();
+          },
         });
         sceneRef.current = made;
         setScene(made);
@@ -208,6 +221,9 @@ export function TurkiyeShell({
   useEffect(() => {
     onScene((current) => current.invite(invited));
   }, [scene, invited, onScene]);
+  useEffect(() => {
+    deckDraw.current = invited !== null && !game.busy ? () => act(turkiyeMove.draw()) : null;
+  }, [invited, game.busy, act]);
 
   const focus = useCallback((target: SceneFocus) => onScene((current) => current.focus(target)), [onScene]);
   const highlight = useCallback((tiles: number[]) => onScene((current) => current.highlight(tiles)), [onScene]);
@@ -229,13 +245,26 @@ export function TurkiyeShell({
 
   useEffect(() => {
     const root = rootRef.current;
-    // Keep the keyboard out of the app underneath. The call card stays usable.
-    const covered = [...(root?.parentElement?.children ?? [])].filter(
-      (element) => element !== root && !element.matches(".ct-call-dock"),
-    );
-    covered.forEach((element) => element.setAttribute("inert", ""));
-    root?.focus();
-    return () => covered.forEach((element) => element.removeAttribute("inert"));
+    const parent = root?.parentElement;
+    if (!root || !parent) return;
+    // Keep the keyboard out of the app underneath, including what mounts while
+    // the game is open. The call card stays usable.
+    const covered = new Set<Element>();
+    const cover = (): void => {
+      for (const element of parent.children) {
+        if (element === root || element.matches(".ct-call-dock") || element.hasAttribute("inert")) continue;
+        element.setAttribute("inert", "");
+        covered.add(element);
+      }
+    };
+    cover();
+    const watcher = new MutationObserver(cover);
+    watcher.observe(parent, { childList: true });
+    root.focus();
+    return () => {
+      watcher.disconnect();
+      covered.forEach((element) => element.removeAttribute("inert"));
+    };
   }, []);
 
   useEffect(() => {
@@ -389,14 +418,7 @@ export function TurkiyeShell({
             Masadan ayrıl
           </button>
         ) : table ? (
-          <button
-            type="button"
-            className="tt-shell-button"
-            onClick={() => {
-              game.stopWatching();
-              closeTurkiye();
-            }}
-          >
+          <button type="button" className="tt-shell-button" onClick={stopAndClose}>
             İzlemeyi bırak
           </button>
         ) : null}

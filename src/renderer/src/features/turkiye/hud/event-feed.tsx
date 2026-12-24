@@ -55,7 +55,9 @@ export function sentence(event: TurkiyeEvent, table: MinigameTable, mySeat: numb
     case "tradeOpen":
       return "Takas turu açıldı";
     case "trade":
-      return `${name} ile ${other === mySeat ? "sen" : nameOf(table, mySeat, other)} takas yaptı${mine || other === mySeat ? "nız" : ""}`;
+      if (mine) return `${nameOf(table, mySeat, other)} ile takas yaptın`;
+      if (other === mySeat) return `${name} ile takas yaptın`;
+      return `${name} ile ${nameOf(table, mySeat, other)} takas yaptı`;
     case "tradeClose":
       return "Takas turu bitti";
     case "debt":

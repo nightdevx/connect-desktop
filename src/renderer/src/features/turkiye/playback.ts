@@ -66,8 +66,10 @@ export function applyEvent(board: TurkiyeBoard, event: TurkiyeEvent): TurkiyeBoa
     case "gain":
       money(seat, event.amount);
       break;
+    // Fines and the Trafik fee go to the festival pot; the bank gets the rest.
     case "pay":
       money(seat, -event.amount);
+      next.pot += event.amount;
       break;
     case "buy":
     case "auctionEnd":
@@ -94,6 +96,7 @@ export function applyEvent(board: TurkiyeBoard, event: TurkiyeEvent): TurkiyeBoa
     case "free":
       if (seat) seat.stuck = false;
       money(seat, -event.amount);
+      next.pot += event.amount;
       break;
     case "build":
     case "sell":

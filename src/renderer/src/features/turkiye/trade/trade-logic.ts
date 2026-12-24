@@ -64,19 +64,6 @@ export function houseLocked(board: TurkiyeBoard, tile: number): boolean {
   return !!region && regionTiles(region).some((id) => (board.tiles[id]?.level ?? 0) > 0);
 }
 
-/** Houses come down evenly, so only the fullest city of a region may sell. */
-export function canSellHouse(board: TurkiyeBoard, tile: number): boolean {
-  const region = TURKIYE_RULES.tiles[tile]?.region;
-  const level = board.tiles[tile]?.level ?? 0;
-  return !!region && level > 0 && regionTiles(region).every((id) => (board.tiles[id]?.level ?? 0) <= level);
-}
-
-export function houseRefund(tile: number): number {
-  const region = TURKIYE_RULES.tiles[tile]?.region;
-  const cost = TURKIYE_RULES.regions.find((entry) => entry.id === region)?.houseCost ?? 0;
-  return Math.floor((cost * TURKIYE_RULES.houseSellPercent) / 100);
-}
-
 /** Still playing: neither bankrupt nor walked away. */
 export function inGame(table: MinigameTable, board: TurkiyeBoard, seat: number): boolean {
   return !!board.seats[seat] && !board.seats[seat].bankrupt && !table.players[seat]?.left;

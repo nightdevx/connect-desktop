@@ -78,6 +78,7 @@ const main = async () => {
       logLevel: "error",
       configFile: false,
       publicDir: false,
+      resolve: { alias: { "@shared": path.join(projectRoot, "src", "shared") } },
       build: {
         outDir,
         emptyOutDir: false,
@@ -91,7 +92,9 @@ const main = async () => {
   try {
     const { TURKIYE_RULES } = await bundle("src/shared/turkiye-rules.ts");
     const { turkiyeMove } = await bundle("src/shared/turkiye.ts");
-    const { createPlayback } = await bundle("src/renderer/src/features/turkiye/playback.ts");
+    const { createPlayback, applyEvent } = await bundle("src/renderer/src/features/turkiye/playback.ts");
+    const { cashAction, heldOfKind } = await bundle("src/renderer/src/features/turkiye/hud/helpers.ts");
+    const { listTablesInto, putTable } = await bundle("src/renderer/src/features/minigames/table-sync.ts");
 
     // --- the rules copy ------------------------------------------------------
     const source = path.join(require("./backend-dir.cjs"), "internal", "minigame", "turkiye_rules.json");
@@ -219,11 +222,51 @@ const main = async () => {
       assert.equal(log.skips, 1);
       playback.dispose();
     }
+    // --- fines feed the festival pot, the bank keeps the rest ------------------
+    {
+      const after = [
+        event(1, "pay", { amount: 80 }),
+        event(2, "free", { amount: 50 }),
+        event(3, "free"),
+        event(4, "buy", { tile: 3, amount: 60 }),
+      ].reduce(applyEvent, board([]));
+      assert.equal(after.pot, 130);
+    }
+
+    // --- a mortgaged place still counts, and offers only the way back ----------
+    {
+      const held = board([]);
+      const [one, two] = TURKIYE_RULES.tiles.filter((tile) => tile.kind === "utility");
+      held.tiles[one.id] = { owner: 0, level: 0, mortgaged: true };
+      held.tiles[two.id] = { owner: 0, level: 0, mortgaged: false };
+      assert.equal(heldOfKind(held, "utility", 0), 2);
+      const both = { raise: true, redeem: true };
+      assert.equal(cashAction(held, one.id, both).move, turkiyeMove.redeem(one.id));
+      assert.equal(cashAction(held, two.id, both).move, turkiyeMove.mortgage(two.id));
+      assert.equal(cashAction(held, two.id, { raise: false, redeem: true }), null);
+    }
+
+    // --- the table list --------------------------------------------------------
+    {
+      const table = (rev) => ({ id: "t", rev });
+      const held = putTable(new Map(), "t", table(9));
+      assert.equal(putTable(held, "t", table(3)), held, "a late frame replaced a newer one");
+      await tick(5);
+      const askedAt = performance.now();
+      assert.equal(
+        listTablesInto(held, [table(3)], askedAt).get("t").rev,
+        3,
+        "a restarted server's lower rev must win the re-read",
+      );
+      await tick(5);
+      const fresher = putTable(new Map(), "t", table(9));
+      assert.equal(listTablesInto(fresher, [table(3)], askedAt).get("t").rev, 9);
+    }
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 
-  console.log("check-turkiye passed (rules copy, moves, playback)");
+  console.log("check-turkiye passed (rules copy, moves, playback, property, table list)");
 };
 
 main().catch((error) => {

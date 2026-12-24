@@ -16,6 +16,12 @@ export function TurkiyeResult(props: TurkiyeResultProps) {
     : [];
   const winner = draw ? null : table.winner;
   const seated = mySeat >= 0 && !table.players[mySeat]?.left;
+  const alone = table.players.filter((player) => !player.left).length < 2;
+  // Worth, not `left`: somebody leaving this screen must not rewrite how it ended.
+  const capped =
+    board.roundLimit > 0 &&
+    board.round >= board.roundLimit &&
+    board.seats.filter((seat) => !seat.bankrupt && seat.worth > 0).length > 1;
 
   return (
     <section className="tt-result" aria-labelledby="tt-result-title">
@@ -40,6 +46,9 @@ export function TurkiyeResult(props: TurkiyeResultProps) {
             <span>{TURKIYE_PAWNS[winner]?.name}</span>
             <b>{money(board.seats[winner].worth)}</b>
           </p>
+        )}
+        {winner !== null && capped && (
+          <p className="tt-result-tied">{board.roundLimit} tur doldu, en zengin kazandı</p>
         )}
       </div>
 
@@ -90,18 +99,24 @@ export function TurkiyeResult(props: TurkiyeResultProps) {
           </table>
         </div>
         <div className="tt-result-actions">
+          {seated && alone && (
+            <p className="tt-result-why" id="tt-result-why">
+              Masada başka oyuncu kalmadı
+            </p>
+          )}
           {seated && (
             <button
               type="button"
               className="tt-tr-btn is-go is-big"
-              disabled={busy || !settled}
+              disabled={busy || !settled || alone}
+              aria-describedby={alone ? "tt-result-why" : undefined}
               onClick={onRestart}
             >
               Yeniden oyna
             </button>
           )}
           <button type="button" className="tt-tr-btn is-big" disabled={busy} onClick={onLeave}>
-            Masadan ayrıl
+            {mySeat >= 0 ? "Masadan ayrıl" : "İzlemeyi bırak"}
           </button>
         </div>
       </div>

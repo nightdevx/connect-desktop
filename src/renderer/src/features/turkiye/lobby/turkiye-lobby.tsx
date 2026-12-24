@@ -13,7 +13,14 @@ const SEATS = [2, 3, 4, 5, 6];
 
 const MODES: { id: TurkiyeMode; name: string; text: string }[] = [
   { id: "hizli", name: "Hızlı", text: `${R.quickRounds} tur sürer, en zengin kazanır` },
-  { id: "klasik", name: "Klasik", text: "Son kalan kazanır, uzun sürer" },
+  {
+    id: "klasik",
+    name: "Klasik",
+    text:
+      R.classicRoundCap > 0
+        ? `Son kalan kazanır, en çok ${R.classicRoundCap} tur`
+        : "Son kalan kazanır, uzun sürer",
+  },
 ];
 
 const HOW_TO = [
@@ -25,6 +32,7 @@ const HOW_TO = [
   "Oyuncuların çoğu Takas iste derse tur sonunda takas açılır.",
   `Trafik'te sıkışırsan ${money(R.trafficFee)} öde ya da bir tur bekle.`,
   "Paran yetmezse ev sat ya da ipotek et. Yine yetmezse iflas edersin.",
+  "Sona kalan kazanır. Tur sınırı dolarsa en zengin kazanır.",
 ];
 
 export function TurkiyeLobby(props: TurkiyeLobbyProps) {

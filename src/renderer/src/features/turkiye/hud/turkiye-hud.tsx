@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { TurkiyeHudProps } from "../contract";
 
@@ -20,8 +20,15 @@ export function TurkiyeHud(props: TurkiyeHudProps) {
   const [openSeat, setOpenSeat] = useState<number | null>(null);
   const me = board.seats[mySeat];
   const { phase } = board;
+  // The trade sheet covers the side panel's place, so nothing opens under it.
+  const trading = phase === "trade";
+  if (trading && openSeat !== null) setOpenSeat(null);
+  useEffect(() => {
+    if (trading && selectedTile !== null) selectTile(null);
+  }, [trading, selectedTile, selectTile]);
 
   const toggleSeat = (seat: number) => {
+    if (trading) return;
     selectTile(null);
     setOpenSeat(openSeat === seat && selectedTile === null ? null : seat);
   };
@@ -36,7 +43,7 @@ export function TurkiyeHud(props: TurkiyeHudProps) {
   else if (phase === "buy" && settled && table.turn === mySeat && me) decided = me.pos;
 
   let side = null;
-  if (selectedTile !== null) {
+  if (selectedTile !== null && !trading) {
     side = (
       <TileCard
         {...{ table, board, mySeat, settled, busy, act }}

@@ -5,20 +5,14 @@ import { TURKIYE_RULES } from "@shared/turkiye-rules";
 
 import {
   canBuild,
-  canMortgage,
-  canRedeem,
-  canSell,
-  doublesRent,
+  cashAction,
   heldOfKind,
   houseCost,
-  houseRefund,
   levelName,
   money,
-  mortgageValue,
   nameOf,
   ownsRegion,
   propertyMoves,
-  redeemCost,
   regionOf,
   regionTiles,
   tileRule,
@@ -75,7 +69,8 @@ export function TileCard(props: Props) {
   const state = board.tiles[tile]!;
   const region = regionOf(rule.region);
   const full = ownsRegion(board, tile);
-  const doubled = doublesRent(board, tile);
+  const pledged =
+    full && regionTiles(rule.region).some((id) => board.tiles[id]!.mortgaged);
   const mine = state.owner >= 0 && state.owner === mySeat;
   const moves = propertyMoves(table, board, mySeat);
 
@@ -83,7 +78,7 @@ export function TileCard(props: Props) {
     rule.kind === "city"
       ? rule.rent.map((rent, level) => ({
           name: levelName(level),
-          rent: level === 0 && doubled ? rent * R.fullRegionFactor : rent,
+          rent: level === 0 && full ? rent * R.fullRegionFactor : rent,
           now: state.owner >= 0 && !state.mortgaged && state.level === level,
         }))
       : rule.kind === "transport"
@@ -103,6 +98,7 @@ export function TileCard(props: Props) {
     </Button>
   );
 
+  const cash = cashAction(board, tile, moves);
   const actions = [
     moves.build && rule.kind === "city" && state.level < 5 && !state.mortgaged
       ? action(
@@ -112,25 +108,7 @@ export function TileCard(props: Props) {
           turkiyeMove.build(tile),
         )
       : null,
-    moves.raise && state.level > 0
-      ? action("Ev sat", `+${money(houseRefund(tile))}`, canSell(board, tile), turkiyeMove.sell(tile))
-      : null,
-    moves.raise && !state.mortgaged && state.level === 0
-      ? action(
-          "İpotek et",
-          `+${money(mortgageValue(tile))}`,
-          canMortgage(board, tile),
-          turkiyeMove.mortgage(tile),
-        )
-      : null,
-    moves.redeem && state.mortgaged
-      ? action(
-          "İpoteği kaldır",
-          money(redeemCost(tile)),
-          canRedeem(board, tile),
-          turkiyeMove.redeem(tile),
-        )
-      : null,
+    cash ? action(cash.label, cash.amount, cash.verdict, cash.move) : null,
   ].filter(Boolean);
 
   const have = region
@@ -200,8 +178,8 @@ export function TileCard(props: Props) {
         )}
         {region && (
           <p className="tth-card-note">
-            {full && !doubled
-              ? "Bölge tamam ama ipotekli şehir var. İpotek kalkmadan ev dikilmez."
+            {pledged
+              ? "Bölge tamam. Evsiz kira iki katı. İpotek kalkmadan ev dikilmez."
               : full
               ? `Bölge tamam. Evsiz kira iki katı, ev ${money(region.houseCost)}.`
               : `${state.owner >= 0 ? `Bölgede ${have} / 3. ` : ""}Üç şehir tamamlanınca kira iki katı olur, ev dikilir.`}

@@ -600,11 +600,22 @@
   color: var(--tt-ink-2);
   cursor: default;
 }
+.tt-group li.is-wide .tt-place {
+  height: auto;
+}
 .tt-sell {
   flex: none;
-  min-height: 36px;
-  padding: 0 10px;
+  flex-direction: column;
+  gap: 0;
+  width: 164px;
+  min-height: 44px;
+  padding: 2px 8px;
   font-size: 14px;
+  line-height: 1.2;
+}
+.tt-sell small {
+  font-size: 11.5px;
+  font-weight: 500;
 }
 
 .tt-send {
@@ -890,9 +901,14 @@
   display: flex;
   flex: none;
   flex-wrap: wrap-reverse;
+  align-items: center;
   justify-content: flex-end;
   gap: 10px;
   padding-top: 14px;
+}
+.tt-result-why {
+  margin-right: auto;
+  color: var(--tt-ink-2);
 }
 
 @media (max-height: 760px) {

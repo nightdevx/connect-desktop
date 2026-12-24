@@ -15,19 +15,18 @@ import {
 } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import type { TurkiyeTradeProps } from "../contract";
+import { cashAction, propertyMoves } from "../hud/helpers";
 import {
   type Draft,
   EMPTY_DRAFT,
   type OfferRow,
   arrangeOffers,
-  canSellHouse,
   clampMoney,
   completions,
   counterDraft,
   draftProblem,
   holdings,
   houseLocked,
-  houseRefund,
   inGame,
   money,
   offerStillPossible,
@@ -86,6 +85,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
   const offers = board.trade?.offers ?? [];
   const trading = mySeat >= 0 && inGame(table, board, mySeat);
   const locked = busy || !settled;
+  const moves = propertyMoves(table, board, mySeat);
 
   const [picked, setPicked] = useState<Draft>(EMPTY_DRAFT);
   const draft = trading ? sanitizeDraft(table, board, mySeat, picked) : EMPTY_DRAFT;
@@ -344,8 +344,10 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                   {group.tiles.map((tile) => {
                     const off = houseLocked(board, tile);
                     const state = board.tiles[tile];
+                    const cashIn = kind === "give" ? cashAction(board, tile, moves) : null;
+                    const placeName = TURKIYE_RULES.tiles[tile].name;
                     return (
-                      <li key={tile} className={off && kind === "give" ? "is-wide" : ""}>
+                      <li key={tile} className={cashIn ? "is-wide" : ""}>
                         <button
                           type="button"
                           className={`tt-tr-plate tt-place${off ? " is-locked" : ""}`}
@@ -364,20 +366,20 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                           )}
                           {chosen.includes(tile) && <CheckOutlined className="tt-tick" aria-hidden />}
                         </button>
-                        {kind === "give" && state.level > 0 && (
+                        {cashIn && (
                           <button
                             type="button"
                             className="tt-tr-btn tt-sell"
-                            disabled={locked || !canSellHouse(board, tile)}
-                            title={
-                              canSellHouse(board, tile)
-                                ? undefined
-                                : "Önce daha çok evi olan şehirden sat"
-                            }
-                            aria-label={`${TURKIYE_RULES.tiles[tile].name}: ${state.level === 5 ? "oteli" : "bir evi"} ${money(houseRefund(tile))} karşılığı sat`}
-                            onClick={() => act(turkiyeMove.sell(tile))}
+                            disabled={locked || cashIn.verdict !== ""}
+                            aria-label={[`${placeName}: ${cashIn.label}`, cashIn.amount, cashIn.verdict]
+                              .filter(Boolean)
+                              .join(", ")}
+                            onClick={() => act(cashIn.move)}
                           >
-                            {state.level === 5 ? "Otel sat" : "Ev sat"} +{money(houseRefund(tile))}
+                            <span>
+                              {cashIn.label} {cashIn.amount}
+                            </span>
+                            {cashIn.verdict && <small>{cashIn.verdict}</small>}
                           </button>
                         )}
                       </li>

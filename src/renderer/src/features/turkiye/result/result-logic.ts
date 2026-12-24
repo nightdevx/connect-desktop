@@ -21,7 +21,7 @@ export function ranking(table: MinigameTable, board: TurkiyeBoard): Standing[] {
       const owned = board.tiles.filter((tile) => tile.owner === index);
       return {
         seat: index,
-        out: seat.bankrupt ? "iflas etti" : table.players[index]?.left ? "ayrıldı" : "",
+        out: table.players[index]?.left ? "ayrıldı" : seat.bankrupt ? "iflas etti" : "",
         worth: seat.worth,
         money: seat.money,
         places: owned.length,

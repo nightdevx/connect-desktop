@@ -4,7 +4,7 @@ import type {
   TurkiyeRegionId,
   TurkiyeTileRule,
 } from "@shared/turkiye";
-import { TURKIYE_PAWNS } from "@shared/turkiye";
+import { TURKIYE_PAWNS, turkiyeMove } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 
 const RULES = TURKIYE_RULES;
@@ -37,16 +37,11 @@ export const ownsRegion = (board: TurkiyeBoard, tile: number): boolean => {
   return owner >= 0 && region.length > 0 && region.every((id) => board.tiles[id]!.owner === owner);
 };
 
-/** Rent of a complete region doubles only while none of it is mortgaged. */
-export const doublesRent = (board: TurkiyeBoard, tile: number): boolean =>
-  ownsRegion(board, tile) &&
-  regionTiles(tileRule(tile).region).every((id) => !board.tiles[id]!.mortgaged);
-
-/** How many tiles of one kind (transport, utility) earn rent for a seat. */
+/** How many tiles of one kind (transport, utility) a seat owns. A mortgaged one
+ *  collects nothing but still counts. */
 export const heldOfKind = (board: TurkiyeBoard, kind: string, seat: number): number =>
   RULES.tiles.filter((tile) => {
-    const { owner, mortgaged } = board.tiles[tile.id]!;
-    return tile.kind === kind && owner === seat && !mortgaged;
+    return tile.kind === kind && board.tiles[tile.id]!.owner === seat;
   }).length;
 
 export const houseCost = (tile: number): number => regionOf(tileRule(tile).region)?.houseCost ?? 0;
@@ -115,6 +110,40 @@ export function propertyMoves(
       (turn && phase === "buy") ||
       (phase === "debt" && board.debt?.seat === mySeat),
   };
+}
+
+/** The one button a place offers for cash: sell a house, mortgage, or buy the
+ *  mortgage back. Null when the phase leaves it closed. */
+export function cashAction(
+  board: TurkiyeBoard,
+  tile: number,
+  moves: { redeem: boolean; raise: boolean },
+): { label: string; amount: string; verdict: Verdict; move: string } | null {
+  const { level, mortgaged } = board.tiles[tile]!;
+  if (mortgaged) {
+    return moves.redeem
+      ? {
+          label: "İpoteği kaldır",
+          amount: money(redeemCost(tile)),
+          verdict: canRedeem(board, tile),
+          move: turkiyeMove.redeem(tile),
+        }
+      : null;
+  }
+  if (!moves.raise) return null;
+  return level > 0
+    ? {
+        label: level === 5 ? "Otel sat" : "Ev sat",
+        amount: `+${money(houseRefund(tile))}`,
+        verdict: canSell(board, tile),
+        move: turkiyeMove.sell(tile),
+      }
+    : {
+        label: "İpotek et",
+        amount: `+${money(mortgageValue(tile))}`,
+        verdict: canMortgage(board, tile),
+        move: turkiyeMove.mortgage(tile),
+      };
 }
 
 /** Everything this seat could still turn into cash: houses, then mortgages. */

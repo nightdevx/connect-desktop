@@ -4,7 +4,8 @@ import type { TurkiyeBoard, TurkiyeSeat } from "@shared/turkiye";
 import { money, nameOf, pawnOf, seatInk } from "./helpers";
 import { Icon, PawnMark } from "./icons";
 
-function stateOf(seat: TurkiyeSeat): string {
+function stateOf(seat: TurkiyeSeat, left: boolean): string {
+  if (left) return "Ayrıldı";
   if (seat.bankrupt) return "İflas etti";
   if (!seat.online) return "Çevrimdışı";
   if (seat.away) return "Uzakta";
@@ -39,10 +40,11 @@ export function PlayerBar({ table, board, mySeat, openSeat, onSeat }: Props) {
       <ul className="tth-seats" aria-label="Oyuncular">
         {board.seats.map((seat, index) => {
           const turn = actor === index;
-          const state = stateOf(seat);
+          const left = Boolean(table.players[index]?.left);
+          const state = stateOf(seat, left);
           const name = nameOf(table, mySeat, index);
           return (
-            <li key={index} data-turn={turn || undefined} data-out={seat.bankrupt || undefined}>
+            <li key={index} data-turn={turn || undefined} data-out={seat.bankrupt || left || undefined}>
               <button
                 type="button"
                 className="tth-seat"

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { toErrorMessage } from "@shared/error-message";
 import { seatOf, type MinigameTable } from "@shared/minigames";
 import {
   multiplayerService,
@@ -49,13 +50,21 @@ export function useTurkiyeTable(currentUserId: string): TurkiyeTableController {
     watched && !watched.spectators?.some((spectator) => spectator.userId === currentUserId)
       ? watched.id
       : null;
+  const { stopWatching: stop, dismissError: dismissTableError } = tables;
+  const [refused, setRefused] = useState<string | null>(null);
   useEffect(() => {
-    if (unlisted) {
-      void multiplayerService.watch(unlisted);
-    }
-  }, [unlisted]);
+    if (!unlisted) return;
+    void multiplayerService.watch(unlisted).then((result) => {
+      if (result.ok) return;
+      setRefused(toErrorMessage(result.error, "Bu masa izlenemiyor."));
+      stop();
+    });
+  }, [unlisted, stop]);
+  const dismissError = useCallback(() => {
+    setRefused(null);
+    dismissTableError();
+  }, [dismissTableError]);
 
-  const { stopWatching: stop } = tables;
   const stopWatching = useCallback(() => {
     stop();
     void multiplayerService.unwatch();
@@ -67,8 +76,8 @@ export function useTurkiyeTable(currentUserId: string): TurkiyeTableController {
     deadline,
     loading: tables.isLoading,
     busy: tables.isBusy,
-    error: tables.error,
-    dismissError: tables.dismissError,
+    error: refused ?? tables.error,
+    dismissError,
     open: tables.open,
     join: tables.join,
     watch: tables.watch,
