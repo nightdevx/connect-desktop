@@ -333,6 +333,28 @@ const main = async () => {
     assert.deepEqual([h.commands, h.sound], [[], []], "PLAIN: the engine was told something");
   }
 
+  // --- LEFT ---------------------------------------------------------------------
+  // Left while the way in was still being asked for: the answer opens nothing.
+  for (const [name, options] of [
+    ["ses", {}],
+    ["livekit", { provider: "livekit" }],
+    ["no engine", { snapshot: { ...NO_ROOM, available: false } }],
+  ]) {
+    const h = await setup(options);
+    const late = await h.sw.requestCredentials("room");
+    await h.sw.voice.disconnect();
+    await h.sw.voice.connect("room", late);
+    await settle();
+    assert.deepEqual([h.en.room, h.lk.room, h.states().includes("connecting")], [null, null, false], `LEFT: ${name}`);
+    // Another room asked for since: the first answer is not wanted any more.
+    const first = await h.sw.requestCredentials("room");
+    const second = await h.sw.requestCredentials("other");
+    await h.sw.voice.connect("room", first);
+    await h.sw.voice.connect("other", second);
+    await settle();
+    assert.equal(h.en.room ?? h.lk.room, "other", `LEFT: ${name}, the room asked for last`);
+  }
+
   // --- ENTER --------------------------------------------------------------------
   {
     const h = await setup();

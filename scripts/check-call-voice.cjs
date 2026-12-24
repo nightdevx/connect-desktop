@@ -411,6 +411,7 @@ const main = async () => {
     assert.deepEqual([ann.en.room, ann.codes.at(-1)], ["c2", { encrypted: false, safetyCode: null }]);
     // And no word of a call follows into a room.
     ann.en.attributes["ct.ekran"] = "1";
+    await ann.sw.requestCredentials("lobby");
     await ann.sw.voice.connect("lobby", { provider: "ses", room: { kind: "room", id: "lobby" } });
     await settle();
     assert.deepEqual([ann.en.room, ann.en.attributes, ann.en.key], ["lobby", {}, null], "KEYS: a call's words in a room");

@@ -168,6 +168,8 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
   let asked: { roomId: string; epoch: number } | null = null;
   /** Words up to this epoch are older than what this page already acted on. */
   let knownEpoch = 0;
+  /** The room the page asked the way in for last; null once it left. */
+  let wanted: string | null = null;
   /** The call that ended last. Its way in may still have been asked for then. */
   let overCall: string | null = null;
   /** The voice server cannot be reached for this room. */
@@ -850,7 +852,8 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
 
   const voice: VoiceSession = {
     connect: async (roomId, credentials, request) => {
-      if (roomId === overCall) {
+      // Left, or gone elsewhere, while the way in was being asked for.
+      if (roomId === overCall || roomId !== wanted) {
         return;
       }
       const mine = supersede();
@@ -876,7 +879,10 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
         throw new Error("the room's voice could not be brought back");
       }
     },
-    disconnect,
+    disconnect: () => {
+      wanted = null;
+      return disconnect();
+    },
     isRoomAliveFor: (roomId) => (change || handover ? room === roomId : isAlive(roomId)),
     expectRoomChange: () => {
       liveKit.voice.expectRoomChange();
@@ -946,7 +952,10 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
   return {
     voice,
     video,
-    requestCredentials,
+    requestCredentials: (roomId) => {
+      wanted = roomId;
+      return requestCredentials(roomId);
+    },
     roomsTold: (rooms) => {
       // The list holds no calls and says nothing about them.
       for (const id of [...told.keys()].filter((known) => !isCall(known))) told.delete(id);
