@@ -48,6 +48,7 @@ export class MinigameClient {
       tableId?: string;
       handSize?: number;
       maxSeats?: number;
+      mode?: "hizli" | "klasik";
       cell?: number;
       move?: string;
     },

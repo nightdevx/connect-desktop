@@ -399,6 +399,7 @@ export const minigameActionSchema = z.object({
   // refused nine and ten seats at Uno before the server ever saw them, which
   // reads as the game rejecting a number it offers.
   maxSeats: z.number().int().min(2).max(32).optional(),
+  mode: z.enum(["hizli", "klasik"]).optional(),
   // The largest board in the catalogue is 20x20, but the ceiling is
   // deliberately loose: a tighter one here would have to be edited every time a
   // bigger board is added, and the server rejects an out-of-range cell anyway.

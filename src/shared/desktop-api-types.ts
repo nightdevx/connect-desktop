@@ -855,6 +855,7 @@ export interface DesktopApi {
     // table is dealt. Anything left out is left alone.
     handSize?: number;
     maxSeats?: number;
+    mode?: "hizli" | "klasik";
     // A grid game sends `cell`; everything else sends `move` — a verb and its
     // colon-separated arguments ("roll", "keep:1,3,5", "place:12:4,5,6"), with
     // chess's UCI as the degenerate case of a verb with no arguments. The
