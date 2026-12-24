@@ -276,7 +276,8 @@ export class LiveKitMediaSession {
     // An attempt under way is over; the next connect() must not join it.
     this.connectPromise = null;
     this.connectingLobbyId = null;
-    if (this.ctx.room) {
+    const publishing = this.ctx.desiredCameraEnabled || this.ctx.desiredScreenEnabled;
+    if (this.ctx.room || (!sameRoom && publishing)) {
       await this.leaveRoomFor(nextLobbyId, sameRoom);
     } else if (!sameRoom) {
       // Watched without a room here: shares of the own screen system.

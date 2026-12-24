@@ -40,6 +40,8 @@ const ABSENT_OBSERVATIONS_BEFORE_CHALLENGE = 4;
 
 export interface LobbyMembershipWatchdogOptions {
   activeLobbyId: string | null;
+  /** The room this page came back into after a reload, without a join. */
+  adoptedLobbyId: string | null;
   currentUserId: string;
   /** The websocket roster snapshot, a new object identity per push. */
   lobbyMembersById: Record<string, LobbyStateMember[]>;
@@ -86,6 +88,7 @@ export interface LobbyMembershipWatchdogOptions {
 
 export function useLobbyMembershipWatchdog({
   activeLobbyId,
+  adoptedLobbyId,
   currentUserId,
   lobbyMembersById,
   activeLobbyRef,
@@ -127,7 +130,13 @@ export function useLobbyMembershipWatchdog({
         delete hasSeenActiveLobbyStateRef.current[key];
       }
     }
-  }, [activeLobbyId]);
+    // The page before the reload has seen this user in the room. If the server
+    // no longer does, that is a lost membership and not one still to come.
+    if (activeId !== null && activeId === adoptedLobbyId) {
+      hasSeenActiveLobbyStateRef.current[activeId] = true;
+      hasSeenCurrentUserInLobbyRef.current = true;
+    }
+  }, [activeLobbyId, adoptedLobbyId]);
 
   const departFromLobby = useCallback(
     (lobbyId: string, reason: string): void => {
