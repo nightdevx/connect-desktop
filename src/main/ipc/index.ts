@@ -39,6 +39,7 @@ const IPC_INVOKE_CHANNELS = [
   "desktop:open-webrtc-internals",
   "desktop:screen-capture-sources",
   "desktop:open-screen-recording-settings",
+  "desktop:open-microphone-settings",
   "desktop:running-game",
   "desktop:window-minimize",
   "desktop:window-toggle-maximize",
