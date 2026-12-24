@@ -25,6 +25,12 @@ import {
   soundEffectManager,
   type NotificationSoundGroup,
 } from "@/features/sound-effects";
+import { useVoiceEngineDevices } from "@/features/voice";
+import {
+  EngineDevicesGroup,
+  EngineEchoRow,
+  EngineWindowsProcessingRow,
+} from "./settings-audio-engine";
 import { SettingsGroup, SettingsPage, SettingsRow } from "./settings-layout";
 
 interface SettingsAudioProps {
@@ -72,6 +78,8 @@ export function SettingsAudio({
   );
   const [isStartingAudioTest, setIsStartingAudioTest] = useState(false);
   const [micLevelPercent, setMicLevelPercent] = useState(0);
+  // A test of the browser's microphone that is running keeps its own controls.
+  const usesEngine = useVoiceEngineDevices().available && !audioTestStream;
   // Push-to-talk and the mute/deafen accelerators are stored with the desktop
   // app preferences, not with AudioPreferences, but they are microphone
   // controls and this is where people look for them.
@@ -366,6 +374,17 @@ export function SettingsAudio({
     }
   };
 
+  const saveAll = (next: AudioPreferences): void => {
+    setDraftAudioPreferences(next);
+    onSaveAudioPreferences(next);
+  };
+
+  const testTone = (
+    <Button icon={<PlayCircleOutlined />} onClick={handlePlayTestTone}>
+      Test sesi
+    </Button>
+  );
+
   const inputOptions = [
     { value: "", label: "Varsayılan mikrofon" },
     ...audioInputDevices.map((device, index) => ({
@@ -396,93 +415,101 @@ export function SettingsAudio({
     >
       {/* The two devices side by side, and under them the test of the one
           you talk into: pick a microphone, speak, watch the bar. */}
-      <SettingsGroup
-        title="Cihazlar"
-        description={`Varsayılan, ${window.desktopApi.platform === "darwin" ? "macOS'ta" : "Windows'ta"} seçili olan cihazdır.`}
-      >
-        {/* The sink the test stream plays back through, so it lives with the
-            test rather than at the top of the panel. */}
-        <audio ref={audioPreviewRef} hidden playsInline />
+      {usesEngine ? (
+        <EngineDevicesGroup
+          audioPreferences={draftAudioPreferences}
+          onSave={saveAll}
+          audioInputDevices={audioInputDevices}
+          audioOutputDevices={audioOutputDevices}
+          testTone={testTone}
+        />
+      ) : (
+        <SettingsGroup
+          title="Cihazlar"
+          description={`Varsayılan, ${window.desktopApi.platform === "darwin" ? "macOS'ta" : "Windows'ta"} seçili olan cihazdır.`}
+        >
+          {/* The sink the test stream plays back through, so it lives with the
+              test rather than at the top of the panel. */}
+          <audio ref={audioPreviewRef} hidden playsInline />
 
-        <div className="ct-settings-block">
-          <div className="ct-settings-devices">
-            <div className="ct-settings-field">
-              <label className="ct-field-label" htmlFor="settings-audio-input">
-                Mikrofon
-              </label>
-              <Select
-                id="settings-audio-input"
-                value={draftAudioPreferences.selectedAudioInputDeviceId ?? ""}
-                onChange={(value) => {
-                  const nextValue = value.trim();
-                  handlePreferenceChange(
-                    "selectedAudioInputDeviceId",
-                    nextValue.length > 0 ? nextValue : null,
-                  );
+          <div className="ct-settings-block">
+            <div className="ct-settings-devices">
+              <div className="ct-settings-field">
+                <label className="ct-field-label" htmlFor="settings-audio-input">
+                  Mikrofon
+                </label>
+                <Select
+                  id="settings-audio-input"
+                  value={draftAudioPreferences.selectedAudioInputDeviceId ?? ""}
+                  onChange={(value) => {
+                    const nextValue = value.trim();
+                    handlePreferenceChange(
+                      "selectedAudioInputDeviceId",
+                      nextValue.length > 0 ? nextValue : null,
+                    );
+                  }}
+                  options={inputOptions}
+                />
+              </div>
+
+              <div className="ct-settings-field">
+                <label className="ct-field-label" htmlFor="settings-audio-output">
+                  Hoparlör veya kulaklık
+                </label>
+                <Select
+                  id="settings-audio-output"
+                  value={draftAudioPreferences.selectedAudioOutputDeviceId ?? ""}
+                  onChange={(value) => {
+                    const nextValue = value.trim();
+                    handlePreferenceChange(
+                      "selectedAudioOutputDeviceId",
+                      nextValue.length > 0 ? nextValue : null,
+                    );
+                  }}
+                  options={outputOptions}
+                />
+              </div>
+            </div>
+
+            <div className="ct-settings-mic-test">
+              <div
+                className={`ct-mic-meter${audioTestStream ? " live" : ""}`}
+                role="meter"
+                aria-label="Mikrofon seviyesi"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={micLevelPercent}
+              >
+                <span style={{ clipPath: `inset(0 ${100 - micLevelPercent}% 0 0)` }} />
+              </div>
+
+              {testTone}
+              <Button
+                type={audioTestStream ? "default" : "primary"}
+                icon={audioTestStream ? <StopOutlined /> : <AudioOutlined />}
+                onClick={() => {
+                  if (audioTestStream) {
+                    void stopAudioTest();
+                    return;
+                  }
+
+                  void handleStartAudioTest();
                 }}
-                options={inputOptions}
-              />
+                loading={isStartingAudioTest}
+                disabled={isStartingAudioTest}
+                danger={Boolean(audioTestStream)}
+              >
+                {audioTestStream ? "Durdur" : "Testi başlat"}
+              </Button>
             </div>
 
-            <div className="ct-settings-field">
-              <label className="ct-field-label" htmlFor="settings-audio-output">
-                Hoparlör veya kulaklık
-              </label>
-              <Select
-                id="settings-audio-output"
-                value={draftAudioPreferences.selectedAudioOutputDeviceId ?? ""}
-                onChange={(value) => {
-                  const nextValue = value.trim();
-                  handlePreferenceChange(
-                    "selectedAudioOutputDeviceId",
-                    nextValue.length > 0 ? nextValue : null,
-                  );
-                }}
-                options={outputOptions}
-              />
-            </div>
+            <small className="ct-field-hint">
+              Testi başlatıp konuş: sesini seçili çıkıştan duyarsın, çubuk ne kadar
+              yüksek geldiğini gösterir.
+            </small>
           </div>
-
-          <div className="ct-settings-mic-test">
-            <div
-              className={`ct-mic-meter${audioTestStream ? " live" : ""}`}
-              role="meter"
-              aria-label="Mikrofon seviyesi"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={micLevelPercent}
-            >
-              <span style={{ clipPath: `inset(0 ${100 - micLevelPercent}% 0 0)` }} />
-            </div>
-
-            <Button icon={<PlayCircleOutlined />} onClick={handlePlayTestTone}>
-              Test sesi
-            </Button>
-            <Button
-              type={audioTestStream ? "default" : "primary"}
-              icon={audioTestStream ? <StopOutlined /> : <AudioOutlined />}
-              onClick={() => {
-                if (audioTestStream) {
-                  void stopAudioTest();
-                  return;
-                }
-
-                void handleStartAudioTest();
-              }}
-              loading={isStartingAudioTest}
-              disabled={isStartingAudioTest}
-              danger={Boolean(audioTestStream)}
-            >
-              {audioTestStream ? "Durdur" : "Testi başlat"}
-            </Button>
-          </div>
-
-          <small className="ct-field-hint">
-            Testi başlatıp konuş: sesini seçili çıkıştan duyarsın, çubuk ne kadar
-            yüksek geldiğini gösterir.
-          </small>
-        </div>
-      </SettingsGroup>
+        </SettingsGroup>
+      )}
 
       <SettingsGroup
         title="Seviyeler"
@@ -524,22 +551,26 @@ export function SettingsAudio({
             spektral olarak zayıflatır ve konuşmayı inceltir. Hoparlör
             kullananlarda ise kapatmak odayı yankıya boğar, o yüzden
             varsayılan açık kalıyor ve bu bilinçli bir tercih. */}
-        <SettingsRow
-          icon={<SwapOutlined />}
-          title="Yankı iptali (AEC)"
-          description="Hoparlörden çıkan sesin mikrofona geri dönmesini engeller. Kulaklık kullanıyorsan kapatmak sesini daha doğal ve dolgun yapar."
-        >
-          <Switch
-            checked={draftAudioPreferences.echoCancellationEnabled}
-            onChange={(checked) =>
-              handlePreferenceChange("echoCancellationEnabled", checked)
-            }
-          />
-        </SettingsRow>
+        {usesEngine ? (
+          <EngineEchoRow audioPreferences={draftAudioPreferences} onSave={saveAll} />
+        ) : (
+          <SettingsRow
+            icon={<SwapOutlined />}
+            title="Yankı iptali (AEC)"
+            description="Hoparlörden çıkan sesin mikrofona geri dönmesini engeller. Kulaklık kullanıyorsan kapatmak sesini daha doğal ve dolgun yapar."
+          >
+            <Switch
+              checked={draftAudioPreferences.echoCancellationEnabled}
+              onChange={(checked) =>
+                handlePreferenceChange("echoCancellationEnabled", checked)
+              }
+            />
+          </SettingsRow>
+        )}
 
         <SettingsRow
           icon={<FilterOutlined />}
-          title="Gelişmiş gürültü bastırma (RNNoise)"
+          title={usesEngine ? "Gürültü bastırma" : "Gelişmiş gürültü bastırma (RNNoise)"}
           description="Mikrofon açıkken klavye, fan ve ortam seslerini azaltır."
         >
           <Switch
@@ -561,7 +592,7 @@ export function SettingsAudio({
             {/* The three strengths side by side with the one in use lit: all
                 of the choice at a glance, not a list to open. */}
             <Segmented
-              aria-label="RNNoise kalite profili"
+              aria-label={usesEngine ? "Gürültü bastırma profili" : "RNNoise kalite profili"}
               value={draftAudioPreferences.noiseSuppressionPreset}
               onChange={(value) => {
                 handlePreferenceChange("noiseSuppressionPreset", value);
@@ -574,6 +605,10 @@ export function SettingsAudio({
               className="ct-segmented-premium"
             />
           </SettingsRow>
+        )}
+
+        {usesEngine && (
+          <EngineWindowsProcessingRow audioPreferences={draftAudioPreferences} onSave={saveAll} />
         )}
 
         {/* Diğerlerinin sesine uygulanır, mikrofona değil. Kişi başı

@@ -126,6 +126,13 @@ ipcRenderer.on(STREAMING_LOOPBACK_PORT_CHANNEL, (event) => {
   }
 });
 
+// The same way for the app's own sound to the voice engine (page-sound-contracts.ts).
+// No port in the answer: the engine does not take it.
+const SOUND_PORT_CHANNEL = "desktop:sound-port";
+const SOUND_PORT_MESSAGE_TYPE = "connect:sound-port";
+ipcRenderer.on(SOUND_PORT_CHANNEL, (event, id: number) => {
+  pageWindow.postMessage({ type: SOUND_PORT_MESSAGE_TYPE, id }, "*", [...event.ports]);
+});
 
 const desktopApi: DesktopApi = {
   platform: process.platform,
@@ -316,6 +323,7 @@ const desktopApi: DesktopApi = {
     ipcRenderer.invoke("desktop:screen-capture-sources", options),
   openScreenRecordingSettings: async () =>
     ipcRenderer.invoke("desktop:open-screen-recording-settings"),
+  openMicrophoneSettings: async () => ipcRenderer.invoke("desktop:open-microphone-settings"),
   getRunningGame: async () => ipcRenderer.invoke("desktop:running-game"),
   getLobbyState: async (payload) =>
     ipcRenderer.invoke("desktop:lobbies-state", payload),
@@ -380,6 +388,7 @@ const desktopApi: DesktopApi = {
   voiceEngineCommand: async (command) => ipcRenderer.invoke("desktop:voice-engine-command", command),
   voiceEngineNetTest: async () => ipcRenderer.invoke("desktop:voice-engine-net-test"),
   onVoiceEngineEvent: (listener) => subscribeVoiceEngineEvent(listener),
+  openSoundPort: (id, capture) => ipcRenderer.send(SOUND_PORT_CHANNEL, id, capture),
   onWindowStateChanged: (listener) => {
     const wrappedListener = (
       _event: Electron.IpcRendererEvent,

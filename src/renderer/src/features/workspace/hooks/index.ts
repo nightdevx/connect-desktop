@@ -18,6 +18,7 @@ export * from "./media/use-media-devices";
 export * from "./media/use-screen-subscriptions";
 export * from "./media/use-workspace-media-controls";
 export * from "./media/use-audio-controls";
+export * from "./media/use-voice-engine-audio";
 export * from "./media/use-voice-hotkeys";
 export * from "./media/use-camera-controls";
 export * from "./media/use-screen-share-controls";

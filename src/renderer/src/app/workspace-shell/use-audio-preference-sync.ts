@@ -57,6 +57,7 @@ export function useAudioPreferenceSync({
         masterVolume: next.masterVolume,
         microphoneVolume: next.microphoneVolume,
         voiceLevellingEnabled: next.voiceLevellingEnabled,
+        engine: next.engine,
       });
 
       if (shouldRefreshMicProcessing) {

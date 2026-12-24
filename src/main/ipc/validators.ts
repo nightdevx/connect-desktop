@@ -18,6 +18,7 @@ import type {
   ScreenEngineSelfPreviewPayload,
   ScreenEngineWatchPayload,
 } from "../../shared/screen-engine-bridge";
+import type { MediaSessionRequest, VoicePageCommand } from "../../shared/voice-engine-bridge";
 
 export const loginSchema = z.object({
   username: z.string().min(3).max(64),
@@ -456,6 +457,7 @@ export const adminEmoteQuotaSchema = z.object({
 
 export const liveKitTokenSchema = z.object({
   room: z.string().min(2).max(128).optional(),
+  videoOnly: z.boolean().optional(),
 }).optional().default({});
 
 // "offline" is the invisible option (SelectablePresenceStatus). It was missing
@@ -948,3 +950,60 @@ type _TicketPayload = Bound<ContractDrift<z.output<typeof screenEngineTicketSche
 type _TicketSchema = Bound<ContractDrift<ScreenEngineTicketPayload, z.output<typeof screenEngineTicketSchema>>>;
 type _TicketAnswer = Bound<ContractDrift<z.output<typeof ekranTicketAnswerSchema>, EkranTicket>>;
 type _TicketAnswerSchema = Bound<ContractDrift<EkranTicket, z.output<typeof ekranTicketAnswerSchema>>>;
+
+// --- voice engine bridge -----------------------------------------------------
+// Strict like the screen engine's. Sizes are the voice server's limits.
+
+export const voiceRoomSchema = z.object({ kind: z.enum(["room", "call"]), id: engineText(128) }).strict();
+
+export const mediaSessionSchema = z
+  .object({ room: voiceRoomSchema, withoutVoiceEngine: z.boolean().optional() })
+  .strict();
+
+const voicePercent = z.number().min(0).max(200);
+const voiceDeviceId = engineText(512);
+const voiceCommand = <Type extends string, Shape extends z.ZodRawShape>(type: Type, shape: Shape) =>
+  z.object({ type: z.literal(type), id: engineId.optional(), ...shape }).strict();
+
+export const voicePageCommandSchema = z.discriminatedUnion("type", [
+  voiceCommand("setE2eeKey", { key: engineE2eeKey.unwrap() }),
+  voiceCommand("setMuted", { on: z.boolean() }),
+  voiceCommand("setDeafened", { on: z.boolean() }),
+  voiceCommand("setVolume", { userId: engineText(128), percent: voicePercent }),
+  voiceCommand("setMasterVolume", { percent: voicePercent }),
+  voiceCommand("setLevelling", { on: z.boolean() }),
+  voiceCommand("setDevices", {
+    input: voiceDeviceId.nullable(),
+    output: voiceDeviceId.nullable(),
+    windowsProcessing: z.array(voiceDeviceId).max(64),
+  }),
+  voiceCommand("setProcessing", {
+    noise: z.enum(["off", "natural", "balanced", "aggressive"]),
+    echo: z.enum(["auto", "always", "off"]),
+    gain: z.boolean(),
+    microphonePercent: voicePercent,
+  }),
+  voiceCommand("setAttributes", { set: z.record(engineText(64), z.string().max(512)) }),
+  voiceCommand("roomMessage", {
+    topic: engineText(64),
+    data: z.string().max(8192),
+    to: z.array(engineText(128)).max(256).optional(),
+  }),
+  voiceCommand("micTest", { on: z.boolean() }),
+]);
+
+// The backend's answer, checked before any of it reaches the engine.
+export const mediaSessionAnswerSchema = z.discriminatedUnion("voiceProvider", [
+  z.object({
+    voiceProvider: z.literal("ses"),
+    room: z.object({ id: engineText(128) }),
+    ticket: engineText(4096),
+    serverUrl: engineControlUrl,
+    canSpeak: z.boolean(),
+  }),
+  z.object({ voiceProvider: z.literal("livekit"), livekit: z.looseObject({}) }),
+]);
+
+type Mismatch<A, B> = [A, B] extends [B, A] ? never : "mismatch";
+type _VoicePageCommand = Bound<Mismatch<z.output<typeof voicePageCommandSchema>, VoicePageCommand>>;
+type _MediaSession = Bound<Mismatch<z.output<typeof mediaSessionSchema>, MediaSessionRequest>>;

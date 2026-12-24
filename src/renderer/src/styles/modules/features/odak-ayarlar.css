@@ -257,6 +257,20 @@
   margin-top: -8px;
 }
 
+/* With the voice engine two bars: the microphone, and what is left of it. */
+:root[data-odak] .ct-settings-mic-levels {
+  display: grid;
+  flex: 1;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 12px;
+  margin-right: 4px;
+}
+
+:root[data-odak] .ct-settings-mic-levels > .ct-field-label {
+  margin-bottom: 0;
+}
+
 /* Thirty segments: lime, then amber, then red at the loud end. The colours
    are laid across the whole track and the level uncovers them; the level
    glides between frames instead of jumping. */
@@ -288,6 +302,12 @@
     var(--odak-danger) 80%
   );
   transition: clip-path var(--odak-dur-1) var(--odak-ease-out);
+}
+
+/* Ağ testi: a step that passed with a remark, in place of the green tick. */
+:root[data-odak] .ct-net-test-warned {
+  font-size: 20px;
+  color: var(--ct-warning);
 }
 
 /* --- controls -------------------------------------------------------------- */
@@ -567,6 +587,19 @@
 
 /* --- narrow ---------------------------------------------------------------- */
 @container settings (max-width: 600px) {
+  /* The button of an error goes under its text instead of squeezing it. */
+  :root[data-odak] .ct-settings-block > .ct-alert.ant-alert:has(.ant-alert-actions) {
+    flex-wrap: wrap;
+  }
+
+  :root[data-odak] .ct-settings-block > .ct-alert .ant-alert-section {
+    flex-basis: calc(100% - 48px);
+  }
+
+  :root[data-odak] .ct-settings-block > .ct-alert .ant-alert-actions {
+    margin: 10px 0 0 34px;
+  }
+
   :root[data-odak] .ct-settings-section-header .ct-page-header-text {
     flex-direction: column;
     align-items: flex-start;
@@ -580,7 +613,7 @@
     flex-wrap: wrap;
   }
 
-  :root[data-odak] .ct-settings-mic-test > .ct-mic-meter {
+  :root[data-odak] .ct-settings-mic-test > :is(.ct-mic-meter, .ct-settings-mic-levels) {
     flex-basis: 100%;
     margin: 0 0 4px;
   }
