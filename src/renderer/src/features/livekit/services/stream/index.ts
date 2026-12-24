@@ -28,3 +28,4 @@ export {
 } from "./screen-watchers";
 export * from "./types";
 export * from "./constants";
+export { HANDS_FREE_TEXT, SESSION_END_TEXT } from "./session-texts";
