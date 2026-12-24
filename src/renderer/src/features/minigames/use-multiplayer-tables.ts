@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toErrorMessage } from "@shared/error-message";
 import { isSeatedAt, type MinigameTable, type MultiplayerGameId } from "@shared/minigames";
 import { useUiStore } from "@/store/ui-store";
-import { multiplayerService } from "./multiplayer-service";
+import { multiplayerService, type TableSettings } from "./multiplayer-service";
+import { listTablesInto, onTablesReconnect, putTable } from "./table-sync";
 
 export interface MultiplayerTablesController {
   /** The table this account is seated at, or null. */
@@ -43,7 +44,7 @@ export interface MultiplayerTablesController {
    * The host shaping the table before it is dealt. Anything left out is left
    * alone, so setting the seat count does not reset a hand size somebody chose.
    */
-  configure: (settings: { handSize?: number; maxSeats?: number }) => void;
+  configure: (settings: TableSettings) => void;
   restart: () => void;
   leave: () => void;
 }
@@ -81,15 +82,7 @@ export function useMultiplayerTables(
   const [error, setError] = useState<string | null>(null);
 
   const applyTable = useCallback((tableId: string, table: MinigameTable | null) => {
-    setTables((current) => {
-      const next = new Map(current);
-      if (table) {
-        next.set(table.id, table);
-      } else {
-        next.delete(tableId);
-      }
-      return next;
-    });
+    setTables((current) => putTable(current, tableId, table));
   }, []);
 
   // The starting point. Everything after this arrives on the socket.
@@ -99,24 +92,29 @@ export function useMultiplayerTables(
   // already correct and re-read it.
   useEffect(() => {
     let cancelled = false;
+    const read = (): void => {
+      const askedAt = performance.now();
+      void multiplayerService.listTables().then((result) => {
+        if (cancelled) {
+          return;
+        }
+        setIsLoading(false);
+        if (!result.ok) {
+          setError(toErrorMessage(result.error, "Masalar okunamadı."));
+          return;
+        }
+        // `ok` does not narrow `data` — DesktopResult is a struct with two
+        // optional fields, not a discriminated union.
+        const listed = result.data?.tables ?? [];
+        setTables((current) => listTablesInto(current, listed, askedAt));
+      });
+    };
 
-    void multiplayerService.listTables().then((result) => {
-      if (cancelled) {
-        return;
-      }
-      setIsLoading(false);
-      if (!result.ok) {
-        setError(toErrorMessage(result.error, "Masalar okunamadı."));
-        return;
-      }
-      // `ok` does not narrow `data` — DesktopResult is a struct with two
-      // optional fields, not a discriminated union.
-      const listed = result.data?.tables ?? [];
-      setTables(new Map(listed.map((table) => [table.id, table])));
-    });
-
+    read();
+    const unsubscribe = onTablesReconnect(read);
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, []);
 
@@ -289,7 +287,7 @@ export function useMultiplayerTables(
   );
 
   const configure = useCallback(
-    (settings: { handSize?: number; maxSeats?: number }) =>
+    (settings: TableSettings) =>
       withMyTable((tableId) => multiplayerService.configure(tableId, settings)),
     [withMyTable],
   );
