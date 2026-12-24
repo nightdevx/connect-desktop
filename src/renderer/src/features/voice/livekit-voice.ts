@@ -28,6 +28,7 @@ export type LiveKitVideoEvents = Pick<
   | "onMediaStats"
   | "onScreenWatchersChanged"
   | "onCallEncryptionChanged"
+  | "sharedCallKeys"
   | "onPausedTracksChanged"
 >;
 

@@ -493,22 +493,28 @@ export class LiveKitMediaSession {
         this.callEncryptionCleanup = await startCallEncryption(
           room,
           callEncryption.keyProvider,
-          lobbyId.slice("call_".length),
-          (state) => {
-            if (this.ctx.room === room) {
-              this.callbacks.onCallEncryptionChanged?.(state);
-            }
-          },
-          (key) => {
-            if (this.ctx.room === room) {
-              this.callFrameKey = key;
-            }
+          {
+            callId: lobbyId.slice("call_".length),
+            shared: this.callbacks.sharedCallKeys?.(lobbyId) ?? null,
+            videoOnly,
+            onState: (state) => {
+              if (this.ctx.room === room) {
+                this.callbacks.onCallEncryptionChanged?.(state);
+              }
+            },
+            onKey: (key) => {
+              if (this.ctx.room === room) {
+                this.callFrameKey = key;
+              }
+            },
           },
         );
         if (this.ctx.room !== room || generation !== this.roomGeneration) {
           return;
         }
-        this.callAttributesCleanup = followCallAttributes(room);
+        if (!videoOnly) {
+          this.callAttributesCleanup = followCallAttributes(room);
+        }
       }
 
       // A moderator move announced itself with expectRoomChange() so the old

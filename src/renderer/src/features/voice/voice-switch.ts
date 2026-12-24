@@ -1,6 +1,10 @@
 import {
+  CALL_E2EE_ATTRIBUTE,
   EMPTY_MEDIA_STATS,
+  createCallKeys,
+  followCallAttributes,
   liveKitConnectRequest,
+  type CallKeys,
   type LiveKitVideoSession,
   type VideoPublishPreferences,
 } from "@/features/livekit";
@@ -12,8 +16,9 @@ import {
   type VoiceBridgeEvent,
   type VoiceEngineSnapshot,
   type VoicePageCommand,
+  type VoiceRoomRef,
 } from "@shared/voice-engine-bridge";
-import type { VoiceRoomEvent } from "@shared/voice-engine-protocol";
+import type { VoiceRoomEvent, VoiceRoomMember } from "@shared/voice-engine-protocol";
 import type { EngineVoice } from "./engine-voice";
 import type { LiveKitVideoEvents, LiveKitVideoLink } from "./livekit-voice";
 import { createVideoLink } from "./video-link";
@@ -45,13 +50,19 @@ import { createWatchPresence } from "./watch-presence";
 //
 // In a ses room LiveKit still carries cameras and old-style screen shares, and
 // is connected only while there are any (video-link.ts).
+//
+// A 1:1 call (`call_<id>`) is such a room too, encrypted end to end. While it is
+// or was on the own voice server its keys are here, one pair for the call: the
+// engine and LiveKit both get the key, and the safety code stays when a camera
+// or a change of system brings LiveKit in. A call that never was there has its
+// keys in LiveKit's session (call-e2ee.ts).
 
 type Provider = VoiceCredentials["provider"];
 
 export interface VoiceBridge {
   attach: () => Promise<DesktopResult<VoiceEngineSnapshot>>;
   onEvent: (listener: (event: VoiceBridgeEvent) => void) => () => void;
-  command: (command: VoicePageCommand) => Promise<unknown>;
+  command: (command: VoicePageCommand) => Promise<DesktopResult<unknown>>;
   createMediaSession: (request: MediaSessionRequest) => Promise<DesktopResult<MediaSession>>;
   createLiveKitToken: (payload: {
     room: string;
@@ -102,6 +113,10 @@ export interface VoiceSwitch {
   requestCredentials: (roomId: string) => Promise<VoiceCredentials>;
   roomsTold: (rooms: RoomVoice[]) => void;
   rosterTold: (roomId: string, members: RosterShare[]) => void;
+  /** The other side answered: which system carries the call. The caller may be on the other one. */
+  callTold: (call: RoomVoice) => void;
+  /** The call ended without this side hanging up; its voice goes with it. */
+  callOver: (roomId: string) => void;
   dispose: () => Promise<void>;
 }
 
@@ -117,6 +132,12 @@ const deferred = (): { promise: Promise<void>; resolve: () => void } => {
   });
   return { promise, resolve };
 };
+
+const CALL_PREFIX = "call_";
+const isCall = (roomId: string): boolean => roomId.startsWith(CALL_PREFIX);
+/** How the backend, main and the engine name the room. */
+const refOf = (roomId: string): VoiceRoomRef =>
+  isCall(roomId) ? { kind: "call", id: roomId.slice(CALL_PREFIX.length) } : { kind: "room", id: roomId };
 
 const sameSet = (left: Set<string>, right: Set<string>): boolean =>
   left.size === right.size && [...left].every((entry) => right.has(entry));
@@ -167,12 +188,17 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
   let joined = false;
   let speakerOpen = false;
   const local = { camera: false, screen: false };
-  /** What the others were told about this camera; null: maybe on. */
-  let cameraTold: boolean | null = false;
+  /** What the others were told about them; null: maybe on. */
+  const shown: Record<keyof typeof local, boolean | null> = { camera: false, screen: false };
   /** The others with a camera on, or about to be. */
   let cameras = new Set<string>();
   /** The others with an old-style screen share. */
   let sharers = new Set<string>();
+  /** Everybody else in the ses room. */
+  let others: VoiceRoomMember[] = [];
+  /** Of the call this page is in, from its first entry to the own voice server until it is left. */
+  let callKeys: CallKeys | null = null;
+  let stopCallAttributes = ignore;
 
   // Neither call does anything twice. It ends by itself with a crashed engine,
   // whose return tells its connection and its speaker again.
@@ -188,6 +214,15 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
     if (next !== joined) {
       joined = next;
       syncPageSound();
+      stopCallAttributes();
+      stopCallAttributes =
+        joined && room !== null && isCall(room)
+          ? followCallAttributes({
+              localParticipant: {
+                setAttributes: async (set) => void (await bridge.command({ type: "setAttributes", set })),
+              },
+            })
+          : ignore;
     }
   };
 
@@ -310,6 +345,12 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
     onScreenWatchersChanged: (watchers) => {
       if (active === "livekit") videoEvents.onScreenWatchersChanged?.(watchers);
     },
+    // With the keys here LiveKit's session has nothing to say about them, nor
+    // has the end of its connection.
+    onCallEncryptionChanged: (state) => {
+      if (active === "livekit" && !callKeys) videoEvents.onCallEncryptionChanged?.(state);
+    },
+    sharedCallKeys: (roomId) => (roomId === room ? callKeys : null),
   });
 
   let engineSession: EngineVoice | null = null;
@@ -357,11 +398,14 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
     if (active !== "ses" || !joined) {
       return;
     }
-    if (local.camera !== cameraTold) {
-      cameraTold = local.camera;
-      void bridge
-        .command({ type: "setAttributes", set: { [VOICE_ATTRIBUTE.camera]: cameraTold ? "1" : "" } })
-        .catch(ignore);
+    // A room's roster tells of an old-style share; a call has none.
+    for (const kind of room !== null && isCall(room) ? (["camera", "screen"] as const) : (["camera"] as const)) {
+      if (local[kind] !== shown[kind]) {
+        shown[kind] = local[kind];
+        void bridge
+          .command({ type: "setAttributes", set: { [VOICE_ATTRIBUTE[kind]]: local[kind] ? "1" : "" } })
+          .catch(ignore);
+      }
     }
     link.setWanted(local.camera || local.screen || cameras.size > 0 || sharers.size > 0);
   };
@@ -401,16 +445,23 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
   });
 
   const onRoom = (event: VoiceRoomEvent): void => {
-    if (active !== "ses" || event.roomId !== room) {
+    if (active !== "ses" || room === null || event.roomId !== refOf(room).id) {
       return;
     }
     knownEpoch = Math.max(knownEpoch, event.epoch);
     presence.onRoom(event);
-    cameras = new Set(
-      event.members
-        .filter((member) => member.userId !== event.you && member.attributes[VOICE_ATTRIBUTE.camera] === "1")
-        .map((member) => member.userId),
-    );
+    others = event.members.filter((member) => member.userId !== event.you);
+    const having = (key: string): Set<string> =>
+      new Set(others.filter((member) => member.attributes[key] === "1").map((member) => member.userId));
+    cameras = having(VOICE_ATTRIBUTE.camera);
+    if (isCall(room)) {
+      callKeys?.peerTold(others.map((member) => member.attributes[CALL_E2EE_ATTRIBUTE]).find(Boolean));
+      const next = having(VOICE_ATTRIBUTE.screen);
+      if (!sameSet(next, sharers)) {
+        sharers = next;
+        emitMembers();
+      }
+    }
     syncVideo();
   };
 
@@ -420,8 +471,7 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
     await attached;
     asked = { roomId, epoch: told.get(roomId)?.epoch ?? 0 };
     const withoutVoiceEngine = unreachableRoom === roomId;
-    // Calls stay on LiveKit until the own server carries them.
-    if (roomId.startsWith("call_") || !(available || withoutVoiceEngine)) {
+    if (!(available || withoutVoiceEngine)) {
       const result = await bridge.createLiveKitToken({ room: roomId });
       if (!result.ok || !result.data) {
         throw new Error(result.error?.message ?? "Ses sunucusuna bağlanılamadı");
@@ -429,7 +479,7 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
       const { serverUrl, token, iceServers } = result.data;
       return { provider: "livekit", serverUrl, token, iceServers };
     }
-    const ref = { kind: "room" as const, id: roomId };
+    const ref = refOf(roomId);
     const result = await bridge.createMediaSession(
       withoutVoiceEngine ? { room: ref, withoutVoiceEngine } : { room: ref },
     );
@@ -441,6 +491,47 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
     }
     const { serverUrl, token, iceServers } = result.data.livekit;
     return { provider: "livekit", serverUrl, token, iceServers };
+  };
+
+  /** The engine's half of a call, before it enters: nothing is heard or sent without the key. */
+  const prepareCall = async (mine: number, callId: string): Promise<void> => {
+    if (!callKeys) {
+      const keys = await createCallKeys(callId, (key, safetyCode) => {
+        if (active === "ses") void bridge.command({ type: "setE2eeKey", key }).catch(ignore);
+        videoEvents.onCallEncryptionChanged?.({ encrypted: true, safetyCode });
+      });
+      if (mine !== turn) {
+        keys.dispose();
+        return;
+      }
+      callKeys = keys;
+      videoEvents.onCallEncryptionChanged?.({ encrypted: false, safetyCode: null });
+    }
+    const { publicKey, key } = callKeys;
+    // The engine keeps a key beyond its room: null puts out the last call's.
+    for (const command of [
+      { type: "setE2eeKey", key: key() },
+      { type: "setAttributes", set: { [CALL_E2EE_ATTRIBUTE]: publicKey } },
+    ] satisfies VoicePageCommand[]) {
+      const result = await bridge.command(command);
+      if (mine !== turn) {
+        return;
+      }
+      if (!result.ok) {
+        throw new Error(result.error?.message ?? "the voice engine did not take the call's key");
+      }
+    }
+  };
+
+  const forgetCall = (): void => {
+    if (!callKeys) {
+      return;
+    }
+    callKeys.dispose();
+    callKeys = null;
+    void bridge.command({ type: "setE2eeKey", key: null }).catch(ignore);
+    void bridge.command({ type: "setAttributes", set: { [CALL_E2EE_ATTRIBUTE]: "" } }).catch(ignore);
+    videoEvents.onCallEncryptionChanged?.(null);
   };
 
   const leaveBehind = (work: Promise<unknown>[]): void => {
@@ -458,6 +549,10 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
   ): Promise<void> => {
     const changed = credentials.provider !== active;
     const sameRoom = room === roomId;
+    const callId = isCall(roomId) ? refOf(roomId).id : null;
+    // Between a call and any other room the engine leaves for real, or it would
+    // take the attributes of the one into the other.
+    const apart = !sameRoom && room !== null && (callId !== null || isCall(room));
     const epoch = asked?.roomId === roomId ? asked.epoch : 0;
     knownEpoch = sameRoom ? Math.max(knownEpoch, epoch) : epoch;
     room = roomId;
@@ -476,11 +571,13 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
       sharers = new Set();
       local.camera = false;
       local.screen = false;
+      forgetCall();
     }
     if (changed || !sameRoom) {
       link.leave();
       setJoined(false);
       cameras = new Set();
+      others = [];
       videoMembers = {};
       if (active === "livekit") {
         leaveBehind([
@@ -488,7 +585,10 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
           ...(sameRoom ? [] : [liveKit.link.standDown(roomId, false)]),
         ]);
       } else {
-        leaveBehind([liveKit.link.standDown(roomId, sameRoom)]);
+        leaveBehind([
+          liveKit.link.standDown(roomId, sameRoom),
+          ...(apart && engineSession ? [engineSession.disconnect()] : []),
+        ]);
       }
     }
     if (changed) {
@@ -501,23 +601,29 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
     if (!joined) {
       presence.reset();
     }
-    if (leaving) {
+    const calling = active === "ses" ? callId : null;
+    if (leaving || calling !== null) {
       handover = true;
-      // First out, then in: never two open microphones.
-      while (leaving) await leaving;
+      try {
+        // First out, then in: never two open microphones.
+        while (leaving) await leaving;
+        if (mine === turn && calling !== null) await prepareCall(mine, calling);
+      } finally {
+        if (mine === turn) handover = false;
+      }
       if (mine !== turn) {
         return;
       }
-      handover = false;
     }
 
     if (credentials.provider === "livekit") {
       return liveKit.voice.connect(roomId, credentials, request);
     }
     link.enter(roomId);
-    if (!joined && cameraTold) {
+    if (!joined) {
       // The attribute outlives a change of room, but not a lost session.
-      cameraTold = null;
+      shown.camera &&= null;
+      shown.screen &&= null;
     }
     await engine().connect(roomId, credentials, request);
     if (mine === turn) {
@@ -598,6 +704,10 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
     changeStarted = deferred();
   };
 
+  const hear = ({ id, voiceProvider, voiceEpoch }: RoomVoice): void => {
+    told.set(id, { provider: voiceProvider === "ses" ? "ses" : "livekit", epoch: voiceEpoch ?? 0 });
+  };
+
   /** Acts on the lobby stream's word about the room, if it is news. */
   const followStream = (): void => {
     const word = room === null ? undefined : told.get(room);
@@ -648,7 +758,7 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
         if (active === "ses" && event.reason === "providerChanged") engineLost();
         return;
       case "roomLost":
-        if (active === "ses" && event.room.id === room) {
+        if (active === "ses" && room !== null && event.room.kind === refOf(room).kind && event.room.id === refOf(room).id) {
           if (event.reason === "unreachable") unreachableRoom = room;
           engineLost();
         }
@@ -667,7 +777,7 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
     link.enter(roomId);
     setJoined(true);
     // The page before may have had its camera on.
-    cameraTold = null;
+    shown.camera = null;
     engine().adopt(snapshot);
     if (snapshot.members) onRoom(snapshot.members);
     syncVideo();
@@ -684,6 +794,7 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
       }
       available = result.data.available;
       speakerOpen = result.data.output?.state === "open";
+      // Main ends a call with its page, as LiveKit's ends with it.
       if (result.data.room?.kind === "room" && room === null) {
         adopt(result.data, result.data.room.id);
       }
@@ -700,6 +811,7 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
     link.leave();
     local.camera = false;
     local.screen = false;
+    forgetCall();
     if (plain) {
       return liveKit.voice.disconnect();
     }
@@ -712,8 +824,10 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
     }
     active = "livekit";
     hushed = false;
-    cameraTold = false;
+    shown.camera = false;
+    shown.screen = false;
     cameras = new Set();
+    others = [];
     sharers = new Set();
     voiceMembers = {};
     videoMembers = {};
@@ -815,8 +929,11 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
     setEncoderOverloadHandler: (...args) => inner.setEncoderOverloadHandler(...args),
     setEncoderRecoveryHandler: (...args) => inner.setEncoderRecoveryHandler(...args),
     resetEncoderOverloadNotice: () => inner.resetEncoderOverloadNotice(),
-    remoteParticipantsHaveAttribute: (...args) => inner.remoteParticipantsHaveAttribute(...args),
-    getCallFrameKey: () => inner.getCallFrameKey(),
+    remoteParticipantsHaveAttribute: (key, value) =>
+      active === "ses"
+        ? others.length > 0 && others.every((member) => member.attributes[key] === value)
+        : inner.remoteParticipantsHaveAttribute(key, value),
+    getCallFrameKey: () => (callKeys ? callKeys.key() : inner.getCallFrameKey()),
   };
 
   return {
@@ -824,11 +941,18 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
     video,
     requestCredentials,
     roomsTold: (rooms) => {
-      told.clear();
-      for (const { id, voiceProvider, voiceEpoch } of rooms) {
-        told.set(id, { provider: voiceProvider === "ses" ? "ses" : "livekit", epoch: voiceEpoch ?? 0 });
-      }
+      // The list holds no calls and says nothing about them.
+      for (const id of [...told.keys()].filter((known) => !isCall(known))) told.delete(id);
+      rooms.forEach(hear);
       followStream();
+    },
+    callTold: (call) => {
+      hear(call);
+      followStream();
+    },
+    callOver: (roomId) => {
+      // On LiveKit the server ends the session, as before.
+      if (active === "ses" && room === roomId) void disconnect();
     },
     rosterTold: (roomId, members) => {
       if (roomId !== room) {

@@ -218,11 +218,17 @@ export class VoiceControl {
     }
   }
 
-  /** The page reloads or crashed. The room goes on, but not with an open microphone nobody can close. */
+  /**
+   * The page reloads or crashed. The room goes on, but not with an open microphone nobody can close.
+   * A call does not: the page's half of its key is gone, and the next page knows of no call.
+   */
   public pageGone(): void {
     if (this.micTesting) {
       this.micTesting = false;
       this.sendNow({ type: "micTest", on: false });
+    }
+    if (this.engine.getRoom()?.kind === "call") {
+      this.leave();
     }
     this.pageTimer ??= setTimeout(() => {
       this.pageTimer = null;

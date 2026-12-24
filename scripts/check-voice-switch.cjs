@@ -38,7 +38,8 @@ const load = async () => {
     // The feature's real words without livekit-client.
     "@/features/livekit": `export * from "${stream}/session-texts.ts";
        export * from "${stream}/screen-watchers.ts";
-       export { EKRAN_SHARE_ATTRIBUTE } from "${stream}/call-attributes.ts";
+       export * from "${stream}/call-attributes.ts";
+       export * from "${stream}/call-keys.ts";
        export const EMPTY_MEDIA_STATS = { empty: true };
        export const liveKitConnectRequest = (trigger) => ({ trigger, requestedAt: 0 });`,
     "@/services/debug-log": "export const logLiveKitDebug = () => {};",
@@ -349,15 +350,15 @@ const main = async () => {
     );
     assert.equal(h.sw.voice.isRoomAliveFor("room"), true);
 
-    // A room on LiveKit next, then back, then a call.
+    // A room on LiveKit next, then back, then a call there (check-call-voice.cjs has the rest).
     h.provider = "livekit";
     await h.join("other");
     assert.deepEqual([h.en.room, h.lk.room, h.lk.video, h.lk.mic], [null, "other", false, true]);
     h.provider = "ses";
     await h.join("room");
     assert.deepEqual([h.en.room, h.lk.room], ["room", null]);
+    h.provider = "livekit";
     await h.join("call_1");
-    assert.deepEqual(h.asked.at(-1), ["token", { room: "call_1" }], "ENTER: a call is LiveKit's");
     assert.deepEqual([h.en.room, h.lk.room], [null, "call_1"]);
 
     // Clicking through rooms: the last click counts.
