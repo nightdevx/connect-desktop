@@ -948,6 +948,8 @@ export interface DesktopApi {
   >;
   /** macOS: opens System Settings at Screen Recording. False elsewhere. */
   openScreenRecordingSettings: () => Promise<DesktopResult<{ opened: boolean }>>;
+  /** Windows: opens the microphone page of the privacy settings. Optional: an older preload lacks it. */
+  openMicrophoneSettings?: () => Promise<DesktopResult<{ opened: boolean }>>;
   // A known game running on this machine right now, or null. Checked locally
   // whatever the activity-sharing setting says; nothing is published.
   getRunningGame: () => Promise<DesktopResult<{ name: string | null }>>;
