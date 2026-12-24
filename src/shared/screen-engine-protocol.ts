@@ -3,7 +3,7 @@
 //
 // A mirror of the engine's IPC schema, protocol 1. screen-engine-ipc.schema.json
 // next to this file is a copy of the engine's own; scripts/check-screen-engine.cjs
-// compares every type here with it, and scripts/copy-ekran-engine.mjs refuses an
+// compares every type here with it, and scripts/copy-engine.mjs refuses an
 // engine build whose schema differs from the copy.
 
 export const ENGINE_PROTOCOL_VERSION = 1;

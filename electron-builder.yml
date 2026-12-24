@@ -101,9 +101,14 @@ win:
     - from: native/updater/bin/connect-updater.exe
       to: updater/connect-updater.exe
     # The screen engine (src/main/ekran-engine), copied from its own repo's
-    # release build by scripts/copy-ekran-engine.mjs.
+    # release build by scripts/copy-engine.mjs.
     - from: native/ekran-engine/bin/ekran-engine.exe
       to: ekran/ekran-engine.exe
+    # The voice engine (src/main/ses-engine) and its licence notices. The folder
+    # is missing while no engine is pinned (native/ses-engine/ENGINE_REF):
+    # electron-builder then only warns, and the app keeps the engine off.
+    - from: native/ses-engine/bin
+      to: ses
 nsis:
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
