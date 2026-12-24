@@ -1,0 +1,79 @@
+import { Color } from "three";
+import { TURKIYE_PAWNS } from "@shared/turkiye";
+
+export const INK = "#22303a";
+export const CREAM = "#fdf6e8";
+export const PALETTE = {
+  frame: "#17535d",
+  rim: "#e2b657",
+  sea: "#5fb3c4",
+  shore: "#a5dcda",
+  card: "#fffaf0",
+  transport: "#31506b",
+  utility: "#5d7f86",
+  sans: "#e0533a",
+  fon: "#2c7f7a",
+  roof: "#d3392f",
+  gold: "#ffc933",
+} as const;
+
+export const CORNER_COLORS = {
+  start: "#2f8a5b",
+  tea: "#b4513a",
+  festival: "#7d5299",
+  traffic: "#cf9420",
+} as const;
+
+export function mix(a: string, b: string, t: number): string {
+  return `#${new Color(a).lerpColors(new Color(a), new Color(b), t).getHexString()}`;
+}
+
+export const seatColor = (seat: number): string =>
+  TURKIYE_PAWNS[seat % TURKIYE_PAWNS.length]?.color ?? INK;
+
+const FAMILY =
+  '"Bahnschrift", "DIN Condensed", "DIN Alternate", "Arial Narrow", sans-serif';
+
+export function setFont(g: CanvasRenderingContext2D, px: number, weight = 700): void {
+  g.font = `${weight} condensed ${px}px ${FAMILY}`;
+}
+
+/** Writes one centred line that never gets wider than `width`. */
+export function writeLine(
+  g: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  width: number,
+  px: number,
+  stretch = 1,
+): void {
+  setFont(g, px);
+  // A long name is first set narrower and only then smaller.
+  const fit = width / g.measureText(text).width;
+  const narrow = Math.min(1, Math.max(0.84, fit));
+  const size = Math.min(px, (px * fit) / narrow);
+  setFont(g, size);
+  g.save();
+  g.translate(x, y);
+  g.scale(narrow, stretch);
+  g.textAlign = "center";
+  g.textBaseline = "alphabetic";
+  // Capitals are about 0.7 em high, so this puts them, not the em box, on y.
+  g.fillText(text, 0, size * 0.35);
+  g.restore();
+}
+
+export function canvas2d(
+  width: number,
+  height: number,
+): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(width);
+  canvas.height = Math.ceil(height);
+  const g = canvas.getContext("2d");
+  if (g === null) {
+    throw new Error("2D canvas is not available");
+  }
+  return [canvas, g];
+}

@@ -1,0 +1,514 @@
+// Owns the renderer, the frame loop, the pointer and the lifetime of everything.
+import {
+  BoxGeometry,
+  DirectionalLight,
+  HemisphereLight,
+  InstancedMesh,
+  type Material,
+  Mesh,
+  NeutralToneMapping,
+  PCFShadowMap,
+  PlaneGeometry,
+  Raycaster,
+  Scene,
+  ShadowMaterial,
+  Sprite,
+  Texture,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from "three";
+import { TURKIYE_PAWNS, type TurkiyeBoard, type TurkiyeDeck, type TurkiyeEvent } from "@shared/turkiye";
+import type { SceneFocus, SceneQuality, TurkiyeScene, TurkiyeSceneOptions } from "../contract";
+import { BoardView, canvasTexture, sharedMaterials, type Shared } from "./board";
+import { CameraRig } from "./camera";
+import { Director } from "./director";
+import { loadFigures } from "./figure-loader";
+import { TILE_COUNT, TILE_TOP, tileRect } from "./layout";
+import { MapView } from "./map";
+import { Timeline } from "./motion";
+import { CARD_SIZE, CoinsView, ConfettiView, DecksView, DiceView, PawnsView } from "./pieces";
+import { canvas2d } from "./palette";
+
+const MOVING_GAP = 12;
+const IDLE_GAP = 31;
+/** Pointer travel, in CSS pixels, that turns a click into a drag. */
+const DRAG = 5;
+
+/** A canvas can only ever have one context, and React mounts twice in
+ *  development: the context goes only if nobody has taken the canvas again. */
+const closing = new WeakMap<HTMLCanvasElement, number>();
+
+type Target = { tile: number } | { deck: TurkiyeDeck };
+
+function backdrop(): Texture {
+  const [canvas, g] = canvas2d(512, 512);
+  const glow = g.createRadialGradient(256, 200, 20, 256, 230, 400);
+  glow.addColorStop(0, "#ffe6c8");
+  glow.addColorStop(0.55, "#fbcba4");
+  glow.addColorStop(1, "#efa27f");
+  g.fillStyle = glow;
+  g.fillRect(0, 0, 512, 512);
+  return canvasTexture(canvas);
+}
+
+export class TurkiyeStage implements TurkiyeScene {
+  public readonly renderer: WebGLRenderer;
+  public readonly rig: CameraRig;
+  public frames = 0;
+
+  private readonly scene = new Scene();
+  private readonly view = { width: 1, height: 1 };
+  private readonly timeline = new Timeline();
+  private readonly shared: Shared;
+  private readonly map: MapView;
+  private readonly board: BoardView;
+  private readonly pawns: PawnsView;
+  private readonly dice: DiceView;
+  private readonly decks: DecksView;
+  private readonly director: Director;
+  private readonly sun = new DirectionalLight("#ffebcd", 3.0);
+  private readonly targets: { mesh: Mesh; target: Target }[] = [];
+  private readonly ray = new Raycaster();
+  private readonly listeners = new AbortController();
+  private readonly observer: ResizeObserver;
+
+  private quality: SceneQuality;
+  /** 0 full, 1 plain pixels, 2 no shadows either. */
+  private step = 0;
+  private slow = { ms: 0, budget: 0 };
+  private raf = 0;
+  private last = 0;
+  private seconds = 0;
+  private active = true;
+  private disposed = false;
+  private viewChanged = true;
+  private press: { x: number; y: number; dragged: boolean } | null = null;
+
+  public constructor(private readonly options: TurkiyeSceneOptions) {
+    const { canvas, seats, quality } = options;
+    window.clearTimeout(closing.get(canvas));
+    this.quality = quality;
+    this.renderer = new WebGLRenderer({
+      canvas,
+      antialias: quality !== "low",
+      powerPreference: "high-performance",
+    });
+    this.renderer.toneMapping = NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+
+    this.shared = sharedMaterials(this.renderer.capabilities.getMaxAnisotropy());
+    this.rig = new CameraRig(options.reducedMotion);
+    this.map = new MapView(this.shared);
+    this.board = new BoardView(this.shared);
+    this.pawns = new PawnsView(this.shared, seats, options.reducedMotion);
+    this.dice = new DiceView(this.shared);
+    this.decks = new DecksView(this.shared);
+    const coins = new CoinsView(this.shared);
+    const confetti = new ConfettiView([...TURKIYE_PAWNS.map((pawn) => pawn.color), "#ffc933", "#fff4dc"]);
+
+    this.light();
+    this.scene.add(
+      this.map.group, this.board.group, this.pawns.group,
+      this.dice.group, this.decks.group, coins.mesh, confetti.mesh,
+    );
+    this.addTargets();
+    this.director = new Director({
+      scene: this.scene, timeline: this.timeline, rig: this.rig, view: this.view,
+      board: this.board, pawns: this.pawns, dice: this.dice,
+      decks: this.decks, coins, confetti, reducedMotion: options.reducedMotion,
+    });
+
+    canvas.style.touchAction = "none";
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(canvas.parentElement ?? canvas);
+    this.applyQuality();
+    this.rig.cut();
+    this.listen();
+    this.wake();
+    void this.bringFigures(seats);
+  }
+
+  /** The board does not wait for them; without them the simple pawns stay. */
+  private async bringFigures(seats: number): Promise<void> {
+    if (loadFigures === null) {
+      return;
+    }
+    try {
+      const figures = await loadFigures(seats);
+      if (this.disposed) {
+        figures.forEach((figure) => figure.dispose());
+        return;
+      }
+      this.pawns.adopt(figures);
+      this.changed();
+    } catch (error) {
+      console.error("Türkiye Turu: figures not loaded", error);
+    }
+  }
+
+  public setBoard(board: TurkiyeBoard): void {
+    if (this.disposed) {
+      return;
+    }
+    board.tiles.forEach((tile, id) => this.director.setTile(id, tile));
+    board.seats.forEach((seat, index) => this.pawns.set(index, seat.pos, seat.bankrupt, seat.stuck));
+    const turn = board.events.filter((event) => event.kind === "turn").at(-1);
+    if (turn === undefined) {
+      this.pawns.arrange();
+    } else {
+      this.pawns.setMover(turn.seat);
+    }
+    this.dice.show(board.dice);
+    this.changed();
+  }
+
+  public async play(event: TurkiyeEvent): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+    try {
+      const shown = this.director.play(event, !this.active || document.hidden);
+      this.changed();
+      await shown;
+    } catch (error) {
+      // The shell awaits this in a queue: one broken picture must not stop the game.
+      console.error("Türkiye Turu: event not shown", event.kind, error);
+    }
+    this.changed();
+  }
+
+  public skip(): void {
+    this.director.skip();
+    this.changed();
+  }
+
+  public focus(target: SceneFocus): void {
+    if (this.disposed) {
+      return;
+    }
+    if (target.kind === "overview" || target.kind === "top") {
+      this.rig.rested(target.kind);
+    } else if (target.kind === "seat") {
+      const at = this.pawns.position(target.seat);
+      if (at !== null) {
+        this.rig.look(at.clone().setY(0), 14, 0.92, 0);
+      }
+    } else {
+      if (target.tile >= 0 && target.tile < TILE_COUNT) {
+        const { x, z } = tileRect(target.tile);
+        this.rig.look(new Vector3(x * 0.92, 0, z * 0.92), 11, 0.88, 0);
+      }
+    }
+    this.changed();
+  }
+
+  public invite(deck: TurkiyeDeck | null): void {
+    this.decks.invite(deck);
+    this.changed();
+  }
+
+  public highlight(tiles: number[]): void {
+    this.board.mark(tiles);
+    this.changed();
+  }
+
+  public setQuality(quality: SceneQuality): void {
+    this.quality = quality;
+    this.applyQuality();
+  }
+
+  public setActive(active: boolean): void {
+    this.active = active;
+    this.sleepOrWake();
+  }
+
+  public dispose(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.director.dispose();
+    this.disposed = true;
+    window.cancelAnimationFrame(this.raf);
+    this.listeners.abort();
+    this.observer.disconnect();
+    this.pawns.dispose();
+    for (const spare of this.board.spares()) {
+      spare.dispose();
+    }
+    for (const material of [this.shared.paint, ...this.shared.seats]) {
+      material.dispose();
+    }
+    for (const { mesh } of this.targets) {
+      mesh.geometry.dispose();
+    }
+    this.scene.traverse((node) => {
+      if (node instanceof InstancedMesh) {
+        node.dispose();
+      }
+      if (node instanceof Mesh || node instanceof Sprite) {
+        node.geometry.dispose();
+        const material: Material = node.material;
+        if ("map" in material && material.map instanceof Texture) {
+          material.map.dispose();
+        }
+        material.dispose();
+      }
+    });
+    if (this.scene.background instanceof Texture) {
+      this.scene.background.dispose();
+    }
+    this.sun.dispose();
+    this.scene.clear();
+    this.renderer.dispose();
+    const { canvas } = this.options;
+    canvas.style.cursor = "";
+    closing.set(canvas, window.setTimeout(() => this.renderer.forceContextLoss(), 400));
+  }
+
+  private light(): void {
+    this.scene.background = backdrop();
+    this.scene.add(new HemisphereLight("#fff6ea", "#e6c6ac", 1.75));
+    const { sun } = this;
+    sun.position.set(-5.5, 11, 5);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.015;
+    sun.shadow.radius = 2.5;
+    const { camera } = sun.shadow;
+    camera.left = -8;
+    camera.right = 8;
+    camera.top = 7;
+    camera.bottom = -7;
+    camera.near = 2;
+    camera.far = 24;
+    const floor = new Mesh(
+      new PlaneGeometry(40, 40).rotateX(-Math.PI / 2),
+      new ShadowMaterial({ color: "#8a3d1e", opacity: 0.22 }),
+    );
+    floor.position.y = -0.5;
+    floor.receiveShadow = true;
+    this.scene.add(sun, sun.target, floor);
+  }
+
+  /** Simple boxes the pointer is tested against; they are never drawn. */
+  private addTargets(): void {
+    const add = (mesh: Mesh, target: Target): void => {
+      mesh.updateMatrixWorld();
+      this.targets.push({ mesh, target });
+    };
+    for (let tile = 0; tile < TILE_COUNT; tile += 1) {
+      const rect = tileRect(tile);
+      const mesh = new Mesh(new BoxGeometry(rect.w, TILE_TOP, rect.d));
+      mesh.position.set(rect.x, TILE_TOP / 2, rect.z);
+      add(mesh, { tile });
+    }
+    for (const deck of ["sans", "fon"] as const) {
+      const mesh = new Mesh(new BoxGeometry(CARD_SIZE.w + 0.1, 0.4, CARD_SIZE.d + 0.1));
+      mesh.position.copy(this.decks.at(deck)).setY(0.15);
+      add(mesh, { deck });
+    }
+  }
+
+  private pick(event: PointerEvent): Target | null {
+    const { left, top } = this.options.canvas.getBoundingClientRect();
+    this.ray.setFromCamera(
+      new Vector2(
+        ((event.clientX - left) / this.view.width) * 2 - 1,
+        1 - ((event.clientY - top) / this.view.height) * 2,
+      ),
+      this.rig.camera,
+    );
+    const [hit] = this.ray.intersectObjects(this.targets.map(({ mesh }) => mesh), false);
+    return this.targets.find(({ mesh }) => mesh === hit?.object)?.target ?? null;
+  }
+
+  private hover(target: Target | null): void {
+    const tile = target !== null && "tile" in target ? target.tile : -1;
+    this.board.hover(tile);
+    this.options.canvas.style.cursor = target === null ? "grab" : "pointer";
+    this.changed();
+  }
+
+  private listen(): void {
+    const { canvas, onTile, onDeck } = this.options;
+    const { signal } = this.listeners;
+    canvas.addEventListener("pointerdown", (event) => {
+      if (event.button === 0) {
+        this.press = { x: event.clientX, y: event.clientY, dragged: false };
+        canvas.setPointerCapture(event.pointerId);
+      }
+    }, { signal });
+    canvas.addEventListener("pointermove", (event) => {
+      const { press } = this;
+      if (press === null) {
+        this.hover(this.pick(event));
+        return;
+      }
+      const dx = event.clientX - press.x;
+      const dy = event.clientY - press.y;
+      if (!press.dragged && Math.hypot(dx, dy) < DRAG) {
+        return;
+      }
+      if (!press.dragged) {
+        this.hover(null);
+        canvas.style.cursor = "grabbing";
+      }
+      this.press = { x: event.clientX, y: event.clientY, dragged: true };
+      this.rig.orbit(dx, dy);
+      this.changed();
+    }, { signal });
+    canvas.addEventListener("pointerup", (event) => {
+      const { press } = this;
+      this.press = null;
+      if (press === null) {
+        return;
+      }
+      const target = this.pick(event);
+      this.hover(target);
+      if (press.dragged || target === null) {
+        return;
+      }
+      if ("tile" in target) {
+        onTile(target.tile);
+      } else {
+        onDeck(target.deck);
+      }
+    }, { signal });
+    canvas.addEventListener("pointercancel", () => {
+      this.press = null;
+      this.hover(null);
+    }, { signal });
+    canvas.addEventListener("pointerleave", () => {
+      if (this.press === null) {
+        this.hover(null);
+      }
+    }, { signal });
+    canvas.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      const { left, top } = canvas.getBoundingClientRect();
+      const lines = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 33 : 1;
+      this.rig.zoom(
+        event.deltaY * lines,
+        ((event.clientX - left) / this.view.width) * 2 - 1,
+        1 - ((event.clientY - top) / this.view.height) * 2,
+      );
+      this.changed();
+    }, { signal, passive: false });
+    canvas.addEventListener("webglcontextrestored", () => this.changed(), { signal });
+    document.addEventListener("visibilitychange", () => this.sleepOrWake(), { signal });
+  }
+
+  /** Without frames nothing would ever finish, so what plays ends right away. */
+  private sleepOrWake(): void {
+    if (this.disposed) {
+      return;
+    }
+    if (this.active && !document.hidden) {
+      this.changed();
+      return;
+    }
+    this.director.skip();
+    window.cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.last = 0;
+  }
+
+  private applyQuality(): void {
+    this.step = this.quality === "low" ? 2 : 0;
+    this.applyStep();
+  }
+
+  private applyStep(): void {
+    this.renderer.setPixelRatio(this.step === 0 ? Math.min(window.devicePixelRatio, 2) : 1);
+    this.sun.castShadow = this.step < 2;
+    this.slow = { ms: 0, budget: 0 };
+    this.resize();
+  }
+
+  private resize(): void {
+    const { canvas } = this.options;
+    const box = canvas.parentElement ?? canvas;
+    const width = Math.max(1, box.clientWidth);
+    const height = Math.max(1, box.clientHeight);
+    this.view.width = width;
+    this.view.height = height;
+    this.renderer.setSize(width, height, false);
+    this.rig.resize(width, height);
+    this.changed();
+  }
+
+  /** Something on the board is not where the last frame drew it. */
+  private changed(): void {
+    this.renderer.shadowMap.needsUpdate = true;
+    this.viewChanged = true;
+    this.wake();
+  }
+
+  private wake(): void {
+    if (this.raf === 0 && !this.disposed && this.active && !document.hidden) {
+      this.raf = window.requestAnimationFrame((now) => this.frame(now));
+    }
+  }
+
+  private frame(now: number): void {
+    this.raf = 0;
+    const asleep = this.last === 0;
+    const gap = asleep ? 16 : now - this.last;
+    const moving = this.timeline.busy || this.viewChanged || this.pawns.lively;
+    if (gap < (moving ? MOVING_GAP : IDLE_GAP)) {
+      this.wake();
+      return;
+    }
+    this.last = now;
+    this.measure(gap, moving);
+    const dt = Math.min(0.1, gap / 1000);
+    this.seconds += dt;
+
+    if (this.timeline.busy) {
+      this.timeline.update(dt);
+      this.renderer.shadowMap.needsUpdate = true;
+    } else if (this.pawns.lively) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+    const travelling = this.rig.update(dt);
+    const alive = !this.options.reducedMotion;
+    if (alive) {
+      this.map.move(this.seconds);
+      this.pawns.breathe(this.seconds);
+      this.pawns.update(dt);
+      this.decks.breathe(this.seconds);
+    }
+    this.renderer.render(this.scene, this.rig.camera);
+    this.frames += 1;
+    this.viewChanged = travelling;
+    if (alive || travelling || this.timeline.busy) {
+      this.wake();
+    } else {
+      this.last = 0;
+    }
+  }
+
+  /** "auto" gives up detail when frames have been late for two seconds. */
+  private measure(gap: number, moving: boolean): void {
+    // A gap this long is a stall of the whole app, not the cost of a frame.
+    if (this.quality !== "auto" || this.step === 2 || gap > 400) {
+      return;
+    }
+    this.slow.ms += gap;
+    this.slow.budget += moving ? 17 : 34;
+    if (this.slow.ms < 2000) {
+      return;
+    }
+    const late = this.slow.ms > this.slow.budget * 1.5;
+    this.slow = { ms: 0, budget: 0 };
+    if (late) {
+      this.step += 1;
+      this.applyStep();
+    }
+  }
+}
