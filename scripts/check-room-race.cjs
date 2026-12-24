@@ -8,7 +8,7 @@
 //   STAND DOWN the voice goes elsewhere: no room, no microphone, no word
 //   NEWER      a third room wins, and the second is never opened
 //   AGAIN      into the same room right after leaving it: one connection
-//   SAME ROOM  a rebuild keeps the camera; another room ends it
+//   SAME ROOM  a rebuild keeps the camera running; another room ends it
 //
 //   node scripts/check-room-race.cjs
 
@@ -47,11 +47,16 @@ const fakes = {
     async applyMicrophoneState() { log.push("microphone " + this.ctx.room.name); }
   },
   Room: class {
-    state = "disconnected"; localParticipant = {};
+    state = "disconnected"; localParticipant = { trackPublications: new Map() };
     on() { return this; } once() {}
     async connect(_url, name) { this.name = name; await pause(20); this.state = "connected"; log.push("open " + name); }
-    async disconnect() { await pause(40); if (this.state === "connected") log.push("closed " + this.name); this.state = "disconnected"; }
+    // As livekit-client does: closing stops what is published, unless told not to.
+    async disconnect(stopTracks = true) {
+      if (stopTracks) this.localParticipant.trackPublications.forEach(({ track }) => track.stop());
+      await pause(40); if (this.state === "connected") log.push("closed " + this.name); this.state = "disconnected";
+    }
   },
+  Track: { Source: { Microphone: "microphone", Camera: "camera" } },
 };
 `;
 
@@ -156,13 +161,20 @@ const main = async () => {
   for (const [next, kept] of [["A", true], ["B", false]]) {
     const session = new LiveKitMediaSession({});
     await session.connect("u", "A", "A");
-    const track = { stop() {}, dispatchEvent() {} };
+    const media = () => ({ live: true, stop() { this.live = false; }, dispatchEvent() {} });
+    const track = media();
+    const microphone = media();
     Object.assign(session.ctx, {
       desiredCameraEnabled: true,
       desiredCameraStream: { getTracks: () => [track], getVideoTracks: () => [track] },
     });
+    session.ctx.room.localParticipant.trackPublications
+      .set("1", { source: "camera", track })
+      .set("2", { source: "microphone", track: microphone });
     session.ctx.room.state = "disconnected";
     await session.connect("u", next, next);
+    assert.equal(track.live, kept, `SAME ROOM: the camera's picture, from A to ${next}`);
+    assert.equal(microphone.live, false, "SAME ROOM: the old microphone stays open");
     assert.equal(session.ctx.desiredCameraEnabled, kept, `SAME ROOM: the camera, from A to ${next}`);
     assert.equal(session.isRoomAliveFor(next), true);
   }
