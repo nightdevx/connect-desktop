@@ -133,6 +133,37 @@ const main = async () => {
   assert.equal(pick("in-sys").selectedAudioInputDeviceId, null, "DEVICES: never a virtual entry");
   assert.equal(pick(null).selectedAudioInputDeviceId, null, "DEVICES: the system's");
 
+  const twins = [...browserInputs, { deviceId: "b-twin-2", label: "Mikrofon (Twin)" }];
+  const pickTwin = (selectedAudioInputDeviceId) =>
+    m.withEngineDevice({ ...preferences, selectedAudioInputDeviceId }, "input", "twin-2", devices, twins)
+      .selectedAudioInputDeviceId;
+  assert.equal(pickTwin("b-twin-2"), "b-twin-2", "DEVICES: of two by that name the one in use stays");
+  assert.equal(pickTwin("b-usb"), "b-twin", "DEVICES: else the first by that name, never the one before");
+
+  // The browser's half, brought back in line with the menu, which shows the engine's.
+  const follow = (inputDeviceId, selectedAudioInputDeviceId, inputs = browserInputs) => {
+    const { preferences: next, unmatched } = m.followEngineDevices(
+      { ...preferences, selectedAudioInputDeviceId, engine: { ...m.DEFAULT_VOICE_ENGINE_PREFERENCES, inputDeviceId } },
+      devices,
+      inputs,
+      browserOutputs,
+    );
+    return [next.selectedAudioInputDeviceId, unmatched];
+  };
+  assert.deepEqual(follow("in-usb", null), ["b-usb", []], "FOLLOW: plugged in again");
+  assert.deepEqual(follow("in-usb", "b-twin"), ["b-usb", []], "FOLLOW: not the one the menu does not show");
+  assert.deepEqual(follow("in-sys", null), [null, ["input"]], "FOLLOW: the browser has none by that name");
+  assert.deepEqual(follow("gone", null), [null, []], "FOLLOW: an unplugged one is told elsewhere");
+  assert.deepEqual(follow("in-usb", null, [{ deviceId: "", label: "" }]), [null, []], "FOLLOW: no permission yet");
+  assert.deepEqual(follow(null, "b-usb"), ["b-usb", []], "FOLLOW: nothing picked, nothing changed");
+
+  const shell = fs.readFileSync(path.join(projectRoot, "src/renderer/src/app/WorkspaceShell.tsx"), "utf8");
+  assert.match(
+    shell.slice(shell.indexOf("// An unplugged device must not stay selected")),
+    /^[\s\S]{0,600}?if \(voiceCarrier === "ses"\) \{\s*return;/,
+    "UNPLUGGED: only a room the engine carries keeps the browser's device",
+  );
+
   const engine = { ...m.DEFAULT_VOICE_ENGINE_PREFERENCES, inputDeviceId: "gone" };
   assert.deepEqual(m.missingEngineDevices(engine, devices), ["input"], "DEVICES: unplugged");
   assert.equal(m.currentMicrophone(engine, devices.inputs).id, "in-sys", "DEVICES: stands in");
@@ -236,7 +267,7 @@ const main = async () => {
   assert.equal(store.getState().running, false);
   assert.ok(store.getState().error, "NET TEST: a refusal is shown");
 
-  console.log("voice-engine-settings self-check passed (migration, devices, state, network test)");
+  console.log("voice-engine-settings self-check passed (migration, devices, following, unplugged, state, network test)");
 };
 
 main().catch((error) => {

@@ -9,6 +9,8 @@ export interface VoiceEngineDevicesState {
   available: boolean;
   /** The engine is in a room, or on its way into one. */
   inRoom: boolean;
+  /** The system that carries the voice of the room this page is in; null outside a room. */
+  carrier: "ses" | "livekit" | null;
   devices: Pick<VoiceDevicesEvent, "inputs" | "outputs"> | null;
   /** Of the open devices; null while closed since the start. */
   input: VoiceDeviceStateEvent | null;
@@ -18,6 +20,7 @@ export interface VoiceEngineDevicesState {
 export const useVoiceEngineDevicesStore = create<VoiceEngineDevicesState>(() => ({
   available: false,
   inRoom: false,
+  carrier: null,
   devices: null,
   input: null,
   output: null,
@@ -25,7 +28,7 @@ export const useVoiceEngineDevicesStore = create<VoiceEngineDevicesState>(() => 
 
 export const fromVoiceEngineSnapshot = (
   snapshot: VoiceEngineSnapshot,
-): VoiceEngineDevicesState => ({
+): Omit<VoiceEngineDevicesState, "carrier"> => ({
   available: snapshot.available,
   inRoom: snapshot.room !== null,
   devices: snapshot.devices,

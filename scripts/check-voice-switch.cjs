@@ -297,6 +297,11 @@ const main = async () => {
       onAdopted: (adopted) => void (h.adopted = adopted),
     });
     h.states = () => h.log.filter(([name]) => name === "onConnectionStateChanged").map(([, state]) => state);
+    /** The system that carries the room, as the device menus follow it. */
+    h.carriers = () =>
+      h.log.flatMap(([name, , , provider]) =>
+        name === "onRoomStarted" ? [provider] : name === "onRoomEnded" ? [null] : [],
+      );
     h.members = () => h.log.filter(([name]) => name === "onMembersChanged").at(-1)?.[1];
     // As performPostJoinSynchronization does it.
     h.join = async (roomId) => {
@@ -324,6 +329,7 @@ const main = async () => {
     await h.sw.voice.disconnect();
     assert.deepEqual(h.lk.calls.at(-1), ["disconnect"]);
     assert.deepEqual(h.states(), ["connecting", "connected", "disconnected"]);
+    assert.deepEqual(h.carriers(), ["livekit", null], "PLAIN: who carries the room");
     assert.deepEqual([h.commands, h.sound], [[], []], "PLAIN: the engine was told something");
   }
 
@@ -442,6 +448,7 @@ const main = async () => {
         assert.equal(h.lk.calls.filter(([call]) => call === "connect").length, 1, `${name}: entered once`);
         assert.deepEqual(h.states(), ["connected"], `${name}: the user heard of it`);
         assert.ok(!h.log.some(([event]) => event === "onWarning"), name);
+        assert.equal(h.carriers().at(-1), "livekit", `${name}: who carries the room`);
       }
     }
   }

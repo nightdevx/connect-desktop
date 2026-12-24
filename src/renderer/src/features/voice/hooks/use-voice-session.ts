@@ -14,6 +14,7 @@ import { createEngineVoice } from "../engine-voice";
 import { createLiveKitVoice, type LiveKitVideoEvents, type LiveKitVideoLink } from "../livekit-voice";
 import { useConnectionQualityStore } from "../store/connection-quality-store";
 import { useSpeakingStore } from "../store/speaking-store";
+import { useVoiceEngineDevicesStore } from "../store/voice-engine-devices";
 import { useVoiceStatsStore } from "../store/voice-stats-store";
 import {
   EMPTY_VOICE_STATS,
@@ -294,6 +295,7 @@ export function useVoiceSession(
       // "lobby-changed" — but the teardown had already ended that session, so
       // the marker and everything the new room did after it were lost.
       onRoomStarted: (roomId, client, provider) => {
+        useVoiceEngineDevicesStore.setState({ carrier: provider ?? null });
         if (!mediaDiagnostics.isActiveFor(roomId)) {
           mediaDiagnostics.startSession(roomId, client);
         }
@@ -302,6 +304,7 @@ export function useVoiceSession(
         }
       },
       onRoomEnded: () => {
+        useVoiceEngineDevicesStore.setState({ carrier: null });
         void mediaDiagnostics.endSession();
       },
     };

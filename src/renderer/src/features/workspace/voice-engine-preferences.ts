@@ -94,7 +94,10 @@ export const migrateToVoiceEngine = (
   return { engine, lost };
 };
 
-/** An engine device picked, with the browser's device of that name beside it. */
+/**
+ * An engine device picked, with the browser's device of that name beside it. Of
+ * two by that name the one in use stays: which is which, a name cannot tell.
+ */
 export const withEngineDevice = (
   preferences: AudioPreferences,
   direction: AudioDirection,
@@ -106,12 +109,13 @@ export const withEngineDevice = (
   const name = (direction === "input" ? devices?.inputs : devices?.outputs)?.find(
     (device) => device.id === id,
   )?.name;
+  const named = browserDevices.filter(
+    (device) =>
+      name && !isVirtual(device.deviceId) && plainName(device.label) === plainName(name),
+  );
+  const current = browserIdOf(preferences, direction);
   const browserId =
-    byName(
-      name ?? "",
-      browserDevices.filter((device) => !isVirtual(device.deviceId)),
-      (device) => device.label,
-    )?.deviceId ?? null;
+    (named.find((device) => device.deviceId === current) ?? named[0])?.deviceId ?? null;
   return direction === "input"
     ? {
         ...preferences,
@@ -123,6 +127,44 @@ export const withEngineDevice = (
         selectedAudioOutputDeviceId: browserId,
         engine: { ...engine, outputDeviceId: id },
       };
+};
+
+const browserIdOf = (preferences: AudioPreferences, direction: AudioDirection): string | null =>
+  direction === "input"
+    ? preferences.selectedAudioInputDeviceId
+    : preferences.selectedAudioOutputDeviceId;
+
+/**
+ * The browser's devices brought in line with the engine's picks, which are what
+ * the menus show: LiveKit must not record from another one. `unmatched`: picked
+ * and plugged in, but the browser has none by that name.
+ */
+export const followEngineDevices = (
+  preferences: AudioPreferences,
+  devices: EngineDevices,
+  browserInputs: readonly BrowserDevice[],
+  browserOutputs: readonly BrowserDevice[],
+): { preferences: AudioPreferences; unmatched: AudioDirection[] } => {
+  const engine = enginePreferencesOf(preferences);
+  const unmatched: AudioDirection[] = [];
+  let next = preferences;
+  for (const [direction, picked, list, browserDevices] of [
+    ["input", engine.inputDeviceId, devices.inputs, browserInputs],
+    ["output", engine.outputDeviceId, devices.outputs, browserOutputs],
+  ] as const) {
+    // Without permission the browser's list has no names yet.
+    if (!list.some(({ id }) => id === picked) || !browserDevices.some(({ label }) => label)) {
+      continue;
+    }
+    const followed = withEngineDevice(next, direction, picked, devices, browserDevices);
+    const browserId = browserIdOf(followed, direction);
+    if (browserId === null) {
+      unmatched.push(direction);
+    } else if (browserId !== browserIdOf(next, direction)) {
+      next = followed;
+    }
+  }
+  return { preferences: next, unmatched };
 };
 
 /** The picked devices that are not plugged in. */
