@@ -65,6 +65,7 @@ export class RemoteSubscriptions {
             watchingScreen: this.ctx.watchedScreenIdentities.has(
               participant.identity,
             ),
+            videoOnly: this.ctx.videoOnly,
           }),
         );
       }
@@ -123,7 +124,8 @@ export class RemoteSubscriptions {
    */
   public publishWatchState(): void {
     const room = this.ctx.room;
-    if (!room || room.state !== ConnectionState.Connected) {
+    // Without LiveKit's voice the watch state goes over the voice server.
+    if (!room || this.ctx.videoOnly || room.state !== ConnectionState.Connected) {
       return;
     }
 

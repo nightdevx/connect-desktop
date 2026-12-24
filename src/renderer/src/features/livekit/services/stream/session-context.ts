@@ -24,6 +24,9 @@ export interface SessionContext {
   readonly callbacks: LiveKitStreamManagerCallbacks;
   readonly microphoneController: LiveKitMicrophoneController;
   room: Room | null;
+  // The room's voice is not LiveKit's: this session carries cameras and screen
+  // shares only. No microphone, nobody's voice, and no word about either.
+  videoOnly: boolean;
   remoteMediaHandler: RemoteMediaHandler | null;
   // Identities whose screen share this user has explicitly chosen to watch.
   //
@@ -59,6 +62,7 @@ export function createSessionContext(
     callbacks,
     microphoneController,
     room: null,
+    videoOnly: false,
     remoteMediaHandler: null,
     watchedScreenIdentities: new Set<string>(),
     desiredCameraEnabled: false,
