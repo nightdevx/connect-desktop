@@ -358,6 +358,23 @@ const main = async () => {
     assert.deepEqual(stats, { rttMs: 20, packetLossPct: 5, jitterMs: 3, transportPath: "tcp", latency: null }, "STATS");
     h.emit({ type: "stats", rttMs: null, path: null, up: null, down: null, latency: null });
     assert.equal(h.last("onStats")[0].packetLossPct, null, "STATS: unknown is not zero");
+    const latency = { totalMs: 90 };
+    h.emit({ type: "stats", rttMs: 20, path: "udp", up: null, down: null, latency });
+    assert.deepEqual([h.last("onStats")[0].transportPath, h.last("onStats")[0].latency], ["udp", latency], "STATS");
+
+    h.clear();
+    void h.voice.setMicrophoneEnabled(false);
+    assert.deepEqual(h.calls.map(([name]) => name), ["setMuted"], "MICROPHONE: muting does not leave the room");
+    h.clear();
+    h.voice.setParticipantAudio("bob", { muted: false, volumePercent: 250 });
+    assert.deepEqual(h.commands("setVolume").map(({ percent }) => percent), [200], "SETTINGS: volume is 0 to 200");
+    h.clear();
+    await h.enter("b", [member("me"), member("bob")]);
+    assert.deepEqual(
+      h.commands("setVolume").map(({ userId, percent }) => [userId, percent]),
+      [["bob", 200]],
+      "SETTINGS: a person's volume goes along to the next room",
+    );
   }
 
   // MICROPHONE
@@ -420,6 +437,16 @@ const main = async () => {
       ["setProcessing", { type: "setProcessing", noise: "off", echo: "off", gain: true, microphonePercent: 120 }],
     ], "SETTINGS: only what changed");
     assert.deepEqual(h.last("onNoiseSuppressionModeChanged"), ["none"]);
+    h.clear();
+    h.voice.setAudioPreferences({
+      ...PREFERENCES,
+      noiseSuppressionPreset: "aggressive",
+      engine: { inputDeviceId: null, outputDeviceId: null, echo: "auto", windowsProcessing: ["noiseSuppression"] },
+    });
+    assert.deepEqual(h.calls, [
+      ["setProcessing", { type: "setProcessing", noise: "aggressive", echo: "auto", gain: true, microphonePercent: 120 }],
+      ["setDevices", { type: "setDevices", input: null, output: null, windowsProcessing: ["noiseSuppression"] }],
+    ], "SETTINGS: our suppressor and Windows' processing are two choices");
   }
 
   // ADOPT

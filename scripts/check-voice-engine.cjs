@@ -186,6 +186,10 @@ const cases = {
     await say({ type: "setVolume", userId: "b", percent: 20 });
     await say({ type: "setVolume", userId: "a", percent: 30 });
     await say({ type: "setMuted", on: true });
+    const processing = { type: "setProcessing", noise: "balanced", echo: "auto", gain: true, microphonePercent: 120 };
+    const devices = { type: "setDevices", input: "mic", output: null, windowsProcessing: [] };
+    await say(processing);
+    await say(devices);
     await say({ type: "setAttributes", set: { "ct.camera": "1", x: "1" } });
     await say({ type: "setAttributes", set: { x: "" } });
     await t.enter(room("r1"));
@@ -202,6 +206,8 @@ const cases = {
       { type: "setVolume", userId: "a", percent: 30 },
       { type: "setVolume", userId: "b", percent: 20 },
       { type: "setMuted", on: true },
+      processing,
+      devices,
       { type: "setAttributes", set: { muted: "1", "ct.camera": "1" } },
     ]);
     assert.deepEqual(again.at(-1), { type: "join", url: "wss://ses.invalid/v1", ticket: "SECRET/r1/2/ok" });

@@ -371,6 +371,34 @@ const main = async () => {
     assert.deepEqual(h.members(), {});
   }
 
+  {
+    // In a ses room: deafening reaches the shared screens' sound, a refused next
+    // room leaves this one, and another room ends the camera and the share.
+    const h = await setup();
+    await h.join("room");
+    h.sw.voice.setDeafened(true);
+    assert.deepEqual([h.en.deafened, h.lk.deafened], [true, true], "ENTER: deafened in both");
+    await h.sw.video.publishCameraStream({});
+    await h.sw.video.publishScreenStream({});
+
+    h.provider = "down";
+    const calls = h.en.calls.length;
+    await assert.rejects(h.join("full"), /down/);
+    assert.deepEqual([h.en.room, h.en.calls.length, h.lk.room], ["room", calls, "room"], "ENTER: refused, stays");
+
+    h.provider = "ses";
+    h.commands.length = 0;
+    h.lk.calls.length = 0;
+    await h.join("next");
+    assert.deepEqual(h.lk.calls, [["standDown", "next", false]], "ENTER: the next room starts without both");
+    assert.deepEqual([h.en.room, h.lk.room], ["next", null]);
+    assert.ok(
+      h.commands.every((command) => command.set?.["ct.camera"] !== "1"),
+      "ENTER: the camera was announced in the next room",
+    );
+    await h.sw.dispose();
+  }
+
   // --- CHANGE -------------------------------------------------------------------
   const sources = {
     stream: async (h) => h.sw.roomsTold(told("livekit", 2)),
