@@ -21,6 +21,9 @@
 // join or leave is in flight, because a re-join lands as an exclusive join and
 // can pull the user out of the room they are moving into.
 //
+// And whose move a "moved" message is about: this device's own switch, told late,
+// must not read as another device taking the account elsewhere.
+//
 // The module is pure — no React, no DOM — so it bundles standalone, into
 // node_modules/.cache for the same reason check-chat-links.cjs does.
 //
@@ -67,6 +70,8 @@ const main = async () => {
     resolveRoomTransition,
     isLobbyTransitionBusy,
     createLobbyTransitionState,
+    noteOwnMove,
+    takeOwnMove,
   } = await import(pathToFileURL(bundle).href);
 
   // --- the matrix ----------------------------------------------------------
@@ -151,6 +156,18 @@ const main = async () => {
     true,
     "a leave in flight blocks it too — this is the half the UI used to ignore",
   );
+
+  // Going a -> b -> a before the stream says "moved to b": that news is about
+  // our own switch, though b is neither the active room nor the one being joined.
+  const moving = createLobbyTransitionState();
+  noteOwnMove(moving, "a", "b", 0);
+  noteOwnMove(moving, "b", "a", 300);
+  assert.equal(takeOwnMove(moving, "a", "b", 700), true, "late news of our own move is ours");
+  assert.equal(takeOwnMove(moving, "a", "b", 800), false, "one move answers for one message, the next is another device");
+  assert.equal(takeOwnMove(moving, "b", "a", 800), true, "each move is told once");
+  assert.equal(takeOwnMove(moving, "a", "c", 800), false, "a room this device never went to is another device");
+  noteOwnMove(moving, "a", "b", 1_000);
+  assert.equal(takeOwnMove(moving, "a", "b", 60_000), false, "a move whose message never came is forgotten");
 
   fs.rmSync(outDir, { recursive: true, force: true });
   console.log(
