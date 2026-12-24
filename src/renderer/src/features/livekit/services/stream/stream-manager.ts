@@ -261,7 +261,7 @@ export class LiveKitMediaSession {
     this.replacingRoom = true;
     this.replacementLobbyId = sameRoom ? this.currentLobbyId : lobbyId;
     try {
-      await this.disconnect();
+      await this.closeRoom(true);
     } finally {
       this.replacingRoom = false;
       this.replacementLobbyId = null;
@@ -276,6 +276,7 @@ export class LiveKitMediaSession {
     // An attempt under way is over; the next connect() must not join it.
     this.connectPromise = null;
     this.connectingLobbyId = null;
+    this.roomGeneration += 1;
     const publishing = this.ctx.desiredCameraEnabled || this.ctx.desiredScreenEnabled;
     if (this.ctx.room || (!sameRoom && publishing)) {
       await this.leaveRoomFor(nextLobbyId, sameRoom);
@@ -320,11 +321,19 @@ export class LiveKitMediaSession {
 
     const previousState = this.ctx.room?.state;
     const replacing = this.ctx.room !== null;
+    let generation = ++this.roomGeneration;
     if (this.ctx.room) {
-      await this.leaveRoomFor(lobbyId, this.currentLobbyId === lobbyId);
+      const left = this.leaveRoomFor(lobbyId, this.currentLobbyId === lobbyId);
+      // Leaving has counted too, before its first await.
+      generation = this.roomGeneration;
+      await left;
+      // A newer connect, a leave or standDown() came while the old room closed.
+      if (generation !== this.roomGeneration) {
+        logLiveKitDebug("stream-manager", "connect-superseded", { lobbyId, trigger });
+        return;
+      }
     }
 
-    const generation = ++this.roomGeneration;
     this.currentLobbyId = lobbyId;
     this.ctx.videoOnly = videoOnly;
     this.manualDisconnect = false;
@@ -600,6 +609,13 @@ export class LiveKitMediaSession {
   }
 
   public async disconnect(): Promise<void> {
+    // An attempt under way is over; the next connect() must not join it.
+    this.connectPromise = null;
+    this.connectingLobbyId = null;
+    await this.closeRoom(false);
+  }
+
+  private async closeRoom(replacing: boolean): Promise<void> {
     // Pin the room this call is tearing down, the same way connectInternal
     // does. `this.ctx.room` is read again after several awaits below, and callers
     // do not always await this method — leaveActiveLobby fires it and returns,
@@ -609,7 +625,9 @@ export class LiveKitMediaSession {
     // report "disconnected": a call with no audio, recovered only by the
     // reconnect chain seconds later.
     const room = this.ctx.room;
-    const replacing = this.replacingRoom;
+    // A replacement under way closes its room without a word, and its next room
+    // is not coming any more: the end is this leave's to tell.
+    const endUntold = !replacing && this.replacingRoom;
     const rebuildingSameLobby =
       replacing &&
       this.currentLobbyId !== null &&
@@ -619,7 +637,7 @@ export class LiveKitMediaSession {
     // it was superseded by comparing this counter, and its room.connect()
     // rejects the moment room.disconnect() below closes the socket — possibly
     // before this method returns to the connect that is replacing it.
-    this.roomGeneration += 1;
+    const generation = ++this.roomGeneration;
 
     this.manualDisconnect = !replacing;
     this.currentLobbyId = null;
@@ -683,11 +701,16 @@ export class LiveKitMediaSession {
     // Everything below is shared state (the local audio graph, the microphone
     // controller, the media map). If a newer room owns it now, leave it alone.
     if (this.ctx.room !== room) {
+      if (endUntold && this.ctx.room === null && generation === this.roomGeneration) {
+        this.callbacks.onRoomEnded?.();
+        this.callbacks.onConnectionStateChanged?.("disconnected", { expected: true });
+      }
       return;
     }
 
     // 2. Cleanup local audio monitoring (source node, analyser)
-    await this.speaking.updateLocalAudioSource(null);
+    // Not awaited: a room that came in meanwhile would be let go below.
+    void this.speaking.updateLocalAudioSource(null);
 
     this.ctx.room = null;
     this.endCallEncryption();
@@ -707,8 +730,10 @@ export class LiveKitMediaSession {
     await this.ctx.microphoneController.releaseForRoomChange();
     this.participantMedia.reset();
     this.callbacks.onRemoteStreamsChanged?.({});
-    // A replacement is followed by the new room's onRoomStarted.
-    if (!replacing) {
+    // A replacement is followed by the new room's onRoomStarted, and a room
+    // that came in meanwhile has said its own already.
+    const silent = replacing || this.ctx.room !== null;
+    if (!silent) {
       this.callbacks.onRoomEnded?.();
     }
 
@@ -724,7 +749,7 @@ export class LiveKitMediaSession {
     // flagged as expected, so nothing treats it as a drop: that used to depend
     // on activeLobbyId having been cleared first, a React commit that is not
     // guaranteed to have landed by the time this line runs.
-    if (room && !replacing) {
+    if ((room || endUntold) && !silent) {
       this.callbacks.onConnectionStateChanged?.("disconnected", {
         expected: true,
       });
