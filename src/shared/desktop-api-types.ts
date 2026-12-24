@@ -87,6 +87,14 @@ import type {
   ScreenEngineDecodeCapsPayload,
   ScreenEngineSelfPreviewPayload,
 } from "./screen-engine-bridge";
+import type {
+  MediaSession,
+  MediaSessionRequest,
+  VoiceBridgeEvent,
+  VoiceEngineSnapshot,
+  VoicePageCommand,
+  VoiceRoomRef,
+} from "./voice-engine-bridge";
 import type { EngineEvent, FrameChannelInfo } from "./screen-engine-protocol";
 
 export interface ApiErrorPayload {
@@ -892,6 +900,8 @@ export interface DesktopApi {
   >;
   createLiveKitToken: (payload?: {
     room?: string;
+    /** Camera, screen or music in a room whose voice is not LiveKit's. */
+    videoOnly?: boolean;
   }) => Promise<DesktopResult<LiveKitTokenPayload>>;
   /** A short-lived token for a room of the user's own, for the network test. */
   createNetworkTestToken: () => Promise<DesktopResult<LiveKitTokenPayload>>;
@@ -1121,6 +1131,19 @@ export interface DesktopApi {
   screenEngineSelfPreview: (payload: ScreenEngineSelfPreviewPayload) => Promise<DesktopResult<{ sent: true }>>;
   onScreenEngineEvent: (listener: (event: EngineEvent) => void) => () => void;
   onScreenEngineHealth: (listener: (health: ScreenEngineHealth) => void) => () => void;
+  // The voice engine bridge (voice-engine-bridge.ts). attach() makes this page
+  // the one that gets the events and answers with the voice as it is now: after
+  // a reload the room may still be running. createMediaSession names the voice
+  // system of a room; voiceEngineJoin enters one that is `ses`. A command is
+  // accepted once main has handed it to the engine.
+  createMediaSession: (payload: MediaSessionRequest) => Promise<DesktopResult<MediaSession>>;
+  voiceEngineAttach: () => Promise<DesktopResult<VoiceEngineSnapshot>>;
+  voiceEngineJoin: (payload: VoiceRoomRef) => Promise<DesktopResult<{ sent: true }>>;
+  voiceEngineLeave: () => Promise<DesktopResult<{ sent: true }>>;
+  voiceEngineCommand: (command: VoicePageCommand) => Promise<DesktopResult<{ sent: true }>>;
+  /** Steps arrive as netTestStep events. */
+  voiceEngineNetTest: () => Promise<DesktopResult<{ sent: true }>>;
+  onVoiceEngineEvent: (listener: (event: VoiceBridgeEvent) => void) => () => void;
   onHotkey: (listener: (event: DesktopHotkeyEvent) => void) => () => void;
   getWindowState: () => Promise<DesktopResult<DesktopWindowState>>;
   onWindowStateChanged: (

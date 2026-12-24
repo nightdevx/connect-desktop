@@ -14,6 +14,7 @@ const SYSTEM_RESUMED_EVENT_CHANNEL = "desktop:system-resumed";
 const UPDATE_EVENT_CHANNEL = "desktop:update-event";
 const SCREEN_ENGINE_EVENT_CHANNEL = "desktop:screen-engine-event";
 const SCREEN_ENGINE_HEALTH_CHANNEL = "desktop:screen-engine-health";
+const VOICE_ENGINE_EVENT_CHANNEL = "desktop:voice-engine-event";
 const SESSION_EXPIRED_CHANNEL = "desktop:session-expired";
 const EMAIL_VERIFICATION_REQUIRED_CHANNEL = "desktop:email-verification-required";
 
@@ -59,6 +60,7 @@ const subscribeDirectMessages = createFanOut<never>(DIRECT_MESSAGES_EVENT_CHANNE
 const subscribeSystemResumed = createFanOut<never>(SYSTEM_RESUMED_EVENT_CHANNEL);
 const subscribeScreenEngineEvent = createFanOut<never>(SCREEN_ENGINE_EVENT_CHANNEL);
 const subscribeScreenEngineHealth = createFanOut<never>(SCREEN_ENGINE_HEALTH_CHANNEL);
+const subscribeVoiceEngineEvent = createFanOut<never>(VOICE_ENGINE_EVENT_CHANNEL);
 
 // The three streams' events come straight from the stream host, the utility
 // process that holds their sockets, over a MessagePort: main is not on the
@@ -371,6 +373,13 @@ const desktopApi: DesktopApi = {
   screenEngineSelfPreview: async (payload) => ipcRenderer.invoke("desktop:screen-engine-self-preview", payload),
   onScreenEngineEvent: (listener) => subscribeScreenEngineEvent(listener),
   onScreenEngineHealth: (listener) => subscribeScreenEngineHealth(listener),
+  createMediaSession: async (payload) => ipcRenderer.invoke("desktop:media-session", payload),
+  voiceEngineAttach: async () => ipcRenderer.invoke("desktop:voice-engine-attach"),
+  voiceEngineJoin: async (payload) => ipcRenderer.invoke("desktop:voice-engine-join", payload),
+  voiceEngineLeave: async () => ipcRenderer.invoke("desktop:voice-engine-leave"),
+  voiceEngineCommand: async (command) => ipcRenderer.invoke("desktop:voice-engine-command", command),
+  voiceEngineNetTest: async () => ipcRenderer.invoke("desktop:voice-engine-net-test"),
+  onVoiceEngineEvent: (listener) => subscribeVoiceEngineEvent(listener),
   onWindowStateChanged: (listener) => {
     const wrappedListener = (
       _event: Electron.IpcRendererEvent,
