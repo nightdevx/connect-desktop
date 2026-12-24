@@ -15,7 +15,7 @@ let engine: ScreenEngineManager | null = null;
 let closing = false;
 
 // The shipped copy (electron-builder.yml, win.extraResources), or in
-// development the one scripts/copy-ekran-engine.mjs writes.
+// development the one scripts/copy-engine.mjs writes.
 const enginePath = (): string =>
   app.isPackaged
     ? join(process.resourcesPath, "ekran", "ekran-engine.exe")
