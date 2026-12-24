@@ -92,12 +92,13 @@ export function TurkiyeBanner({ currentUserId, compact = false }: { currentUserI
 }
 
 function isMyTurn(table: MinigameTable, userId: string): boolean {
-  return (
-    table.started &&
-    !isTableFinished(table) &&
-    isSeatedAt(table, userId) &&
-    table.turn === seatOf(table, userId)
-  );
+  if (!table.started || isTableFinished(table) || !isSeatedAt(table, userId)) return false;
+  const seat = seatOf(table, userId);
+  const phase = table.turkiye?.phase;
+  // Nobody's turn in these two, and a debt is the debtor's.
+  if (phase === "auction" || phase === "trade") return false;
+  if (phase === "debt" && table.turkiye?.debt) return table.turkiye.debt.seat === seat;
+  return table.turn === seat;
 }
 
 function describe(table: MinigameTable): string {

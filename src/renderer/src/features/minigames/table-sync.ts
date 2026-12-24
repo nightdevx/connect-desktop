@@ -33,8 +33,9 @@ export function putTable(
   return next;
 }
 
-/** A full read, keeping whatever is newer than it: a higher rev, or a table
- *  that arrived after the read was asked for. */
+/** A full read, keeping only what arrived after it was asked for: a table it
+ *  does not list yet, or a higher rev. A restarted server can restore a lower
+ *  rev, so an older copy never outranks the read. */
 export function listTablesInto(
   current: Map<string, MinigameTable>,
   listed: MinigameTable[],
@@ -43,7 +44,8 @@ export function listTablesInto(
   const next = new Map<string, MinigameTable>();
   for (const table of listed) {
     const held = current.get(table.id);
-    next.set(table.id, held && isStale(held, table) ? held : stamp(table));
+    const newer = held && (arrived.get(held) ?? 0) > askedAt && isStale(held, table);
+    next.set(table.id, newer ? held : stamp(table));
   }
   for (const held of current.values()) {
     if (!next.has(held.id) && (arrived.get(held) ?? 0) > askedAt) {
