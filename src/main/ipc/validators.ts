@@ -284,6 +284,16 @@ export const adminSettingsPatchSchema = z.object({
     .string()
     .regex(/^(\d+(\.\d+){1,3})?$/, "Sürüm 0.2.5 biçiminde olmalı.")
     .optional(),
+  sesMotor: z
+    .object({
+      enabled: z.boolean(),
+      calls: z.boolean(),
+      lobbyIds: z.array(z.string().min(1).max(128)).max(500),
+      guildIds: z.array(z.string().min(1).max(128)).max(500),
+      userIds: z.array(z.string().min(1).max(128)).max(500),
+    })
+    .partial()
+    .optional(),
 });
 
 const adminSettingsPatchCoversEveryField: [

@@ -242,6 +242,16 @@ export interface LobbyStateMember {
 // The operator knobs the admin panel turns. All of them used to be a
 // compile-time constant or an environment variable, so changing one was a
 // redeploy that dropped everybody in a voice room.
+// Who uses the own voice server. An empty list limits nothing; guildIds and
+// lobbyIds together name the rooms.
+export interface SesMotorSettings {
+  enabled: boolean;
+  calls: boolean;
+  lobbyIds: string[];
+  guildIds: string[];
+  userIds: string[];
+}
+
 export interface AdminRuntimeSettings {
   registrationOpen: boolean;
   maxLobbies: number;
@@ -265,6 +275,8 @@ export interface AdminRuntimeSettings {
   // Oldest desktop build let in; "" = no floor. Absent from a server older
   // than the version gate.
   minDesktopVersion?: string;
+  // Absent from a backend before the own voice server.
+  sesMotor?: SesMotorSettings;
 }
 
 // Every field optional: omitted means "leave unchanged", so the panel can send
@@ -288,6 +300,8 @@ export interface AdminRuntimeSettingsPatch {
   maxQueuePerUser?: number;
   musicSources?: string[];
   minDesktopVersion?: string;
+  // Omitted fields keep their value; a list replaces the whole list.
+  sesMotor?: Partial<SesMotorSettings>;
 }
 
 // A voice mute as the admin panel sees it: the username resolved, because the

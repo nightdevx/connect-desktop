@@ -1,3 +1,4 @@
+import type { SesMotorSettings } from "@shared/auth-contracts";
 import type { MediaDiagnosticsStat, MediaDiagnosticsSummary } from "@shared/media-diagnostics";
 import type { VoiceEngineStatsEvent } from "@shared/voice-engine-protocol";
 
@@ -56,4 +57,11 @@ export const voiceRows = (
     { label: "Geç gelen / atlanan kare", value: `${voice.late} / ${voice.skipped}` },
     { label: "Kaçan aygıt bloğu (mikrofon/çıkış)", value: `${voice.missedInput} / ${voice.missedOutput}` },
   ];
+};
+
+/** Whether the change turns a closed or limited voice engine loose on every room. */
+export const opensToEveryone = (before: SesMotorSettings, patch: Partial<SesMotorSettings>): boolean => {
+  const open = (s: SesMotorSettings): boolean =>
+    s.enabled && s.lobbyIds.length + s.guildIds.length + s.userIds.length === 0;
+  return !open(before) && open({ ...before, ...patch });
 };

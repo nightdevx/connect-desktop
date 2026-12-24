@@ -347,7 +347,8 @@
 }
 
 /* A text field on the control side of a setting row. */
-.ct-admin-setting-input.ant-input {
+.ct-admin-setting-input.ant-input,
+.ct-admin-setting-select.ant-select {
   width: 280px;
 }
 

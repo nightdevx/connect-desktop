@@ -41,7 +41,7 @@ const load = async () => {
 };
 
 (async () => {
-  const { voiceRows } = await load();
+  const { opensToEveryone, voiceRows } = await load();
 
   assert.deepEqual(voiceRows(null), []);
   assert.deepEqual(voiceRows({}), [], "schema 4 and older");
@@ -67,6 +67,14 @@ const load = async () => {
     "2 / 0",
   ]);
   assert.match(voiceRows({ voiceProvider: "livekit", voice })[0].value, /^LiveKit/);
+
+  // Taking the last name out of a trial opens the engine to everybody, which asks first.
+  const trial = { enabled: true, calls: false, lobbyIds: ["l1"], guildIds: [], userIds: [] };
+  assert.equal(opensToEveryone(trial, { lobbyIds: [] }), true, "emptying the last list");
+  assert.equal(opensToEveryone({ ...trial, userIds: ["u1"] }, { lobbyIds: [] }), false, "people still limit it");
+  assert.equal(opensToEveryone({ ...trial, enabled: false, lobbyIds: [] }, { enabled: true }), true, "switching on without a list");
+  assert.equal(opensToEveryone({ ...trial, lobbyIds: [] }, { calls: true }), false, "already open");
+  assert.equal(opensToEveryone(trial, { enabled: false }), false, "switching off");
 
   console.log("check-admin-voice: ok");
 })().catch((error) => {
