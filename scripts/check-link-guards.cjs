@@ -431,8 +431,76 @@ const main = async () => {
     "no verdict from Chromium is not a software verdict",
   );
 
+  // --- a room whose voice is not LiveKit's ------------------------------------
+  // No microphone is published there: the guard goes by the voice's own round
+  // trip, told from outside, and not by the share's.
+  await build({
+    root: projectRoot,
+    logLevel: "error",
+    configFile: false,
+    publicDir: false,
+    resolve: { alias: { "@shared": path.join(projectRoot, "src/shared") } },
+    plugins: [
+      {
+        name: "no-debug-log",
+        enforce: "pre",
+        resolveId: (id) => (id === "@/services/debug-log" ? "\0log" : null),
+        load: (id) => (id === "\0log" ? "export const logLiveKitDebug = () => {};" : null),
+      },
+    ],
+    build: {
+      outDir,
+      emptyOutDir: true,
+      ssr: true,
+      lib: {
+        entry: path.join(projectRoot, "src/renderer/src/features/livekit/services/stream/link-monitor.ts"),
+        formats: ["es"],
+        fileName: () => "link-monitor.mjs",
+      },
+    },
+  });
+  const { LinkMonitor } = await import(pathToFileURL(path.join(outDir, "link-monitor.mjs")).href);
+
+  // What the guard leaves of a 1 Mbps share after the given samples.
+  const ceiling = async (videoOnly, samples) => {
+    let parameters = { encodings: [{ maxBitrate: 1_000_000 }] };
+    const sender = {
+      getParameters: () => structuredClone(parameters),
+      setParameters: async (next) => void (parameters = next),
+    };
+    const monitor = new LinkMonitor({
+      videoOnly,
+      desiredScreenEnabled: true,
+      room: { localParticipant: { identity: "me", getTrackPublication: () => ({ track: { sender } }) } },
+    });
+    for (const [video, voice] of samples) {
+      if (voice !== undefined) monitor.setVoiceRoundTrip(voice);
+      monitor.evaluateAudioGuard({ rttMs: video, outbound: [] });
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    return parameters.encodings[0].maxBitrate;
+  };
+  const many = (count, sample) => Array.from({ length: count }, () => sample);
+  const floor = AUDIO_GUARD.minBaselineSamples + 1;
+  const lateVoice = [...many(floor, [20, 20]), ...many(3, [20, 400])];
+  const lateVideo = [...many(floor, [20, 20]), ...many(3, [400, 20])];
+  assert.ok((await ceiling(true, lateVoice)) < 1_000_000, "ses room: a late voice did not cut the share");
+  assert.equal(await ceiling(true, lateVideo), 1_000_000, "ses room: the share's own round trip was used");
+  assert.ok((await ceiling(false, lateVideo)) < 1_000_000, "LiveKit room: the snapshot's round trip as before");
+  assert.equal(await ceiling(false, lateVoice), 1_000_000, "LiveKit room: the told one is not used");
+  assert.equal(
+    await ceiling(true, [...many(floor, [20, 20]), [20, 400], ...many(3, [20])]),
+    1_000_000,
+    "ses room: one late word counted twice",
+  );
+
+  // The way there: the engine's stats in the hook, the session, the monitor.
+  const read = (file) => fs.readFileSync(path.join(projectRoot, "src/renderer/src/features", file), "utf8");
+  assert.match(read("voice/hooks/use-voice-session.ts"), /liveKitLink\?\.setVoiceRoundTrip\(stats\.rttMs\)/);
+  assert.match(read("livekit/services/stream/stream-manager.ts"), /this\.link\.setVoiceRoundTrip\(rttMs\)/);
+
   fs.rmSync(outDir, { recursive: true, force: true });
-  console.log("link-guards self-check passed (audio guard, QP band, encoder guard, hardware fallback, downlink diagnosis)");
+  console.log("link-guards self-check passed (audio guard, QP band, encoder guard, hardware fallback, downlink diagnosis, ses room)");
 };
 
 main().catch((error) => {

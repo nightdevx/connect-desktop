@@ -34,7 +34,7 @@ export type LiveKitVideoEvents = Pick<
 /** What the voice switch does with the session in a room whose voice is not LiveKit's. */
 export type LiveKitVideoLink = Pick<
   LiveKitMediaSession,
-  "connect" | "standDown" | "isRoomAliveFor" | "watchedScreens"
+  "connect" | "standDown" | "isRoomAliveFor" | "watchedScreens" | "setVoiceRoundTrip"
 >;
 
 const toVoiceMembers = (media: ParticipantMediaMap): VoiceMemberMap =>
