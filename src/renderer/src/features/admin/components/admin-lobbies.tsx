@@ -361,6 +361,10 @@ export default function AdminLobbies({ currentUserId }: { currentUserId: string 
                     />
                   </span>
                 ) : null}
+                {/* The provider outlives the call, so only a room with people in it says so. */}
+                {record.lobby.voiceProvider === "ses" && size > 0 ? (
+                  <AdminState tone="info">Ses sunucusu</AdminState>
+                ) : null}
               </div>
             ),
           },
