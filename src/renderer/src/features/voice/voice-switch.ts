@@ -168,6 +168,8 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
   let asked: { roomId: string; epoch: number } | null = null;
   /** Words up to this epoch are older than what this page already acted on. */
   let knownEpoch = 0;
+  /** The call that ended last. Its way in may still have been asked for then. */
+  let overCall: string | null = null;
   /** The voice server cannot be reached for this room. */
   let unreachableRoom: string | null = null;
 
@@ -848,6 +850,9 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
 
   const voice: VoiceSession = {
     connect: async (roomId, credentials, request) => {
+      if (roomId === overCall) {
+        return;
+      }
       const mine = supersede();
       change = null;
       const started = changeStarted.promise.then(() => true);
@@ -953,8 +958,8 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
       followStream();
     },
     callOver: (roomId) => {
-      // On LiveKit the server ends the session, as before.
-      if (active === "ses" && room === roomId) void disconnect();
+      overCall = roomId;
+      if (room === roomId) void disconnect();
     },
     rosterTold: (roomId, members) => {
       if (roomId !== room) {

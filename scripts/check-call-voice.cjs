@@ -484,6 +484,7 @@ const main = async () => {
   }
 
   // --- FLOWS --------------------------------------------------------------------
+  const ON_LIVEKIT = { ann: { available: false }, bob: { available: false } };
   const flow = async (options = {}) => {
     const w = world();
     globalThis.hooks = {};
@@ -577,8 +578,12 @@ const main = async () => {
     await ann.act("initiateCall", { userId: "bob" });
     return { w, ann, bob };
   };
-  const nobody = ({ ann, bob }, name) =>
-    assert.deepEqual([ann.en.room, bob.en.room, ann.en.key, bob.en.key], [null, null, null, null], `${name}: somebody stayed`);
+  const nobody = ({ ann, bob }, name) => {
+    for (const h of [ann, bob]) {
+      assert.deepEqual([h.en.room, h.en.key, h.lk.room], [null, null, null], `${name}: ${h.user} stayed`);
+      assert.equal(h.active ?? null, null, `${name}: ${h.user}'s page is still in the call`);
+    }
+  };
   {
     const both = await flow();
     const { w, ann, bob } = both;
@@ -603,11 +608,13 @@ const main = async () => {
   }
   {
     // The other side ends it while this one is in it.
-    for (const who of USERS) {
-      const both = await flow();
-      await both.bob.act("acceptCall");
-      await both[who].hangUp(false);
-      nobody(both, `FLOWS: hung up by ${who}`);
+    for (const options of [{}, ON_LIVEKIT]) {
+      for (const who of USERS) {
+        const both = await flow(options);
+        await both.bob.act("acceptCall");
+        await both[who].hangUp(false);
+        nobody(both, `FLOWS: hung up by ${who}`);
+      }
     }
   }
   for (const [name, dm, run] of [
@@ -615,12 +622,29 @@ const main = async () => {
     ["cancel", "ann: 📞 Cevapsız arama", ({ ann }) => ann.act("cancelCall")],
     ["timeout", "ann: 📞 Cevapsız arama", () => tick(30_000)],
   ]) {
-    const both = await flow();
-    assert.equal(both.ann.en.room, "f1");
-    await run(both);
-    nobody(both, `FLOWS: ${name}`);
-    assert.deepEqual(both.w.dms, [dm], `FLOWS: ${name}`);
-    assert.deepEqual([both.ann.call.callState.status, both.bob.call.callState.status], ["idle", "idle"], `FLOWS: ${name}`);
+    for (const options of [{}, ON_LIVEKIT]) {
+      const both = await flow(options);
+      assert.equal(both.ann.en.room ?? both.ann.lk.room?.name, options === ON_LIVEKIT ? "call_f1" : "f1");
+      await run(both);
+      nobody(both, `FLOWS: ${name}`);
+      assert.deepEqual(both.w.dms, [dm], `FLOWS: ${name}`);
+      assert.deepEqual([both.ann.call.callState.status, both.bob.call.callState.status], ["idle", "idle"], `FLOWS: ${name}`);
+    }
+  }
+  {
+    // The end comes while the way in is still being asked for: nobody goes in after it.
+    const { w, ann } = pair({ ann: { available: false } }, "livekit");
+    w.calls.c2 = { ...w.calls.c1, id: "c2" };
+    const credentials = await ann.sw.requestCredentials("call_c1");
+    ann.sw.callOver("call_c1");
+    await ann.sw.voice.connect("call_c1", credentials);
+    await settle();
+    assert.equal(ann.lk.room, null, "FLOWS: into a call that is over");
+    // The word about it comes again, late: the next call is not touched.
+    await ann.join("call_c2");
+    ann.sw.callOver("call_c1");
+    await settle();
+    assert.equal(ann.lk.room?.name, "call_c2", "FLOWS: a late word ended the next call");
   }
   {
     // Who answers has no engine: the caller, in the call already, follows.
