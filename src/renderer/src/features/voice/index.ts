@@ -4,3 +4,5 @@ export * from "./hooks/use-voice-session";
 export * from "./store/connection-quality-store";
 export * from "./store/speaking-store";
 export * from "./store/voice-stats-store";
+export * from "./store/voice-engine-devices";
+export * from "./store/voice-engine-net-test";

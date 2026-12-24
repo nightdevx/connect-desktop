@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Steps } from "antd";
-import { ApiOutlined, ExperimentOutlined, MonitorOutlined } from "@ant-design/icons";
+import { Button } from "antd";
+import { MonitorOutlined } from "@ant-design/icons";
 import { toErrorMessage } from "@shared/error-message";
 import {
   runNetworkTest,
   type NetworkTestStep,
   type NetworkTestStepId,
 } from "@/features/livekit";
+import { useVoiceEngineDevices } from "@/features/voice";
 import { workspaceService } from "../../services";
-import { SettingsGroup, SettingsPage } from "./settings-layout";
+import { EngineNetworkTest } from "./settings-connection-engine";
+import { NETWORK_TEST_FAILED, NetworkTestGroup } from "./network-test-group";
+import { SettingsPage } from "./settings-layout";
 
 // "Ağ testi": livekit-client's connection checks against the real server, in a
 // room of the user's own. The answer to "is it my network or the server" that
@@ -105,21 +108,19 @@ const describeStep = (step: NetworkTestStep): string | undefined => {
   }
 };
 
-const stepStatus = (step: NetworkTestStep): "wait" | "process" | "finish" | "error" => {
-  switch (step.status) {
-    case "running":
-      return "process";
-    case "failed":
-      return "error";
-    case "pending":
-    case "skipped":
-      return "wait";
-    default:
-      return "finish";
-  }
-};
-
 export function SettingsConnection() {
+  const { available } = useVoiceEngineDevices();
+  return (
+    <SettingsPage
+      title="Bağlantı"
+      description="Sesin gelmiyor ya da kopuyorsa sorunun ağında mı sunucuda mı olduğunu buradan anlayabilirsin."
+    >
+      {available ? <EngineNetworkTest /> : <LiveKitNetworkTest />}
+    </SettingsPage>
+  );
+}
+
+function LiveKitNetworkTest() {
   const [steps, setSteps] = useState<NetworkTestStep[] | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -163,77 +164,38 @@ export function SettingsConnection() {
   };
 
   const failed = steps?.some((step) => step.status === "failed") ?? false;
-  const finished = Boolean(steps) && !running;
 
   return (
-    <SettingsPage
-      title="Bağlantı"
-      description="Sesin gelmiyor ya da kopuyorsa sorunun ağında mı sunucuda mı olduğunu buradan anlayabilirsin."
-    >
-      <SettingsGroup
-        title="Ağ testi"
-        description="Sunucuya ulaşma, ses bağlantısı, ses gönderme, kopan bağlantıyı toparlama ve UDP / TCP yolu adım adım denenir."
-        action={
-          <Button
-            type="primary"
-            icon={<ExperimentOutlined />}
-            loading={running}
-            onClick={() => void start()}
-          >
-            {steps ? "Yeniden çalıştır" : "Testi başlat"}
-          </Button>
-        }
-        footerHint="Yaklaşık yarım dakika sürer ve kendi odanda yapılır: mikrofonun açılmaz, görüşmedeysen kimse bir şey duymaz."
-        footer={
-          // For support: every connection the app has open, with its
-          // candidates, codecs and graphs, and a button that saves it all.
-          <Button
-            type="text"
-            size="small"
-            icon={<MonitorOutlined />}
-            onClick={() => void window.desktopApi.openWebRtcInternals?.()}
-          >
-            WebRTC ayrıntıları
-          </Button>
-        }
-      >
-        {steps || error ? (
-          <div className="ct-settings-block">
-            {steps ? (
-              <Steps
-                orientation="vertical"
-                size="small"
-                items={steps.map((step) => ({
-                  title: STEP_TITLES[step.id],
-                  status: stepStatus(step),
-                  content: describeStep(step),
-                }))}
-              />
-            ) : null}
-
-            {error ? <Alert className="ct-alert" type="error" showIcon title={error} /> : null}
-
-            {finished ? (
-              <Alert
-                className="ct-alert"
-                type={failed ? "warning" : "success"}
-                showIcon
-                title={
-                  failed
-                    ? "Bağlantında sorun var: kırmızı olan adım nedenini söylüyor."
-                    : "Bağlantın sunucuyla sorunsuz çalışıyor."
-                }
-              />
-            ) : null}
-          </div>
-        ) : (
-          <div className="ct-settings-empty">
-            <ApiOutlined />
-            <strong>Test henüz çalıştırılmadı</strong>
-            <span>Sonuçlar adım adım burada görünür.</span>
-          </div>
-        )}
-      </SettingsGroup>
-    </SettingsPage>
+    <NetworkTestGroup
+      description="Sunucuya ulaşma, ses bağlantısı, ses gönderme, kopan bağlantıyı toparlama ve UDP / TCP yolu adım adım denenir."
+      footerHint="Yaklaşık yarım dakika sürer ve kendi odanda yapılır: mikrofonun açılmaz, görüşmedeysen kimse bir şey duymaz."
+      footer={
+        // For support: every connection the app has open, with its
+        // candidates, codecs and graphs, and a button that saves it all.
+        <Button
+          type="text"
+          size="small"
+          icon={<MonitorOutlined />}
+          onClick={() => void window.desktopApi.openWebRtcInternals?.()}
+        >
+          WebRTC ayrıntıları
+        </Button>
+      }
+      steps={
+        steps?.map((step) => ({
+          title: STEP_TITLES[step.id],
+          status: step.status,
+          content: describeStep(step),
+        })) ?? null
+      }
+      running={running}
+      error={error}
+      verdict={
+        failed
+          ? { type: "warning", title: NETWORK_TEST_FAILED }
+          : { type: "success", title: "Bağlantın sunucuyla sorunsuz çalışıyor." }
+      }
+      onStart={() => void start()}
+    />
   );
 }
