@@ -11,6 +11,8 @@
 //             one is reported
 //   LEAVING   a deliberate leave is marked expected, and a room's start and end
 //             reach the diagnostics owner
+//   WISHES    what is muted or deafened while a join is under way counts, though
+//             the join began before it (use-audio-controls.ts, WorkspaceShell.tsx)
 //
 //   node scripts/check-voice-session.cjs
 
@@ -64,7 +66,105 @@ const load = async () => {
   }
 };
 
+// use-audio-controls.ts, with as much of React as it needs.
+const loadAudioControls = async () => {
+  const { build } = await import("vite");
+  const outDir = fs.mkdtempSync(path.join(projectRoot, "node_modules", ".cache", "ct-audio-controls-"));
+  const fakes = {
+    react: `export const useState = (...a) => globalThis.__react.useState(...a);
+      export const useRef = (...a) => globalThis.__react.useRef(...a);
+      export const useEffect = (...a) => globalThis.__react.useEffect(...a);
+      export const useCallback = (fn) => fn;`,
+    "@/features/sound-effects": "export const soundEffectManager = { playMicToggle() {}, playHeadphoneToggle() {} };",
+    "../../services": "export default globalThis.__service;",
+    "../../workspace-media-utils":
+      "export const readAudioPreferences = () => ({ defaultMicEnabled: true, defaultHeadphoneEnabled: true });",
+  };
+  try {
+    await build({
+      root: projectRoot,
+      logLevel: "error",
+      configFile: false,
+      publicDir: false,
+      plugins: [
+        {
+          name: "fakes",
+          enforce: "pre",
+          resolveId: (id) => (id in fakes ? `\0${id}` : null),
+          load: (id) => fakes[id.slice(1)] ?? null,
+        },
+      ],
+      build: {
+        outDir,
+        emptyOutDir: true,
+        ssr: true,
+        lib: {
+          entry: path.join(projectRoot, "src/renderer/src/features/workspace/hooks/media/use-audio-controls.ts"),
+          formats: ["es"],
+          fileName: () => "use-audio-controls.mjs",
+        },
+      },
+    });
+    return (await import(pathToFileURL(path.join(outDir, "use-audio-controls.mjs")).href)).useAudioControls;
+  } finally {
+    fs.rmSync(outDir, { recursive: true, force: true });
+  }
+};
+
+const checkWishes = async () => {
+  const declared = [];
+  globalThis.__service = {
+    setLobbyMuted: async ({ muted }) => (declared.push(["muted", muted]), { ok: true }),
+    setLobbyDeafened: async ({ deafened }) => (declared.push(["deafened", deafened]), { ok: true }),
+  };
+  const useAudioControls = await loadAudioControls();
+  const slots = [];
+  let at = 0;
+  const slot = (make) => (slots[at] ??= make(), slots[at++]);
+  globalThis.__react = {
+    useState: (first) => {
+      const own = slot(() => ({ value: typeof first === "function" ? first() : first }));
+      return [own.value, (next) => void (own.value = next)];
+    },
+    useRef: (first) => slot(() => ({ current: first })),
+    useEffect: () => {},
+  };
+  const session = { microphone: null, deafened: null };
+  const parameters = {
+    currentUserId: "me",
+    activeLobbyRef: { current: null },
+    voiceSessionRef: {
+      current: {
+        setMicrophoneEnabled: async (on) => void (session.microphone = on),
+        setDeafened: (on) => void (session.deafened = on),
+      },
+    },
+    setStatus() {},
+    patchLobbyMemberState() {},
+  };
+  const render = () => ((at = 0), useAudioControls(parameters));
+
+  // The join holds on to the render it began in; the user deafens after that.
+  const began = render();
+  began.handleHeadphoneToggle();
+  render();
+  await began.syncLobbyAudioState("room");
+  assert.equal(session.deafened, true, "WISHES: the join undid the deafen");
+  assert.deepEqual(declared, [["muted", true], ["deafened", true]], "WISHES: the others are told the old state");
+  assert.equal(began.micEnabledRef.current, false, "WISHES: the join opens a muted microphone");
+
+  const shell = fs.readFileSync(path.join(projectRoot, "src/renderer/src/app/WorkspaceShell.tsx"), "utf8");
+  const join = shell.slice(shell.indexOf("const performPostJoinSynchronization"), shell.indexOf("// ----- WORKSPACE LOBBIES STATE"));
+  assert.match(
+    join,
+    /requestCredentials\([\s\S]*setMicrophoneEnabled\(micEnabledRef\.current\)/,
+    "WISHES: the join must read the microphone's state after the wait for the credentials",
+  );
+  assert.doesNotMatch(join, /\bmicEnabled\b/, "WISHES: the join must not hold on to a microphone state");
+};
+
 const main = async () => {
+  await checkWishes();
   const { createLiveKitVoice } = await load();
   const told = {};
   const events = new Proxy({}, { get: (_t, name) => (...args) => { told[name] = args; } });
@@ -129,7 +229,7 @@ const main = async () => {
   await voice.connect("room", { provider: "livekit", serverUrl: "ws://x", token: "t" }, request);
   assert.deepEqual(session.connected, ["ws://x", "t", "room", undefined, request]);
 
-  console.log("voice-session self-check passed (members, speaking, stats, leaving, connect)");
+  console.log("voice-session self-check passed (wishes, members, speaking, stats, leaving, connect)");
 };
 
 main().catch((error) => {

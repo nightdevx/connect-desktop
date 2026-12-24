@@ -6,9 +6,14 @@ import type { AudioPreferences } from "../../components/settings/settings-main-p
 import {
   engineDeviceLabel,
   enginePreferencesOf,
+  followEngineDevices,
   migrateToVoiceEngine,
   missingEngineDevices,
+  withEngineDevice,
 } from "../../voice-engine-preferences";
+
+// The engine hears of a device before the browser does.
+const BROWSER_LIST_WAIT_MS = 2_000;
 
 interface VoiceEngineDevicePreferencesOptions {
   audioPreferences: AudioPreferences;
@@ -19,8 +24,9 @@ interface VoiceEngineDevicePreferencesOptions {
 }
 
 /**
- * Carries the browser's device choice over to the engine once, and says when a
- * picked device is unplugged. The choice itself is kept: the engine goes to the
+ * Carries the browser's device choice over to the engine once, keeps the
+ * browser's in line with the engine's from then on, and says when a picked
+ * device is unplugged. The choice itself is kept: the engine goes to the
  * system's device by itself, and back when the picked one returns.
  */
 export function useVoiceEngineDevicePreferences({
@@ -30,7 +36,7 @@ export function useVoiceEngineDevicePreferences({
   audioOutputDevices,
   setStatus,
 }: VoiceEngineDevicePreferencesOptions): void {
-  const { available, devices } = useVoiceEngineDevices();
+  const { available, devices, carrier } = useVoiceEngineDevices();
   const { engine, selectedAudioInputDeviceId, selectedAudioOutputDeviceId } = audioPreferences;
 
   useEffect(() => {
@@ -58,6 +64,46 @@ export function useVoiceEngineDevicePreferences({
     engine,
     selectedAudioInputDeviceId,
     selectedAudioOutputDeviceId,
+    audioInputDevices,
+    audioOutputDevices,
+    audioPreferences,
+    saveAudioPreferences,
+    setStatus,
+  ]);
+
+  useEffect(() => {
+    if (!available || !devices || !engine) {
+      return;
+    }
+    const { preferences, unmatched } = followEngineDevices(
+      audioPreferences,
+      devices,
+      audioInputDevices,
+      audioOutputDevices,
+    );
+    if (preferences !== audioPreferences) {
+      saveAudioPreferences(preferences);
+      return;
+    }
+    if (carrier !== "livekit" || unmatched.length === 0) {
+      return;
+    }
+    // LiveKit uses the system's device here, so the menu has to show that one.
+    const timer = window.setTimeout(() => {
+      saveAudioPreferences(
+        unmatched.reduce(
+          (next, direction) => withEngineDevice(next, direction, null, devices, []),
+          audioPreferences,
+        ),
+      );
+      setStatus("Seçtiğin ses cihazı bulunamadı, sistem varsayılanına geçildi.", "warn");
+    }, BROWSER_LIST_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [
+    available,
+    devices,
+    carrier,
+    engine,
     audioInputDevices,
     audioOutputDevices,
     audioPreferences,

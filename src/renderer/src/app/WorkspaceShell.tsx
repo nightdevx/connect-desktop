@@ -300,7 +300,11 @@ function WorkspaceShell({
     audioPreferences.selectedAudioOutputDeviceId,
   ]);
 
-  const { available: usesVoiceEngine, devices: engineDevices } = useVoiceEngineDevices();
+  const {
+    available: usesVoiceEngine,
+    devices: engineDevices,
+    carrier: voiceCarrier,
+  } = useVoiceEngineDevices();
   useVoiceEngineDevicePreferences({
     audioPreferences,
     saveAudioPreferences,
@@ -320,7 +324,7 @@ function WorkspaceShell({
   // was not being used and the user had no idea why their headset went quiet.
   useEffect(() => {
     // The engine keeps the choice and goes back to it (the hook above says so).
-    if (usesVoiceEngine) {
+    if (voiceCarrier === "ses") {
       return;
     }
 
@@ -354,9 +358,14 @@ function WorkspaceShell({
     }
 
     saveAudioPreferences({ ...audioPreferences, ...patch });
-    setStatus("Seçili ses cihazı çıkarıldı, varsayılan cihaza geçildi.", "warn");
+    // With an engine the hook above says it, and picks the device again by
+    // name once it is back.
+    if (!usesVoiceEngine) {
+      setStatus("Seçili ses cihazı çıkarıldı, varsayılan cihaza geçildi.", "warn");
+    }
   }, [
     usesVoiceEngine,
+    voiceCarrier,
     audioInputDevices,
     audioOutputDevices,
     audioPreferences,
@@ -539,6 +548,7 @@ function WorkspaceShell({
   // ----- MEDIA CONTROLS -----
   const {
     micEnabled,
+    micEnabledRef,
     micLocked,
     setMicEnabled,
     headphoneEnabled,
@@ -801,7 +811,7 @@ function WorkspaceShell({
           if (!credentials) {
             return;
           }
-          await voiceSessionRef.current?.setMicrophoneEnabled(micEnabled);
+          await voiceSessionRef.current?.setMicrophoneEnabled(micEnabledRef.current);
           await voiceSessionRef.current?.connect(lobbyId, credentials, request);
         } catch (error) {
           console.error("[livekit] connect failed:", error);
@@ -820,7 +830,7 @@ function WorkspaceShell({
       ]);
     },
     [
-      micEnabled,
+      micEnabledRef,
       syncLobbyAudioState,
       syncLobbyMediaState,
       setStatus,

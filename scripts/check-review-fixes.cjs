@@ -128,8 +128,8 @@ const main = async () => {
     assert.doesNotMatch(session, /unpublishTrack\([^)]*,\s*false\s*\)/, "R8: tracks are never unpublished without being stopped");
     const from = manager.indexOf("private async leaveRoomFor(");
     assert.ok(from > 0, "leaveRoomFor was not found");
-    const to = manager.indexOf("await this.disconnect(", from);
-    assert.ok(to > from, "the old room is no longer left with this.disconnect() in leaveRoomFor");
+    const to = manager.indexOf("await this.closeRoom(", from);
+    assert.ok(to > from, "the old room is no longer left with this.closeRoom() in leaveRoomFor");
     const switchBlock = manager.slice(from, to);
     assert.match(manager, /leaveRoomFor\(lobbyId, this\.currentLobbyId === lobbyId\)/, "R8: connect() must say whether it is the same room");
     assert.match(switchBlock, /!sameRoom/, "R8: only a switch to ANOTHER room ends them; a rebuild of the same room after a drop is not a room switch");

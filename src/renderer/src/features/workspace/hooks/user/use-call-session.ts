@@ -387,6 +387,7 @@ export const useCallSession = ({
 
     try {
       getSynth().stop();
+      setActiveLobbyId(null);
       voiceSwitchRef.current?.callOver(`call_${callId}`);
       await workspaceService.cancelCall({ callId, targetUserId });
       void workspaceService.sendDirectMessage({
@@ -399,7 +400,7 @@ export const useCallSession = ({
       setCallState(initialCallState);
       setOngoingCall(null);
     }
-  }, [getSynth, setStatus, voiceSwitchRef]);
+  }, [getSynth, setActiveLobbyId, setStatus, voiceSwitchRef]);
 
   /**
    * endActiveCall — two modes:
