@@ -457,7 +457,9 @@ export const useWorkspaceLobbyActions = ({
         lobbyId: leavingLobbyId,
         reason,
       });
-      if (!result.ok) {
+      // A deleted room is a room left: stopping here would keep its voice card
+      // and the microphone, and report a failure about a room that is gone.
+      if (!result.ok && result.error?.code !== "LOBBY_NOT_FOUND") {
         setStatus(
           `Odadan ayrılınamadı: ${getApiErrorMessage(result.error)}`,
           "error",
