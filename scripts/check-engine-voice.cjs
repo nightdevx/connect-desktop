@@ -389,6 +389,18 @@ const main = async () => {
     assert.deepEqual(h.told("onMicrophonePermissionChanged"), [[true], [false]], "MICROPHONE: once per change");
     assert.equal(h.last("onMembersChanged")[0].me.microphone.published, false);
     assert.deepEqual(h.commands("setMuted"), [], "MICROPHONE: the user's wish stays");
+    h.clear();
+    h.emit(roomEvent("a"));
+    assert.equal(h.told("onMicrophoneSwitchedOff").length, 1, "MICROPHONE: taken and given back at once is an admin's switch");
+    assert.equal(h.told("onMicrophonePermissionChanged").length, 0, "MICROPHONE: and no restriction that was lifted");
+    h.emit(roomEvent("a", muted));
+    const later = Date.now() + 2_000;
+    const clock = mock.method(Date, "now", () => later);
+    h.clear();
+    h.emit(roomEvent("a"));
+    clock.mock.restore();
+    assert.equal(h.told("onMicrophoneSwitchedOff").length, 0, "MICROPHONE: a mute that lasted leaves the switch alone");
+    assert.deepEqual(h.told("onMicrophonePermissionChanged"), [[true]]);
 
     const failed = { type: "deviceState", direction: "input", state: "failed", device: null, effects: [], error: "device-busy" };
     h.emit(failed, failed);

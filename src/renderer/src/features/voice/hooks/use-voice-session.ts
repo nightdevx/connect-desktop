@@ -189,6 +189,8 @@ export function useVoiceSession(
 
   // The room this page found its voice in after a reload.
   const [adoptedVoiceRoom, setAdoptedVoiceRoom] = useState<AdoptedVoiceRoom | null>(null);
+  // How often an admin switched the microphone off; its button is the shell's.
+  const [micSwitchedOff, setMicSwitchedOff] = useState(0);
   // What the shell knows about the rooms goes in here, and the way into one
   // comes out; everything else about the session is voiceSessionRef's.
   const voiceSwitchRef = useRef<VoiceSwitch | null>(null);
@@ -270,6 +272,7 @@ export function useVoiceSession(
           allowed ? "ok" : "warn",
         );
       },
+      onMicrophoneSwitchedOff: () => setMicSwitchedOff((times) => times + 1),
       onNoiseSuppressionModeChanged: (mode: ActiveNoiseSuppressionMode) => {
         setActiveNoiseSuppressionMode(mode);
       },
@@ -465,6 +468,7 @@ export function useVoiceSession(
     voiceSessionRef,
     voiceSwitchRef,
     adoptedVoiceRoom,
+    micSwitchedOff,
     voiceMembers,
     liveKitSessionRef,
     remoteParticipantStreams,

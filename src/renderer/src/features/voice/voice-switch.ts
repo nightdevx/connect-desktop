@@ -261,6 +261,9 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
       onMicrophonePermissionChanged: (allowed) => {
         if (heard()) events.onMicrophonePermissionChanged(allowed);
       },
+      onMicrophoneSwitchedOff: () => {
+        if (heard()) events.onMicrophoneSwitchedOff();
+      },
       onNoiseSuppressionModeChanged: (mode) => {
         if (heard()) events.onNoiseSuppressionModeChanged(mode);
       },

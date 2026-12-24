@@ -390,6 +390,7 @@ function WorkspaceShell({
     voiceSessionRef,
     voiceSwitchRef,
     adoptedVoiceRoom,
+    micSwitchedOff,
     voiceMembers,
     liveKitSessionRef,
     remoteParticipantStreams,
@@ -1156,6 +1157,18 @@ function WorkspaceShell({
     setHeadphoneEnabled(adoptedVoiceRoom.headphoneEnabled);
     setActiveLobbyId(adoptedVoiceRoom.roomId);
   }, [adoptedVoiceRoom, setMicEnabled, setHeadphoneEnabled, voiceSessionRef]);
+
+  // Through a ref: the setter is a new one after every change of the microphone,
+  // and as a dependency it would switch off again what the user switched on.
+  const setMicStateRef = useRef(setMicState);
+  useEffect(() => {
+    setMicStateRef.current = setMicState;
+  });
+  useEffect(() => {
+    if (micSwitchedOff > 0) {
+      setMicStateRef.current(false);
+    }
+  }, [micSwitchedOff]);
 
   // ----- LOBBY ACTIONS -----
   const {

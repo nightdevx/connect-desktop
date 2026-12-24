@@ -43,6 +43,9 @@ import type {
 /** A drop the engine repairs sooner is not shown, like a signal blip in LiveKit. */
 const DROP_SHOWN_AFTER_MS = 1_000;
 
+/** The backend switches a microphone off by taking the right to speak and giving it back at once. */
+const SWITCHED_OFF_WITHIN_MS = 2_000;
+
 /** How long expectRoomChange holds, as in stream-manager.ts. */
 const ROOM_CHANGE_WINDOW_MS = 15_000;
 
@@ -109,6 +112,8 @@ class EngineVoiceSession implements EngineVoice {
   private stay: Stay | null = null;
   private unsubscribe: (() => void) | null = null;
   private roomChangeExpectedUntil = 0;
+  /** Since when a moderator has this user's microphone. */
+  private silencedAt: number | null = null;
 
   private readonly wishes: VoiceWishes = {
     micEnabled: false,
@@ -444,7 +449,12 @@ class EngineVoiceSession implements EngineVoice {
     }
     // The first word about it is how the room was entered, not a decision.
     if (couldSpeak !== null && canSpeak !== null && canSpeak !== couldSpeak) {
-      this.events.onMicrophonePermissionChanged(canSpeak);
+      if (canSpeak && this.silencedAt !== null && Date.now() - this.silencedAt < SWITCHED_OFF_WITHIN_MS) {
+        this.events.onMicrophoneSwitchedOff();
+      } else {
+        this.events.onMicrophonePermissionChanged(canSpeak);
+      }
+      this.silencedAt = canSpeak ? null : Date.now();
     }
 
     this.publishMembers();

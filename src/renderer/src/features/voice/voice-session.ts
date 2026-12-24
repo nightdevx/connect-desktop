@@ -133,6 +133,8 @@ export interface VoiceSessionEvents {
   onConnectionQualityChanged(userId: string, quality: VoiceConnectionQuality): void;
   /** A moderator took this user's microphone away, or gave it back. */
   onMicrophonePermissionChanged(allowed: boolean): void;
+  /** An admin switched this user's microphone off; the user may switch it on again. */
+  onMicrophoneSwitchedOff(): void;
   onNoiseSuppressionModeChanged(mode: ActiveNoiseSuppressionMode): void;
   onStats(stats: VoiceStats): void;
   onWarning(message: string): void;
