@@ -1279,7 +1279,8 @@ export interface DesktopApi {
     disconnectMedia: (payload: { userId: string }) => Promise<DesktopResult<{ disconnected: boolean }>>;
     forceTrackOff: (payload: { userId: string; kind: "camera" | "screen" | "microphone"; reason?: string }) => Promise<DesktopResult<{ stopped: boolean }>>;
     liveMedia: () => Promise<DesktopResult<{ publishers: AdminLivePublisher[] }>>;
-    mediaHealth: () => Promise<DesktopResult<{ health: AdminMediaHealth }>>;
+    /** `voice` is the own voice server's; a server older than it sends none. */
+    mediaHealth: () => Promise<DesktopResult<{ health: AdminMediaHealth; voice?: AdminMediaHealth }>>;
     closeTable: (payload: { tableId: string }) => Promise<DesktopResult<{ closed: boolean }>>;
     removeTablePlayer: (payload: { tableId: string; userId: string }) => Promise<DesktopResult<{ removed: boolean }>>;
     deleteScore: (payload: { game: string; userId: string }) => Promise<DesktopResult<{ deleted: boolean }>>;

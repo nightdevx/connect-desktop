@@ -24,7 +24,8 @@ import {
   type AdminStat,
 } from "./admin-primitives";
 
-// LiveKit's own view of the calls, read from its /metrics by the backend. The
+// LiveKit's own view of the calls, read from its /metrics by the backend, and
+// the own voice server's in the same shape where there is one. The
 // client-side diagnostics say what one person's machine saw; this says what the
 // server saw for everyone, which is the only place "is it the server or is it
 // them" can be answered.
@@ -39,6 +40,19 @@ const WINDOW_LABELS: Record<WindowLabel, string> = {
   "1h": "Son 1 saat",
   "24h": "Son 24 saat",
   sinceStart: "LiveKit açılışından beri",
+};
+
+type Server = "livekit" | "ses";
+
+const SERVER_OPTIONS: { value: Server; label: string }[] = [
+  { value: "livekit", label: "LiveKit" },
+  { value: "ses", label: "Ses sunucusu" },
+];
+
+const DESCRIPTIONS: Record<Server, string> = {
+  livekit:
+    "LiveKit'in kendi ölçümleri: mikrofonların iki yöndeki kaybı, gecikmesi ve titreşimi, katılımların ve bağlantıların ne kadarının başarılı olduğu. 30 saniyede bir yenilenir.",
+  ses: "Ses sunucusunun kendi ölçümleri: mikrofonların iki yöndeki kaybı ve gecikmesi, oturumların ne kadar sürede kurulduğu. 30 saniyede bir yenilenir.",
 };
 
 const formatPercent = (share: number | null | undefined): string => {
@@ -121,7 +135,13 @@ const joinTone = (rate: number | null): Tone => {
   return rate >= 0.85 ? "amber" : "red";
 };
 
-const buildHeadline = (health: AdminMediaHealth, window: AdminMediaHealthWindow): AdminStat[] => [
+// The own voice server does not measure everything LiveKit does; what it never
+// counted is left out rather than shown as zero or a dash.
+const buildHeadline = (
+  health: AdminMediaHealth,
+  window: AdminMediaHealthWindow,
+  server: Server,
+): AdminStat[] => [
   {
     tone: lossTone(window.upload.lossPercent.over["1"] ?? null),
     label: "Kayıplı ses (yükleme)",
@@ -136,18 +156,25 @@ const buildHeadline = (health: AdminMediaHealth, window: AdminMediaHealthWindow)
     hint: "Sunucudan istemcilere giden mikrofon örneklerinin %1'den fazla kayıp yaşayanları",
     icon: <CloudDownloadOutlined />,
   },
-  {
-    tone: joinTone(window.joins.rate),
-    label: "Medyaya ulaşan katılım",
-    value: formatPercent(window.joins.rate),
-    hint: "Sunucuya bağlanan oturumların sesi gerçekten bağlananları",
-    icon: <ApiOutlined />,
-  },
+  ...(server === "livekit" || window.joins.attempts > 0
+    ? [
+        {
+          tone: joinTone(window.joins.rate),
+          label: "Medyaya ulaşan katılım",
+          value: formatPercent(window.joins.rate),
+          hint: "Sunucuya bağlanan oturumların sesi gerçekten bağlananları",
+          icon: <ApiOutlined />,
+        },
+      ]
+    : []),
   {
     tone: "blue",
     label: "Şu an",
     value: `${health.rooms ?? "—"} oda · ${health.participants ?? "—"} kişi`,
-    hint: "LiveKit'in açık oda ve katılımcı sayısı",
+    hint:
+      server === "ses"
+        ? "Ses sunucusundaki açık oda ve kişi sayısı"
+        : "LiveKit'in açık oda ve katılımcı sayısı",
     icon: <TeamOutlined />,
   },
 ];
@@ -159,7 +186,7 @@ interface DirectionRow {
   download: string;
 }
 
-const buildDirectionRows = (window: AdminMediaHealthWindow): DirectionRow[] => [
+const buildDirectionRows = (window: AdminMediaHealthWindow, server: Server): DirectionRow[] => [
   {
     key: "loss",
     metric: "Paket kaybı",
@@ -172,16 +199,24 @@ const buildDirectionRows = (window: AdminMediaHealthWindow): DirectionRow[] => [
     upload: describeDist(window.upload.rttMs, "ms", "200", ">200 ms", false),
     download: describeDist(window.download.rttMs, "ms", "200", ">200 ms", false),
   },
-  {
-    key: "jitter",
-    metric: "Titreşim (jitter)",
-    upload: describeDist(window.upload.jitterMs, "ms", "30", ">30 ms", false),
-    download: describeDist(window.download.jitterMs, "ms", "30", ">30 ms", false),
-  },
+  ...(server === "livekit" || window.upload.jitterMs.samples + window.download.jitterMs.samples > 0
+    ? [
+        {
+          key: "jitter",
+          metric: "Titreşim (jitter)",
+          upload: describeDist(window.upload.jitterMs, "ms", "30", ">30 ms", false),
+          download: describeDist(window.download.jitterMs, "ms", "30", ">30 ms", false),
+        },
+      ]
+    : []),
 ];
 
 export default function AdminMediaHealth() {
-  const [health, setHealth] = useState<AdminMediaHealth | null>(null);
+  const [reports, setReports] = useState<{
+    health: AdminMediaHealth;
+    voice?: AdminMediaHealth;
+  } | null>(null);
+  const [chosenServer, setChosenServer] = useState<Server>("livekit");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
@@ -193,7 +228,7 @@ export default function AdminMediaHealth() {
         adminService.ops.mediaHealth(),
         "Sunucu medya ölçümleri alınamadı",
       );
-      setHealth(data.health);
+      setReports(data);
       setRefreshedAt(new Date());
       setError(null);
     } catch (err) {
@@ -209,12 +244,17 @@ export default function AdminMediaHealth() {
     return () => window.clearInterval(interval);
   }, [load]);
 
+  const voice = reports?.voice?.configured ? reports.voice : null;
+  const server: Server = voice ? chosenServer : "livekit";
+  const health = server === "ses" ? voice : (reports?.health ?? null);
+  const serverName = server === "ses" ? "Ses sunucusu" : "LiveKit";
+
   if (loading && !health) {
     return (
       <div className="ct-admin-page">
         <AdminPageHeader
           title="Medya Sağlığı"
-          description="LiveKit'in kendi ölçümleri: mikrofonların iki yöndeki kaybı, gecikmesi ve titreşimi, katılımların ve bağlantıların ne kadarının başarılı olduğu. 30 saniyede bir yenilenir."
+          description={DESCRIPTIONS.livekit}
         />
         <div className="ct-admin-center-state">
           <Spin size="large" />
@@ -225,12 +265,16 @@ export default function AdminMediaHealth() {
   }
 
   const current = health?.windows.find((entry) => entry.label === selected) ?? null;
+  const measured = health?.configured && !health.error ? current : null;
+  const showJoins = server === "livekit" || (measured?.joins.attempts ?? 0) > 0;
+  const showSubscriptions = server === "livekit" || (measured?.subscriptions.attempts ?? 0) > 0;
+  const showQuality = server === "livekit" || (measured?.quality.samples ?? 0) > 0;
 
   return (
     <div className="ct-admin-page">
       <AdminPageHeader
         title="Medya Sağlığı"
-        description="LiveKit'in kendi ölçümleri: mikrofonların iki yöndeki kaybı, gecikmesi ve titreşimi, katılımların ve bağlantıların ne kadarının başarılı olduğu. 30 saniyede bir yenilenir."
+        description={DESCRIPTIONS[server]}
         actions={
           <>
             <AdminRefreshedAt at={refreshedAt} failed={Boolean(error)} />
@@ -243,6 +287,18 @@ export default function AdminMediaHealth() {
 
       {error && !health ? (
         <Alert className="ct-alert" type="error" showIcon title="Hata" description={error} />
+      ) : null}
+
+      {voice ? (
+        <div className="ct-admin-window-bar">
+          <Segmented<Server>
+            value={server}
+            onChange={setChosenServer}
+            className="ct-segmented-premium"
+            options={SERVER_OPTIONS}
+            aria-label="Sunucu"
+          />
+        </div>
       ) : null}
 
       {health && !health.configured ? (
@@ -260,7 +316,7 @@ export default function AdminMediaHealth() {
           className="ct-alert"
           type="warning"
           showIcon
-          title="LiveKit ölçümlerine ulaşılamadı"
+          title={`${serverName} ölçümlerine ulaşılamadı`}
           description={health.error}
         />
       ) : null}
@@ -276,7 +332,11 @@ export default function AdminMediaHealth() {
               options={(Object.keys(WINDOW_LABELS) as WindowLabel[]).map((label) => ({
                 label: WINDOW_LABELS[label],
                 value: label,
-              }))}
+              })).map((option) =>
+                server === "ses" && option.value === "sinceStart"
+                  ? { ...option, label: "Açılışından beri" }
+                  : option,
+              )}
             />
             <span className="ct-admin-note">
               {current.partial
@@ -287,7 +347,7 @@ export default function AdminMediaHealth() {
             </span>
           </div>
 
-          <AdminStatGrid stats={buildHeadline(health, current)} />
+          <AdminStatGrid stats={buildHeadline(health, current, server)} />
 
           <AdminSection
             title="Mikrofon sesi, yön yön"
@@ -296,7 +356,7 @@ export default function AdminMediaHealth() {
             flush
           >
             <Table<DirectionRow>
-              dataSource={buildDirectionRows(current)}
+              dataSource={buildDirectionRows(current, server)}
               rowKey="key"
               pagination={false}
               size="small"
@@ -310,17 +370,21 @@ export default function AdminMediaHealth() {
             />
           </AdminSection>
 
-          <div className="ct-admin-grid-halves">
+          <div className={showQuality ? "ct-admin-grid-halves" : undefined}>
             <AdminSection title="Bağlantılar" icon={<ApiOutlined />}>
               <div className="ct-admin-kv-grid">
-                <div className="ct-admin-kv">
-                  <span>Sinyalden medyaya</span>
-                  <strong>{formatRatio(current.joins)}</strong>
-                </div>
-                <div className="ct-admin-kv">
-                  <span>Abonelikler</span>
-                  <strong>{formatRatio(current.subscriptions)}</strong>
-                </div>
+                {showJoins ? (
+                  <div className="ct-admin-kv">
+                    <span>Sinyalden medyaya</span>
+                    <strong>{formatRatio(current.joins)}</strong>
+                  </div>
+                ) : null}
+                {showSubscriptions ? (
+                  <div className="ct-admin-kv">
+                    <span>Abonelikler</span>
+                    <strong>{formatRatio(current.subscriptions)}</strong>
+                  </div>
+                ) : null}
                 <div className="ct-admin-kv">
                   <span>Oturum kurulumu (p50 / p95)</span>
                   <strong>
@@ -337,32 +401,36 @@ export default function AdminMediaHealth() {
               </div>
             </AdminSection>
 
-            <AdminSection title="LiveKit kalite puanı" icon={<TeamOutlined />}>
-              <div className="ct-admin-kv-grid">
-                <div className="ct-admin-kv">
-                  <span>Mükemmel</span>
-                  <strong>{formatPercent(current.quality.excellent)}</strong>
+            {showQuality ? (
+              <AdminSection title="LiveKit kalite puanı" icon={<TeamOutlined />}>
+                <div className="ct-admin-kv-grid">
+                  <div className="ct-admin-kv">
+                    <span>Mükemmel</span>
+                    <strong>{formatPercent(current.quality.excellent)}</strong>
+                  </div>
+                  <div className="ct-admin-kv">
+                    <span>İyi</span>
+                    <strong>{formatPercent(current.quality.good)}</strong>
+                  </div>
+                  <div className="ct-admin-kv">
+                    <span>Zayıf</span>
+                    <strong>{formatPercent(current.quality.poor)}</strong>
+                  </div>
+                  <div className="ct-admin-kv">
+                    <span>Kopuk</span>
+                    <strong>{formatPercent(current.quality.lost)}</strong>
+                  </div>
                 </div>
-                <div className="ct-admin-kv">
-                  <span>İyi</span>
-                  <strong>{formatPercent(current.quality.good)}</strong>
-                </div>
-                <div className="ct-admin-kv">
-                  <span>Zayıf</span>
-                  <strong>{formatPercent(current.quality.poor)}</strong>
-                </div>
-                <div className="ct-admin-kv">
-                  <span>Kopuk</span>
-                  <strong>{formatPercent(current.quality.lost)}</strong>
-                </div>
-              </div>
-            </AdminSection>
+              </AdminSection>
+            ) : null}
           </div>
 
-          <p className="ct-admin-note">
-            Tıkanıklık (CONGESTED) ve kısa ICE bağlantısı sayıları LiveKit'in ölçüm çıktısında yok; yalnız sunucu logunda görünür.
-            {current.ice.length === 0 ? " ICE oranları LiveKit 1.13 ile gelir." : ""}
-          </p>
+          {server === "livekit" ? (
+            <p className="ct-admin-note">
+              Tıkanıklık (CONGESTED) ve kısa ICE bağlantısı sayıları LiveKit'in ölçüm çıktısında yok; yalnız sunucu logunda görünür.
+              {current.ice.length === 0 ? " ICE oranları LiveKit 1.13 ile gelir." : ""}
+            </p>
+          ) : null}
         </>
       ) : null}
     </div>
