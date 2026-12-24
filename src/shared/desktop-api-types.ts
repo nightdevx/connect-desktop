@@ -87,6 +87,7 @@ import type {
   ScreenEngineDecodeCapsPayload,
   ScreenEngineSelfPreviewPayload,
 } from "./screen-engine-bridge";
+import type { LiveKitTokenPayload } from "./livekit-contracts";
 import type {
   MediaSession,
   MediaSessionRequest,
@@ -192,21 +193,7 @@ export interface ScreenCaptureSourceDescriptor {
 
 
 
-export interface LiveKitIceServer {
-  urls: string[];
-  username?: string;
-  credential?: string;
-}
-
-export interface LiveKitTokenPayload {
-  serverUrl: string;
-  room: string;
-  identity: string;
-  name: string;
-  token: string;
-  expiresAt: string;
-  iceServers?: LiveKitIceServer[];
-}
+export type { LiveKitIceServer, LiveKitTokenPayload } from "./livekit-contracts";
 
 // The lobby list is rebuilt from each snapshot, so this must carry everything
 // LobbyDescriptor has. It used to omit the lock/password/allow-list fields,
