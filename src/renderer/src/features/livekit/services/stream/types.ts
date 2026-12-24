@@ -2,7 +2,7 @@ import { type ActiveNoiseSuppressionMode } from "../mic";
 import type { NoiseSuppressionPreset } from "@/features/voice-processing";
 import type { MediaStatsSnapshot } from "./stats-collector";
 import type { ScreenWatcherMap } from "./screen-watchers";
-import type { CallEncryptionState } from "./call-e2ee";
+import type { CallEncryptionState, CallKeys } from "./call-keys";
 import type { MediaDiagnosticsClient } from "@shared/media-diagnostics";
 
 export type ScreenShareMode = "slides" | "motion";
@@ -156,6 +156,8 @@ export interface LiveKitStreamManagerCallbacks {
    * or null when the session left the call room.
    */
   onCallEncryptionChanged?: (state: CallEncryptionState | null) => void;
+  /** Asked for a call room: the call's keys if somebody else holds them, else the session makes its own. */
+  sharedCallKeys?: (lobbyId: string) => CallKeys | null;
   onRemoteStreamsChanged?: (media: ParticipantMediaMap) => void;
   onConnectionStateChanged?: (
     status: LiveKitConnectionStatus,
