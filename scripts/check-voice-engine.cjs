@@ -44,7 +44,8 @@ Module._load = function (request, ...rest) {
 const dist = path.join(__dirname, "..", "dist/main");
 const { JOIN_WAIT_MS, setVoiceEngine, waitForVoiceEngine } = require(path.join(dist, "ses-engine/voice-engine.js"));
 const { VoiceControl } = require(path.join(dist, "ses-engine/voice-control.js"));
-const { DesktopApiError, getClientFeatures } = require(path.join(dist, "clients/base-client.js"));
+const { BaseClient, DesktopApiError, getClientFeatures } = require(path.join(dist, "clients/base-client.js"));
+const { MediaClient } = require(path.join(dist, "clients/media-client.js"));
 const { registerVoiceEngineHandlers } = require(path.join(dist, "ipc/handlers/voice-engine-handlers.js"));
 const { requestMediaSession } = require(path.join(dist, "ses-engine/request-session.js"));
 const context = require(path.join(dist, "ipc/context.js"));
@@ -541,8 +542,27 @@ const cases = {
     ]);
     const back = (await ask("voice-engine-attach", undefined, second)).data;
     assert.deepEqual([back.room, back.muted, back.connection.state], [room("r1"), true, "joined"]);
+    // a call is over with its page, as on LiveKit, and its key is not used again
+    await t.enter(room("c1", "call"));
+    await ask("voice-engine-command", { type: "setE2eeKey", key: `${"A".repeat(43)}=` });
+    second.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+    await waitFor(() => t.commands("leave").length === 1, "the leave when the call's page reloaded");
+    assert.equal((await ask("voice-engine-attach", undefined, second)).data.room, null);
+    await t.enter(room("r1"));
     second.emit("destroyed");
-    await waitFor(() => t.commands("leave").length === 1, "the leave when the window closed");
+    await waitFor(() => t.commands("leave").length === 2, "the leave when the window closed");
+
+    // the backend decides a call's system by what its two requests say
+    respond = (url, init) => {
+      requests.push({ path: new URL(url).pathname, features: init.headers["X-Connect-Features"] });
+      return json({});
+    };
+    const media = new MediaClient(new BaseClient("http://backend.invalid"));
+    await media.initiateCall("token", "u2");
+    await media.acceptCall("token", "c1", "u1");
+    assert.deepEqual(requests.slice(-2), ["initiate", "accept"].map((name) => (
+      { path: `/media/livekit/call/${name}`, features: "guilds,staff-view,ses-1" }
+    )));
 
     const said = JSON.stringify([answers, first.got, second.got, t.events]);
     assert.ok(!said.includes("SECRET"), "a ticket reached the page");
