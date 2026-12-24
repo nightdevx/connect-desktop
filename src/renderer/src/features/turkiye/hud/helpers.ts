@@ -17,7 +17,7 @@ export const pawnOf = (seat: number) => TURKIYE_PAWNS[seat % TURKIYE_PAWNS.lengt
 
 /** White on the orange seat is 2.7:1, so that one seat gets dark marks. */
 export const seatInk = (seat: number): string =>
-  pawnOf(seat).id === "tramvay" ? "var(--tt-ink)" : "#fff";
+  pawnOf(seat).id === "esnaf" ? "var(--tt-ink)" : "#fff";
 
 export const nameOf = (table: MinigameTable, mySeat: number, seat: number): string =>
   seat === mySeat ? "Sen" : (table.players[seat]?.username ?? "Oyuncu");

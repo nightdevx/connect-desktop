@@ -247,14 +247,14 @@ export const turkiyeMove = {
   cancel: (offer: number) => `cancel:${offer}`,
 } as const;
 
-/** Pawn and colour by seat order. */
+/** Character and colour by seat order. */
 export const TURKIYE_PAWNS = [
-  { id: "cay", name: "Çay bardağı", color: "#d8343f" },
-  { id: "simit", name: "Simit", color: "#2467d6" },
-  { id: "tramvay", name: "Tramvay", color: "#e08a00" },
-  { id: "nazar", name: "Nazar boncuğu", color: "#7443c8" },
-  { id: "kedi", name: "Kedi", color: "#0d8f83" },
-  { id: "cezve", name: "Cezve", color: "#3a4250" },
+  { id: "patron", name: "Patron", color: "#d8343f" },
+  { id: "muteahhit", name: "Müteahhit", color: "#2467d6" },
+  { id: "esnaf", name: "Esnaf", color: "#e08a00" },
+  { id: "girisimci", name: "Girişimci", color: "#7443c8" },
+  { id: "emlakci", name: "Emlakçı", color: "#0d8f83" },
+  { id: "mudur", name: "Genel müdür", color: "#3a4250" },
 ] as const;
 
 /** One flat colour per region, for the tile strip, the map and the cards. */
