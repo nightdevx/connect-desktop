@@ -106,18 +106,18 @@ const main = async () => {
         echo: "auto",
         windowsProcessing: [],
       },
-      lost: false,
+      lost: [],
     },
     "MIGRATION: Chromium's USB and Bluetooth endings are not part of the name",
   );
   assert.equal(migrate({ echoCancellationEnabled: false }).engine.echo, "off", "MIGRATION: echo");
   for (const id of ["b-gone", "b-twin"]) {
     const { engine, lost } = migrate({ selectedAudioInputDeviceId: id });
-    assert.deepEqual([engine.inputDeviceId, lost], [null, true], `MIGRATION: ${id} is not certain`);
+    assert.deepEqual([engine.inputDeviceId, lost], [null, ["input"]], `MIGRATION: ${id} is not certain`);
   }
   for (const id of [null, "default", "communications"]) {
     const { engine, lost } = migrate({ selectedAudioInputDeviceId: id });
-    assert.deepEqual([engine.inputDeviceId, lost], [null, false], `MIGRATION: ${id} is the system's`);
+    assert.deepEqual([engine.inputDeviceId, lost], [null, []], `MIGRATION: ${id} is the system's`);
   }
 
   assert.equal(m.readVoiceEnginePreferences(undefined), undefined, "not migrated yet");

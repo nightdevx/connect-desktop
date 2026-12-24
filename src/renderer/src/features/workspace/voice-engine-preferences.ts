@@ -63,16 +63,17 @@ const isVirtual = (deviceId: string): boolean =>
 
 /**
  * The engine's preferences on its first use: the devices picked in the browser
- * found by name. `lost`: a picked one was not found, so it is the system's now.
+ * found by name. `lost`: where a picked one was not found, so it is the system's now.
  */
 export const migrateToVoiceEngine = (
   preferences: AudioPreferences,
   browserInputs: readonly BrowserDevice[],
   browserOutputs: readonly BrowserDevice[],
   devices: EngineDevices,
-): { engine: VoiceEnginePreferences; lost: boolean } => {
-  let lost = false;
+): { engine: VoiceEnginePreferences; lost: AudioDirection[] } => {
+  const lost: AudioDirection[] = [];
   const match = (
+    direction: AudioDirection,
     selectedId: string | null,
     browserDevices: readonly BrowserDevice[],
     engineDevices: readonly VoiceDevice[],
@@ -82,13 +83,13 @@ export const migrateToVoiceEngine = (
     }
     const label = browserDevices.find((device) => device.deviceId === selectedId)?.label ?? "";
     const id = byName(label, engineDevices, (device) => device.name)?.id ?? null;
-    lost ||= id === null;
+    if (id === null) lost.push(direction);
     return id;
   };
   const engine: VoiceEnginePreferences = {
     ...DEFAULT_VOICE_ENGINE_PREFERENCES,
-    inputDeviceId: match(preferences.selectedAudioInputDeviceId, browserInputs, devices.inputs),
-    outputDeviceId: match(preferences.selectedAudioOutputDeviceId, browserOutputs, devices.outputs),
+    inputDeviceId: match("input", preferences.selectedAudioInputDeviceId, browserInputs, devices.inputs),
+    outputDeviceId: match("output", preferences.selectedAudioOutputDeviceId, browserOutputs, devices.outputs),
     echo: preferences.echoCancellationEnabled ? "auto" : "off",
   };
   return { engine, lost };

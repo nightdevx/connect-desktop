@@ -54,8 +54,14 @@ export function useVoiceEngineDevicePreferences({
       audioOutputDevices,
       devices,
     );
-    saveAudioPreferences({ ...audioPreferences, engine: migrated.engine });
-    if (migrated.lost) {
+    saveAudioPreferences({
+      ...audioPreferences,
+      engine: migrated.engine,
+      // The menu shows the engine's pick: LiveKit must not stay on another device.
+      ...(migrated.lost.includes("input") && { selectedAudioInputDeviceId: null }),
+      ...(migrated.lost.includes("output") && { selectedAudioOutputDeviceId: null }),
+    });
+    if (migrated.lost.length > 0) {
       setStatus("Seçtiğin ses cihazı bulunamadı, sistem varsayılanına geçildi.", "warn");
     }
   }, [
