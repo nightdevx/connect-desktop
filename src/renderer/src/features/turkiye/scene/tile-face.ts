@@ -169,7 +169,7 @@ function textArea(rect: TileRect, inner: number): { x: number; y: number; w: num
   const cut = inner * PX;
   // A pawn on a side tile stands beside the text, so the text keeps clear of it.
   const gap = 0.04 * PX;
-  const outer = (rect.side === "left" || rect.side === "right" ? 0.36 : BAND) * PX;
+  const outer = (rect.side === "left" || rect.side === "right" ? 0.32 : BAND) * PX;
   switch (rect.side) {
     case "front": return { x: 0, y: cut, w, h: h - cut - outer };
     case "back": return { x: 0, y: outer, w, h: h - cut - outer };

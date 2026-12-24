@@ -140,7 +140,8 @@ export class BoardView {
     const [canvas, g] = canvas2d(1024, 130);
     g.fillStyle = "#f3d58c";
     g.letterSpacing = "14px";
-    writeLine(g, "TÜRKİYE TURU", 512, 66, 1000, 104);
+    // It stands upright below the camera, which flattens it.
+    writeLine(g, "TÜRKİYE TURU", 512, 66, 1000, 78, 1.5);
     const mesh = new Mesh(
       new PlaneGeometry(2.6, 0.33),
       new MeshBasicMaterial({ map: canvasTexture(canvas, this.shared.anisotropy), transparent: true }),
