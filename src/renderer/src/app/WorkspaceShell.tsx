@@ -9,7 +9,12 @@ import type { UserRole } from "@shared/auth-contracts";
 import { AdminPanel } from "@/features/admin";
 import { isAdminRole } from "@/features/auth";
 import { physicalOutputId, pickPlaybackDevice } from "@/features/livekit";
-import { useVoiceSession, voiceConnectRequest, type VoiceConnectRequest } from "@/features/voice";
+import {
+  useVoiceEngineDevices,
+  useVoiceSession,
+  voiceConnectRequest,
+  type VoiceConnectRequest,
+} from "@/features/voice";
 import {
   ScreenShareModal,
   useScreenShareQualityOptions,
@@ -29,6 +34,7 @@ import {
   useFriends,
   useLobbyRoom,
   useLobbyUnread,
+  useAudioDeviceChoices,
   useMediaDevices,
   useBackendRecovery,
   useNetworkReconnect,
@@ -38,6 +44,7 @@ import {
   useRoomTransitions,
   useRosterAvatars,
   useScreenSubscriptions,
+  useVoiceEngineDevicePreferences,
   useVoiceHotkeys,
   useWorkspaceAudioCues,
   useWorkspaceLobbies,
@@ -47,6 +54,7 @@ import {
   useWorkspaceUsers,
   OdakFriendsPage,
   OdakRail,
+  withEngineDevice,
   workspaceService,
   type AudioPreferences,
   type LobbyTransitionState,
@@ -292,11 +300,30 @@ function WorkspaceShell({
     audioPreferences.selectedAudioOutputDeviceId,
   ]);
 
+  const { available: usesVoiceEngine, devices: engineDevices } = useVoiceEngineDevices();
+  useVoiceEngineDevicePreferences({
+    audioPreferences,
+    saveAudioPreferences,
+    audioInputDevices,
+    audioOutputDevices,
+    setStatus,
+  });
+  const audioDeviceChoices = useAudioDeviceChoices(
+    audioPreferences,
+    audioInputDevices,
+    audioOutputDevices,
+  );
+
   // An unplugged device must not stay selected. The capture path already falls
   // back to the default microphone on its own, but the stored preference kept
   // pointing at the missing device — so the settings UI showed a device that
   // was not being used and the user had no idea why their headset went quiet.
   useEffect(() => {
+    // The engine keeps the choice and goes back to it (the hook above says so).
+    if (usesVoiceEngine) {
+      return;
+    }
+
     // Before permission is granted, enumerateDevices returns entries with blank
     // ids. Treating that as "device gone" would wipe the preference on startup.
     const hasResolvedIds = (devices: MediaDeviceInfo[]): boolean =>
@@ -329,6 +356,7 @@ function WorkspaceShell({
     saveAudioPreferences({ ...audioPreferences, ...patch });
     setStatus("Seçili ses cihazı çıkarıldı, varsayılan cihaza geçildi.", "warn");
   }, [
+    usesVoiceEngine,
     audioInputDevices,
     audioOutputDevices,
     audioPreferences,
@@ -1372,18 +1400,20 @@ function WorkspaceShell({
 
   const handleSelectAudioInputDevice = (deviceId: string | null): void => {
     console.log(`[WorkspaceShell] Mikrofon cihazı değiştiriliyor: ${deviceId ?? "Varsayılan"}`);
-    saveAudioPreferences({
-      ...audioPreferences,
-      selectedAudioInputDeviceId: deviceId,
-    });
+    saveAudioPreferences(
+      usesVoiceEngine
+        ? withEngineDevice(audioPreferences, "input", deviceId, engineDevices, audioInputDevices)
+        : { ...audioPreferences, selectedAudioInputDeviceId: deviceId },
+    );
   };
 
   const handleSelectAudioOutputDevice = (deviceId: string | null): void => {
     console.log(`[WorkspaceShell] Ses çıkış cihazı değiştiriliyor: ${deviceId ?? "Varsayılan"}`);
-    saveAudioPreferences({
-      ...audioPreferences,
-      selectedAudioOutputDeviceId: deviceId,
-    });
+    saveAudioPreferences(
+      usesVoiceEngine
+        ? withEngineDevice(audioPreferences, "output", deviceId, engineDevices, audioOutputDevices)
+        : { ...audioPreferences, selectedAudioOutputDeviceId: deviceId },
+    );
   };
 
   const handleToggleEnhancedNoiseSuppression = (): void => {
@@ -1507,12 +1537,7 @@ function WorkspaceShell({
       screenShareEnabled={screenEnabled}
       cameraEnabled={cameraEnabled}
       mediaAudience={mediaAudience?.live}
-      audioInputDevices={audioInputDevices}
-      audioOutputDevices={audioOutputDevices}
-      selectedAudioInputDeviceId={audioPreferences.selectedAudioInputDeviceId}
-      selectedAudioOutputDeviceId={
-        audioPreferences.selectedAudioOutputDeviceId
-      }
+      {...audioDeviceChoices}
       onSelectAudioInputDevice={handleSelectAudioInputDevice}
       onSelectAudioOutputDevice={handleSelectAudioOutputDevice}
       onToggleMic={handleMicToggle}
@@ -1673,6 +1698,7 @@ function WorkspaceShell({
             audioPreferences={audioPreferences}
             audioInputDevices={audioInputDevices}
             audioOutputDevices={audioOutputDevices}
+            audioDeviceChoices={audioDeviceChoices}
             streamPreferences={streamPreferences}
             onSaveCameraPreferences={saveCameraPreferences}
             onSaveAudioPreferences={saveAudioPreferences}
