@@ -7,7 +7,6 @@ import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import {
   canBuild,
   clockSeconds,
-  heldOfKind,
   money,
   nameOf,
   raisable,
@@ -168,7 +167,7 @@ function offerOf(props: Props): Offer | null {
       };
     case "die": {
       const owner = board.tiles[me.pos]!.owner;
-      const both = heldOfKind(board, "utility", owner) > 1;
+      const both = R.tiles.every((t) => t.kind !== "utility" || board.tiles[t.id]!.owner === owner);
       const factor = R.utilityFactor[both ? 1 : 0]!;
       return {
         title: place.name,
