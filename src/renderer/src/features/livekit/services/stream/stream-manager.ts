@@ -3,6 +3,7 @@ import {
   RoomEvent,
   ConnectionState,
   DisconnectReason,
+  Track,
   type RoomOptions,
 } from "livekit-client";
 import { logLiveKitDebug } from "@/services/debug-log";
@@ -695,7 +696,15 @@ export class LiveKitMediaSession {
     // Always close the room this call was asked to close, even if it is no
     // longer the current one — otherwise the old socket leaks.
     if (room) {
-      await room.disconnect();
+      // Closing a room stops every track it published. In a rebuild of the same
+      // room the camera and the share go on in the next one, so only the
+      // microphone ends here; that one is captured anew.
+      if (rebuildingSameLobby) {
+        room.localParticipant.trackPublications.forEach(({ source, track }) => {
+          if (source === Track.Source.Microphone) track?.stop();
+        });
+      }
+      await room.disconnect(!rebuildingSameLobby);
     }
 
     // Everything below is shared state (the local audio graph, the microphone
