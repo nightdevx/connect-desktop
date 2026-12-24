@@ -545,6 +545,10 @@ export type UserDirectoryStreamEvent =
         // ever used where an empty one is already the seeded-row case.
         callerUsername?: string;
         targetUserId: string;
+        // On call-accepted: the system that carries the call's voice. The
+        // caller joined before the answer and may be on the other one.
+        voiceProvider?: string;
+        voiceEpoch?: number;
       };
       at?: string;
     }

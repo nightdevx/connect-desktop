@@ -463,6 +463,7 @@ function WorkspaceShell({
     currentUsername,
     setActiveLobbyId,
     setStatus,
+    voiceSwitchRef,
   });
 
   const {

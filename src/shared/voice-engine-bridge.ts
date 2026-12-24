@@ -57,6 +57,8 @@ export const VOICE_ATTRIBUTE = {
   muted: "muted",
   /** "1" from just before a camera is published until it is off. */
   camera: "ct.camera",
+  /** The same for an old-style screen share, in a 1:1 call only: a room has its roster for that. */
+  screen: "ct.screen",
 } as const;
 
 /** What the page may tell the engine itself; everything else goes through main. */

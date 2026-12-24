@@ -1,4 +1,5 @@
 export * from "./voice-session";
+export type { VoiceSwitch } from "./voice-switch";
 export { createEngineVoice, type EngineVoice } from "./engine-voice";
 export { liveKitConnectRequest as voiceConnectRequest } from "@/features/livekit";
 export * from "./hooks/use-voice-session";
