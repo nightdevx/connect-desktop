@@ -288,9 +288,12 @@ export function useVoiceSession(
       // Moving rooms used to be written into the running session as
       // "lobby-changed" — but the teardown had already ended that session, so
       // the marker and everything the new room did after it were lost.
-      onRoomStarted: (roomId, client) => {
+      onRoomStarted: (roomId, client, provider) => {
         if (!mediaDiagnostics.isActiveFor(roomId)) {
           mediaDiagnostics.startSession(roomId, client);
+        }
+        if (provider) {
+          mediaDiagnostics.setVoiceProvider(provider);
         }
       },
       onRoomEnded: () => {
@@ -317,6 +320,9 @@ export function useVoiceSession(
         usePausedTracksStore.getState().setPaused(paused);
       },
     };
+    const stopEngineDiagnostics = window.desktopApi?.onVoiceEngineEvent?.((event) =>
+      mediaDiagnostics.recordEngineEvent(event),
+    );
     const voiceSwitch: VoiceSwitch = createVoiceSwitch({
       userId: currentUserId,
       events: voiceEvents,
@@ -397,6 +403,7 @@ export function useVoiceSession(
       usePausedTracksStore.getState().reset();
       useSpeakingStore.getState().setSpeakingUserIds([]);
       useConnectionQualityStore.getState().reset();
+      stopEngineDiagnostics?.();
       void voiceSwitch.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

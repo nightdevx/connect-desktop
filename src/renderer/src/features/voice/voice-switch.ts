@@ -288,6 +288,7 @@ export const createVoiceSwitch = (deps: VoiceSwitchDeps): VoiceSwitch => {
                 },
               }
             : client,
+          provider,
         );
       },
       onRoomEnded: () => {
