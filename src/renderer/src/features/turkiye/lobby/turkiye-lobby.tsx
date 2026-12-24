@@ -69,7 +69,7 @@ export function TurkiyeLobby(props: TurkiyeLobbyProps) {
                         : { color: pawnOf(seat).color }
                     }
                   >
-                    <PawnMark seat={seat} size={28} />
+                    <PawnMark seat={seat} size={40} cut={player ? undefined : "var(--tt-paper)"} />
                   </i>
                   <span>
                     <b title={player?.username}>

@@ -105,7 +105,36 @@
   font: 600 9px/1 var(--tt-display);
 }
 
+.tth-pawn {
+  display: block;
+  fill: currentColor;
+}
+
+.tth-pawn .cut {
+  fill: var(--tth-cut);
+}
+
+.tth-pawn .edge {
+  stroke: var(--tth-cut);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.tth-pawn :is(.line, .dot) {
+  fill: none;
+  stroke: var(--tth-cut);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tth-pawn .dot {
+  stroke-width: 2.1;
+}
+
 .tth-badge {
+  overflow: hidden;
   display: inline-grid;
   flex: none;
   place-items: center;
@@ -353,7 +382,7 @@ li[data-turn] > .tth-seat {
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
+  width: 36px;
   border-radius: 9px 0 0 9px;
 }
 
@@ -367,7 +396,10 @@ li[data-turn] > .tth-seat {
 }
 
 .tth-seat-text > span {
-  overflow: clip visible;
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
   font-size: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -552,7 +584,10 @@ li[data-out] > .tth-seat > i {
 }
 
 .tth-auction-bid > span > span:last-child {
-  overflow: clip visible;
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -642,7 +677,10 @@ li[data-out] > .tth-seat > i {
 
 .tth-panel-head h2 {
   flex: 1;
-  overflow: clip visible;
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
   font: 700 22px/1.2 var(--tt-display);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -697,7 +735,10 @@ li[data-out] > .tth-seat > i {
 
 .tth-place > span:not(.tth-plate, .tth-houses) {
   flex: 1;
-  overflow: clip visible;
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -792,7 +833,10 @@ li[data-out] > .tth-seat > i {
 }
 
 .tth-card-owner > span:not(.tth-badge) {
-  overflow: clip visible;
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1107,7 +1151,10 @@ li[data-out] > .tth-seat > i {
 }
 
 .tth-flip-who > span:last-child {
-  overflow: clip visible;
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1186,7 +1233,7 @@ li[data-out] > .tth-seat > i {
   display: grid;
   flex: none;
   place-items: center;
-  width: 46px;
+  width: 52px;
 }
 
 .tth-lobby-seats span {
@@ -1198,7 +1245,10 @@ li[data-out] > .tth-seat > i {
 }
 
 .tth-lobby-seats :is(b, small) {
-  overflow: clip visible;
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1363,7 +1413,7 @@ li[data-out] > .tth-seat > i {
   }
 
   .tth-seat > i {
-    width: 26px;
+    width: 28px;
   }
 
   .tth-seat-text {

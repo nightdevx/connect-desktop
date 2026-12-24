@@ -1,13 +1,14 @@
 // Headless look at the lobby and the in-game screens, on made-up tables.
 // ?phase= &seats= &seat= &tile= &reveal= &names=long &panel= &lobby=host|guest
-// &me=stuck|away|poor|rich &vote=closed|pending &moving=1
+// &marks=1 (the six pawn marks at every size) &me=stuck|away|poor|rich &vote=closed|pending &moving=1
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import "../../../styles/global.css";
 import type { TurkiyeEvent, TurkiyeEventKind, TurkiyePhase } from "@shared/turkiye";
 
-import { canBuild, canMortgage, canSell, raisable, redeemCost } from "../hud/helpers";
+import { PawnMark, SeatBadge } from "../hud/icons";
+import { canBuild, canMortgage, canSell, pawnOf, raisable, redeemCost, seatInk } from "../hud/helpers";
 import { TurkiyeHud } from "../hud/turkiye-hud";
 import { TurkiyeLobby } from "../lobby/turkiye-lobby";
 import { sampleBoard, sampleTable } from "./sample";
@@ -120,7 +121,26 @@ function Preview() {
           }}
         />
       </div>
-      {lobby ? (
+      {query.has("marks") ? (
+        <div style={{ position: "relative", display: "grid", gap: 12, padding: 24 }}>
+          {[20, 22, 28, 40, 120].map((size) => (
+            <div key={size} style={{ display: "flex", gap: 12 }}>
+              {[0, 1, 2, 3, 4, 5].map((seat) =>
+                size === 20 ? (
+                  <SeatBadge key={seat} seat={seat} size={size} />
+                ) : (
+                  <span
+                    key={seat}
+                    style={{ background: pawnOf(seat).color, color: seatInk(seat), padding: 4 }}
+                  >
+                    <PawnMark seat={seat} size={size} />
+                  </span>
+                ),
+              )}
+            </div>
+          ))}
+        </div>
+      ) : lobby ? (
         <TurkiyeLobby
           table={{ ...table, started: false }}
           mySeat={mySeat}

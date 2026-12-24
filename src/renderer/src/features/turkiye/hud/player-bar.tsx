@@ -64,7 +64,7 @@ export function PlayerBar({ table, board, mySeat, openSeat, onSeat }: Props) {
                 onClick={() => onSeat(index)}
               >
                 <i style={{ background: pawnOf(index).color, color: seatInk(index) }}>
-                  <PawnMark seat={index} size={22} />
+                  <PawnMark seat={index} size={26} />
                 </i>
                 <span className="tth-seat-text">
                   <span>{name}</span>
