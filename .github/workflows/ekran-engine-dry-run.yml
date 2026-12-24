@@ -1,6 +1,6 @@
 name: Engine Dry Run
 
-# Builds the screen engine exactly as the release does and uploads the exe.
+# Builds the engines exactly as the release does and uploads the exes.
 # Run it by hand (Actions > Engine Dry Run > Run workflow) before a first or
 # risky release. Needs the same secrets as the release: EKRAN_DEPLOY_KEY and
 # EKRAN_REPO (see docs/auto-update.md).
@@ -9,6 +9,10 @@ on:
     inputs:
       engine_ref:
         description: Engine commit SHA to try instead of native/ekran-engine/ENGINE_REF
+        required: false
+        default: ""
+      ses_ref:
+        description: Engine commit SHA to try instead of native/ses-engine/ENGINE_REF
         required: false
         default: ""
 
@@ -43,3 +47,18 @@ jobs:
           name: ekran-engine
           path: native/ekran-engine/bin/ekran-engine.exe
           if-no-files-found: error
+
+      - name: Build ses-engine
+        uses: ./.github/actions/build-ses-engine
+        with:
+          repository: ${{ secrets.EKRAN_REPO }}
+          ssh-key: ${{ secrets.EKRAN_DEPLOY_KEY }}
+          ref: ${{ inputs.ses_ref }}
+
+      # Nothing to upload while no voice engine commit is named.
+      - name: Upload voice engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: ses-engine
+          path: native/ses-engine/bin/
+          if-no-files-found: ignore
