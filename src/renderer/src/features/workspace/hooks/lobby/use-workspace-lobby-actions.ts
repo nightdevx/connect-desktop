@@ -22,6 +22,8 @@ export type LobbyLeaveIntent = Exclude<LobbyLeaveReason, "quit">;
 import workspaceService from "../../services";
 import {
   isLobbyTransitionBusy,
+  noteOwnMove,
+  takeOwnMove,
   type LobbyTransitionState,
 } from "./lobby-transition";
 import type {
@@ -349,9 +351,15 @@ export const useWorkspaceLobbyActions = ({
 
     lobbyTransitionRef.current.joiningLobbyId = lobbyId;
     setJoiningLobbyId(lobbyId);
+    if (activeLobbyId) {
+      noteOwnMove(lobbyTransitionRef.current, activeLobbyId, lobbyId);
+    }
     try {
       const result = await workspaceService.joinLobby({ lobbyId, password });
       if (!result.ok) {
+        if (activeLobbyId) {
+          takeOwnMove(lobbyTransitionRef.current, activeLobbyId, lobbyId);
+        }
         // Password-protected room: surface a prompt instead of a scary error.
         const code = result.error?.code;
         if (code === "LOBBY_PASSWORD_REQUIRED" || code === "LOBBY_PASSWORD_INCORRECT") {

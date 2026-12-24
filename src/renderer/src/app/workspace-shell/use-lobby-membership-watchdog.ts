@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
 import {
   isLobbyTransitionBusy,
+  takeOwnMove,
   workspaceService,
   type LobbyTransitionState,
 } from "@/features/workspace";
@@ -188,6 +189,15 @@ export function useLobbyMembershipWatchdog({
   useEffect(() => {
     return workspaceService.onLobbyStreamEvent((event) => {
       if (event.type !== "lobby-removed") return;
+
+      // Before any look at the active room: it may have changed again since.
+      if (
+        event.reason === "moved" &&
+        event.movedTo &&
+        takeOwnMove(lobbyTransitionRef.current, event.lobbyId, event.movedTo)
+      ) {
+        return;
+      }
 
       // A moderator's move names the room it took us out of. When moves come
       // faster than the follow (which waits for them to settle), that is the
