@@ -1224,10 +1224,36 @@ li[data-out] > .tth-seat > i {
   font: 600 17px/1.2 var(--tt-text);
 }
 
-.tth-lobby-seats {
+.tth-lobby-seats,
+.tth-teams {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
+}
+
+.tth-teams {
+  align-items: start;
+  gap: 10px;
+}
+
+.tth-teams .tth-lobby-seats {
+  grid-template-columns: 1fr;
+}
+
+.tth-teams h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 6px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: var(--tt-sign);
+  color: #fff;
+  font: 700 18px/1.2 var(--tt-display);
+}
+
+.tth-teams h3 span {
+  margin-left: auto;
 }
 
 .tth-lobby-seats li {
@@ -1242,6 +1268,18 @@ li[data-out] > .tth-seat > i {
 .tth-lobby-seats li[data-free] {
   background: transparent;
   color: var(--tt-ink-2);
+}
+
+/* The way over to the other side: a seat that can be pressed. */
+.tth-lobby-seats li[data-move] {
+  box-shadow: inset 0 0 0 2px var(--tt-sign);
+}
+
+.tth-lobby-seats li[data-move] button {
+  align-items: center;
+  justify-content: center;
+  color: var(--tt-sign);
+  font-weight: 700;
 }
 
 .tth-lobby-seats i {
@@ -1448,12 +1486,51 @@ li[data-out] > .tth-seat > i {
   }
 }
 
-.tth-modes,
-.tth-counts {
+.tth-settings {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* What is chosen stands beside its name, what it means under it. */
+.tth-setting {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.tth-lobby .tth-setting h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.tth-setting > div {
   display: grid;
   grid-auto-columns: 1fr;
   grid-auto-flow: column;
-  gap: 6px;
+  gap: 5px;
+}
+
+.tth-setting > p {
+  grid-column: 2;
+  color: var(--tt-ink-2);
+  font-size: 14px;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+.tth-setting > b {
+  font: 700 19px/1.2 var(--tt-display);
+}
+
+.tth-setting .tth-choice {
+  padding-inline: 4px;
+  text-align: center;
+}
+
+.tth-setting .tth-choice b {
+  font-size: 17px;
 }
 
 .tth-choice {
@@ -1466,10 +1543,6 @@ li[data-out] > .tth-seat > i {
   box-shadow: 0 0 0 1px var(--tt-line);
   text-align: left;
   transition: background-color 0.15s;
-}
-
-.tth-counts .tth-choice {
-  text-align: center;
 }
 
 .tth-choice b {
@@ -1496,16 +1569,6 @@ li[data-out] > .tth-seat > i {
   background: var(--tt-paper-2);
   color: var(--tt-ink-2);
   cursor: default;
-}
-
-.tth-lobby-fact {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-}
-
-.tth-lobby-fact b {
-  font: 700 19px/1.2 var(--tt-display);
 }
 
 .tth-lobby-main > footer {
@@ -1824,15 +1887,14 @@ li[data-out] > .tth-seat > i {
     padding-block: 4px;
   }
 
-  .tth-lobby-size {
-    display: flex;
-    align-items: center;
-    gap: 12px;
+  .tth-settings {
+    gap: 5px;
     margin-top: 6px;
   }
 
-  .tth-lobby-size > .tth-counts {
-    flex: 1;
+  .tth-teams h3 {
+    margin-bottom: 4px;
+    padding-block: 2px;
   }
 
   .tth-card {

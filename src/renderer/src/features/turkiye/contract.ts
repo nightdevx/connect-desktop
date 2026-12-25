@@ -127,4 +127,7 @@ export interface TurkiyeLobbyProps {
   onStart: () => void;
   /** Back to the character screen. */
   onChange: () => void;
+  /** The rules are open beside the panel. */
+  rules: boolean;
+  onRules: (open: boolean) => void;
 }

@@ -151,6 +151,8 @@ function Preview() {
           onTeam={(team) => say(`team:${team}`)}
           onStart={() => say("start")}
           onChange={() => say("change")}
+          rules={false}
+          onRules={() => say("rules")}
         />
       ) : (
         <TurkiyeHud
