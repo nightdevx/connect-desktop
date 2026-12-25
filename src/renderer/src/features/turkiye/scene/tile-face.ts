@@ -105,9 +105,9 @@ function drawPlace(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, { owner, 
     writeLine(g, tile.name, 0, 0.14, 0.93, 0.24, STRETCH);
     return;
   }
-  writeLine(g, tile.name, 0, 0.18, 1.02, 0.27, STRETCH);
+  writeLine(g, tile.name, 0, 0.165, 1.02, 0.26, STRETCH);
   g.fillStyle = accent;
-  writeLine(g, `₺${tile.price}`, 0, 0.405, 1, 0.25, STRETCH);
+  writeLine(g, `₺${tile.price}`, 0, 0.41, 1, 0.235, STRETCH);
   g.strokeStyle = accent;
   g.lineWidth = 0.02;
   g.beginPath();
@@ -133,10 +133,10 @@ function drawCity(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, state: Tur
     plateTag(g, (edge - CELL / 2 + far) / 2, taken ? 0.18 : 0.21, tile.plate);
     g.globalAlpha = 1;
   }
-  g.fillStyle = mortgaged ? "#515a60" : INK;
+  g.fillStyle = mortgaged ? "#434c52" : INK;
   writeLine(g, tile.name, 0, taken ? 0 : -0.01, taken ? 0.92 : 1.06, 0.33, STRETCH);
   if (!taken) {
-    g.fillStyle = mix(color, INK, 0.45);
+    g.fillStyle = mix(color, INK, 0.62);
     writeLine(g, `₺${tile.price}`, 0, 0.34, 1, 0.3, STRETCH);
   }
 }
