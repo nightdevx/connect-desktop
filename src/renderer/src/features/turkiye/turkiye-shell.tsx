@@ -325,11 +325,11 @@ export function TurkiyeShell({
     return onWindowShownChange(sync);
   }, [scene, onScene]);
 
-  const covered = useRef({ right: 0, bottom: 0 });
+  const covered = useRef<Parameters<TurkiyeScene["cover"]>>([0, 0]);
   const cover = useCallback(
-    (right: number, bottom: number) => {
-      covered.current = { right, bottom };
-      onScene((current) => current.cover(right, bottom));
+    (...room: Parameters<TurkiyeScene["cover"]>) => {
+      covered.current = room;
+      onScene((current) => current.cover(...room));
     },
     [onScene],
   );
@@ -339,7 +339,7 @@ export function TurkiyeShell({
     onScene((current) => {
       current.seat(onStage, ownAt);
       current.setBoard(placed.current ?? FRESH);
-      current.cover(covered.current.right, covered.current.bottom);
+      current.cover(...covered.current);
     });
   }, [scene, onStage, ownAt, onScene]);
 

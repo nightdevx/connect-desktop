@@ -360,7 +360,7 @@
 
 /* The lobby, the trade window and the result leave no map to lie on. */
 .tt-shell:has(.tth-lobby) .tt-shell-notes {
-  top: 64px;
+  top: calc(64px * var(--ttm-size, 1));
   right: 10px;
   left: auto;
   transform: none;

@@ -43,7 +43,7 @@ export function PlayerBar({ table, board, mySeat, openSeat, onSeat }: Props) {
     const state = stateOf(seat);
     // A wish to trade shows as an icon beside whatever else is said.
     const [tag, shortTag] =
-      state ?? (turn ? [index === mySeat ? "Sıra sende" : "Oynuyor", "Sırada"] : ["Takas istiyor", "Takas"]);
+      state ?? (turn ? (index === mySeat ? ["Sıra sende", "Sende"] : ["Oynuyor", "Sırada"]) : ["Takas istiyor", "Takas"]);
     const name = nameOf(table, mySeat, index);
     const places = board.tiles.filter((tile) => tile.owner === index).length;
     return (

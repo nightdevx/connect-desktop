@@ -128,8 +128,8 @@ const mountScene = (canvas: HTMLCanvasElement): (() => void) => {
     scene = null;
   };
 };
-let covered: [number, number] = [0, 0];
-const cover = (...room: [number, number]): void => {
+let covered: Parameters<TurkiyeScene["cover"]> = [0, 0];
+const cover = (...room: typeof covered): void => {
   covered = room;
   scene?.cover(...room);
 };

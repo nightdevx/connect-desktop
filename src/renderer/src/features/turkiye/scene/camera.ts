@@ -38,7 +38,7 @@ const MAX_AZ = 1.15;
 const MIN_DIST = 5;
 const SMOOTH = 0.26;
 /** CSS pixels the player bar and the usual dock take from the canvas. */
-const BAR = 94;
+const BAR = 104;
 const DOCK = 130;
 /** The view buttons hang on the left edge beside the far half of the board, which
  *  leans in: this much more keeps the two apart. */
@@ -85,6 +85,7 @@ export class CameraRig {
   private clock = 0;
   /** CSS pixels a side panel takes (less than 0: on the left), and their share of the canvas. */
   private covered = 0;
+  private bar = BAR;
   private aside = 0;
   /** Share of the canvas's width that is left for the board. */
   private free = 1;
@@ -114,12 +115,13 @@ export class CameraRig {
     });
   }
 
-  /** CSS pixels covered by a side panel on the right and by the dock: the view
-   *  moves into the rest. Returns whether that changes anything. */
-  public cover(right: number, bottom: number): boolean {
-    if (right === this.covered && bottom === this.dock) {
+  /** CSS pixels covered by a side panel on the right, by the dock and by the player
+   *  bar: the view moves into the rest. Returns whether that changes anything. */
+  public cover(right: number, bottom: number, top = BAR): boolean {
+    if (right === this.covered && bottom === this.dock && top === this.bar) {
       return false;
     }
+    this.bar = top;
     this.covered = right;
     this.dock = bottom;
     this.refit();
@@ -162,8 +164,8 @@ export class CameraRig {
     const view: View = { x: 0, y: 0, z: 0, dist: 36, az: 0, el, aside: 0 };
     const dock = Math.max(DOCK, this.dock);
     // Small canvases keep at least two fifths of their height for the board.
-    const squeeze = Math.min(1, (this.height * 0.6) / (BAR + dock));
-    const top = 1 - (2 * BAR * squeeze) / this.height;
+    const squeeze = Math.min(1, (this.height * 0.6) / (this.bar + dock));
+    const top = 1 - (2 * this.bar * squeeze) / this.height;
     const bottom = -1 + (2 * dock * squeeze) / this.height;
     const tan = Math.tan((FOV * Math.PI) / 360);
     const point = new Vector3();
