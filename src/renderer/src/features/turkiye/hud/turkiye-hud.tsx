@@ -105,7 +105,7 @@ export function TurkiyeHud(props: Props) {
     if (!hud.current || !column.current || !foot.current) return;
     cover(
       hud.current.clientWidth - column.current.offsetLeft + AIR,
-      hud.current.clientHeight - foot.current.offsetTop,
+      hud.current.clientHeight - foot.current.offsetTop + AIR,
     );
   }, [cover]);
   useEffect(() => {
