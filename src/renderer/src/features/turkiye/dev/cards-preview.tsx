@@ -1,6 +1,6 @@
 // Headless look at every card side by side, on a made-up table.
 // ?show=scenes|deeds|mini|cards|backs &tiles=1,3,4 (or none) &w=340 &h= &small=1 &em=16
-// &owner=-1..5 &level= &mortgaged=1 &full=1 &teams=1 &arrival=<seat> &phase= &names=long &cards=s1,f3 &turning=1
+// &owner=-1..5 &level= &mortgaged=1 &full=1 &teams=1 &arrival=<seat> &phase= &names=long &cards=s1,f3 &turning=<ms>
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -113,9 +113,9 @@ function Cards() {
 const STAGE = `
   .ttk-stage { position: relative; inset: auto; overflow: visible; }
   .ttk-stage .tth-panel { position: relative; inset: auto; width: 100%; max-height: ${number("h", 900)}px; }
-  .ttk-stage .ttk-back { position: relative; width: 316px; height: 456px; transform: none; }
+  .ttk-stage > .ttk-back { position: relative; width: 316px; height: 456px; transform: none; }
   .tth-hud .ttk-mini { font-size: ${number("em", 16)}px !important; }
-  ${query.has("turning") ? "" : ".ttk-stage * { animation-duration: 1ms !important; }"}
+  .ttk-stage * { ${query.has("turning") ? `animation-play-state: paused !important; animation-delay: -${number("turning", 0)}ms !important` : "animation-duration: 1ms !important"}; }
 `;
 
 /** What coming to a place costs, checked on every load of this page. */

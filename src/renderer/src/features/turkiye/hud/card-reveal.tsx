@@ -102,6 +102,7 @@ export function CardReveal({
       <div
         className="ttk-flip"
         data-deck={card.deck}
+        data-weave={card.deck}
         data-turned={turned || undefined}
         ref={box}
         tabIndex={-1}
@@ -136,7 +137,7 @@ export function CardReveal({
 
 export function CardBack({ deck }: { deck: TurkiyeCard["deck"] }) {
   return (
-    <div className="ttk-back" data-deck={deck} aria-hidden="true">
+    <div className="ttk-back" data-deck={deck} data-weave={deck} aria-hidden="true">
       <span className="ttk-back-weave" />
       <span className="ttk-back-seal">
         <PlaceIcon of={deck} size={84} />

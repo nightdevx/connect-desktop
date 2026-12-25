@@ -1,6 +1,6 @@
 // The nine cities from the Black Sea eastwards.
 import {
-  Arches, At, Block, Box, Cloud, Dome, Dot, F, INK, Line, Minaret, Peak, Pine, Sea, Sky, Wall, type Paint,
+  Arches, At, Block, Box, Cloud, Dot, F, INK, Line, Minaret, Peak, Pine, Sea, Sky, Wall, type Paint,
 } from "./kit";
 
 /** A castle of black stone over the snow. */

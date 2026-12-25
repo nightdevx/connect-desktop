@@ -22,6 +22,8 @@ export interface MiniDeedProps {
 export function MiniDeed({ board, tile, open, ready, onOpen }: MiniDeedProps) {
   const rule = tileRule(tile);
   const { level, mortgaged } = board.tiles[tile]!;
+  const words = rule.name.split(" ");
+  const longest = Math.max(...words.map((word) => word.length));
   const label = [
     rule.name,
     level > 0 && levelName(level),
@@ -41,13 +43,18 @@ export function MiniDeed({ board, tile, open, ready, onOpen }: MiniDeedProps) {
       onClick={() => onOpen(tile)}
     >
       <span className="ttk-mini-card">
-        <span className="ttk-mini-name" data-long={rule.name.length > 7 || undefined}>
-          {rule.name}
+        <span
+          className="ttk-mini-name"
+          data-long={longest > 7 || undefined}
+          data-lines={words.length > 1 || undefined}
+          style={{ "--chars": longest } as CSSProperties}
+        >
+          <b>{rule.name}</b>
         </span>
         <Scene rule={rule} />
         {level > 0 && <Houses level={level} />}
         <span className="ttk-mini-foot">
-          {mortgaged ? "İpotekli" : rule.plate || <PlaceIcon of={rule.prop} size={14} />}
+          {mortgaged ? "İpotekli" : rule.plate || <PlaceIcon of={rule.prop} />}
         </span>
       </span>
       {ready && (

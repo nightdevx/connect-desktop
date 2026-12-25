@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 
 import type { MinigameTable } from "@shared/minigames";
 import type { TurkiyeBoard, TurkiyeTileRule } from "@shared/turkiye";
-import { turkiyeMove } from "@shared/turkiye";
+import { sameSide, turkiyeMove } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 
 import { arrivalCost } from "./arrival";
@@ -93,7 +93,11 @@ function Owner({ table, board, mySeat, tile }: Pick<Props, "table" | "board" | "
           <span className="tth-sr">{teamName(team)} takımı</span>
         </>
       )}
-      {mortgaged && <b>İpotekli, kira yok</b>}
+      {mortgaged && (
+        <b>
+          İpotekli<span>, kira yok</span>
+        </b>
+      )}
     </p>
   );
 }
@@ -112,7 +116,7 @@ function Arrival({ table, board, mySeat, tile, seat }: Pick<Props, "table" | "bo
           </>
         )}
       </span>
-      <span className="ttk-cost">
+      <span className="ttk-cost" data-words={!/\d/.test(big) || undefined}>
         <small>{small}</small> <b>{big}</b>
       </span>
     </p>
@@ -204,8 +208,9 @@ function Rents({ board, tile }: { board: TurkiyeBoard; tile: number }) {
   );
 }
 
-/** The three cities of the region, each with the colour of who holds it. */
-function Region({ board, tile }: { board: TurkiyeBoard; tile: number }) {
+/** The three cities of the region, each with the colour of who holds it, and
+ *  what holding all of them does; `brief` leaves that out. */
+function Region({ board, tile, brief }: { board: TurkiyeBoard; tile: number; brief: boolean }) {
   const look = usePawnOf();
   const cities = regionTiles(tileRule(tile).region);
   const pledged = cities.some((id) => board.tiles[id]!.mortgaged);
@@ -222,13 +227,15 @@ function Region({ board, tile }: { board: TurkiyeBoard; tile: number }) {
           );
         })}
       </ul>
-      <p>
-        {!ownsRegion(board, tile)
-          ? "Üçü de alınırsa evsiz kira iki katı, ev dikilir."
-          : pledged
-            ? "Bölge tamam. İpotek kalkmadan ev dikilmez."
-            : "Bölge tamam. Evsiz kira iki katı, ev dikilir."}
-      </p>
+      {!brief && (
+        <p>
+          {!ownsRegion(board, tile)
+            ? "Üçü de alınırsa evsiz kira iki katı, ev dikilir."
+            : pledged
+              ? "Bölge tamam. İpotek kalkmadan ev dikilmez."
+              : "Bölge tamam. Evsiz kira iki katı, ev dikilir."}
+        </p>
+      )}
     </div>
   );
 }
@@ -249,13 +256,16 @@ export function TileCard(props: Props) {
       {label} <b>{amount}</b>
     </Button>
   );
-  const cash = cashAction(board, tile, moves);
+  // Selling and mortgaging are the owner's; a whole region may be built on by
+  // every one of its side.
+  const cash = mine ? cashAction(board, tile, moves) : null;
+  const building = mine || (ownsRegion(board, tile) && sameSide(board.seats, state.owner, mySeat));
   const actions = [
-    moves.build && rule.kind === "city" && state.level < 5 && !state.mortgaged
+    building && moves.build && rule.kind === "city" && state.level < 5 && !state.mortgaged
       ? action(
           state.level === 4 ? "Otel yap" : "Ev dik",
           money(houseCost(tile)),
-          canBuild(board, tile),
+          canBuild(board, tile, mySeat),
           turkiyeMove.build(tile),
         )
       : null,
@@ -265,7 +275,7 @@ export function TileCard(props: Props) {
   return (
     <aside
       className="tth-panel ttk-deed"
-      data-weave={rule.region || rule.kind}
+      data-weave={rule.region || rule.deck || rule.kind}
       data-light={isLight(rule) || undefined}
       data-mortgaged={state.mortgaged || undefined}
       style={{ "--place": placeColor(rule) } as CSSProperties}
@@ -314,7 +324,7 @@ export function TileCard(props: Props) {
                 <dd>{money(mortgageValue(tile))}</dd>
               </div>
             </dl>
-            {region && <Region board={board} tile={tile} />}
+            {region && <Region board={board} tile={tile} brief={arrival !== undefined} />}
           </>
         ) : (
           <>
@@ -326,7 +336,7 @@ export function TileCard(props: Props) {
             )}
           </>
         )}
-        {mine && settled && actions.length > 0 && <div className="ttk-acts">{actions}</div>}
+        {settled && actions.length > 0 && <div className="ttk-acts">{actions}</div>}
         {mine && settled && !actions.length && !moves.raise && (
           <p className="ttk-note">Ev ve ipotek işini kendi sıranda yaparsın.</p>
         )}

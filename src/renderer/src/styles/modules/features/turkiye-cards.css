@@ -47,44 +47,52 @@
   }
 }
 
-.ttk-deed[data-weave="dogu"] {
+[data-weave="dogu"] {
   --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 1l11 11-11 11L1 12Zm0 6-5 5 5 5 5-5Z' fill-rule='evenodd'/%3E%3C/svg%3E");
 }
 
-.ttk-deed[data-weave="guneydogu"] {
+[data-weave="guneydogu"] {
   --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M0 24v-6h6v-6h6V6h6V0h6v6h-6v6h-6v6H6v6Z' fill-rule='evenodd'/%3E%3C/svg%3E");
 }
 
-.ttk-deed[data-weave="karadeniz"] {
+[data-weave="karadeniz"] {
   --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='16' viewBox='0 0 24 16'%3E%3Cpath d='M0 5q6-6 12 0t12 0M0 13q6-6 12 0t12 0' fill='none' stroke='%23000' stroke-width='3'/%3E%3C/svg%3E");
 }
 
-.ttk-deed[data-weave="ic"] {
+[data-weave="ic"] {
   --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='M0 10 10 1l10 9M0 20l10-9 10 9' fill='none' stroke='%23000' stroke-width='3'/%3E%3C/svg%3E");
 }
 
-.ttk-deed[data-weave="akdeniz"] {
+[data-weave="akdeniz"] {
   --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M0 12a12 12 0 0 1 24 0M-12 24a12 12 0 0 1 24 0M12 24a12 12 0 0 1 24 0M6 12a6 6 0 0 1 12 0M-6 24a6 6 0 0 1 12 0M18 24a6 6 0 0 1 12 0' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E");
 }
 
-.ttk-deed[data-weave="ege"] {
+[data-weave="ege"] {
   --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M0 20h20V4H6v11h8V9' fill='none' stroke='%23000' stroke-width='3'/%3E%3C/svg%3E");
 }
 
-.ttk-deed[data-weave="marmara"] {
+[data-weave="marmara"] {
   --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='28' viewBox='0 0 24 28'%3E%3Cpath d='M12 2l3 6 6-5q1 12-7 14v9h-4v-9Q2 15 3 3l6 5Z' fill-rule='evenodd'/%3E%3C/svg%3E");
 }
 
-.ttk-deed[data-weave="transport"] {
+[data-weave="transport"] {
   --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M0 7h24M0 17h24M6 3v18M18 3v18' fill='none' stroke='%23000' stroke-width='2.4'/%3E%3C/svg%3E");
 }
 
-.ttk-deed[data-weave="utility"] {
+[data-weave="utility"] {
   --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='28' viewBox='0 0 24 28'%3E%3Cpath d='M14 1 4 16h7l-2 11 11-16h-7Z' fill-rule='evenodd'/%3E%3C/svg%3E");
 }
 
-.ttk-deed[data-weave="corner"] {
+[data-weave="corner"] {
   --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='20' viewBox='0 0 28 20'%3E%3Cpath d='M4 2h8l8 8-8 8H4l8-8Z' fill-rule='evenodd'/%3E%3C/svg%3E");
+}
+
+[data-weave="sans"] {
+  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cpath d='M17 1l16 16-16 16L1 17Zm0 5L6 17l11 11 11-11Zm0 6 5 5-5 5-5-5Z' fill-rule='evenodd'/%3E%3C/svg%3E");
+}
+
+[data-weave="fon"] {
+  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cpath d='M17 2a15 15 0 1 1 0 30 15 15 0 0 1 0-30Zm0 3a12 12 0 1 0 0 24 12 12 0 0 0 0-24Zm-7 9 7-4 7 4v2H10Zm1 4h2.500v5H11Zm4.700 0h2.600v5h-2.600Zm4.800 0H23v5h-2.500ZM10 24h14v2H10Z' fill-rule='evenodd'/%3E%3C/svg%3E");
 }
 
 .ttk-head {
@@ -244,6 +252,9 @@
   margin-top: -3px;
   font-size: 17px;
   text-overflow: ellipsis;
+}
+
+.ttk-arrival > span:nth-child(2) > b[title] {
   white-space: nowrap;
 }
 
@@ -259,13 +270,19 @@
 }
 
 .ttk-cost > b {
-  font: 700 27px/1 var(--tt-display);
+  font: 700 28px/1 var(--tt-display);
   white-space: nowrap;
+}
+
+.ttk-cost[data-words] > b {
+  font-size: 21px;
+  line-height: 1.15;
 }
 
 .ttk-body {
   display: grid;
   flex: 0 1 auto;
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 8px;
   min-height: 0;
@@ -480,12 +497,30 @@
     font-size: 23px;
   }
 
-  .ttk-owner > b {
-    font-size: 12px;
+  .ttk-owner > b > span {
+    display: none;
+  }
+
+  .ttk-arrival {
+    gap: 7px;
+    padding-inline: 8px 11px;
+    font-size: 14px;
+  }
+
+  .ttk-arrival > span:nth-child(2) > b {
+    font-size: 16px;
   }
 
   .ttk-cost > b {
-    font-size: 23px;
+    font-size: 24px;
+  }
+
+  .ttk-cost[data-words] > b {
+    font-size: 17px;
+  }
+
+  .ttk-dice > div {
+    padding-inline: 8px;
   }
 
   .ttk-region ul {
@@ -531,24 +566,31 @@
   display: grid;
   flex: none;
   align-content: center;
-  height: 1.7em;
-  padding: 0 0.2em;
+  height: 1.75em;
+  padding: 0.12em 0.16em 0;
   background: color-mix(in srgb, var(--place) 84%, #000);
   color: #fff;
-  font: 700 0.94em/1.02 var(--tt-display);
-  font-stretch: 86%;
   text-align: left;
+}
+
+/* As large as its longest word lets it be. */
+.ttk-mini-name > b {
+  font: 700 min(0.94em, 7.4em / var(--chars)) / 1 var(--tt-display);
+  font-stretch: 86%;
+}
+
+.ttk-mini-name[data-long] > b {
+  font-stretch: 75%;
+}
+
+.ttk-mini-name[data-lines] > b {
+  font-size: 0.78em;
+  line-height: 0.96;
 }
 
 .ttk-mini[data-light] .ttk-mini-name {
   background: var(--place);
   color: var(--tt-ink);
-}
-
-.ttk-mini-name[data-long] {
-  height: 1.95em;
-  font-size: max(0.82em, 11px);
-  font-stretch: 75%;
 }
 
 .ttk-mini .ttk-scene {
@@ -574,8 +616,14 @@
   display: grid;
   flex: none;
   place-items: center;
-  height: 1.12em;
+  height: 1.4em;
+  padding-top: 1px;
   font: 700 0.82em/1 var(--tt-display);
+}
+
+.ttk-mini-foot > .ttk-icon {
+  width: 1.15em;
+  height: 1.15em;
 }
 
 .ttk-mini:is([data-kind="transport"], [data-kind="utility"]) .ttk-mini-card {
@@ -588,13 +636,13 @@
   background:
     repeating-linear-gradient(-45deg, transparent 0 4px, rgb(0 0 0 / 0.16) 4px 8px),
     #626d75;
+  box-shadow: inset 0 -0.2em var(--place);
   color: #fff;
 }
 
 .ttk-mini[data-mortgaged] .ttk-mini-foot {
   background: var(--tt-bad);
   color: #fff;
-  font-size: max(0.72em, 11px);
   font-stretch: 75%;
 }
 
@@ -658,13 +706,11 @@
 .ttk-back {
   --deck: #2c7f7a;
   --deck-deep: #1f625e;
-  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cpath d='M17 2a15 15 0 1 1 0 30 15 15 0 0 1 0-30Zm0 3a12 12 0 1 0 0 24 12 12 0 0 0 0-24Zm-7 9 7-4 7 4v2H10Zm1 4h2.500v5H11Zm4.700 0h2.600v5h-2.600Zm4.800 0H23v5h-2.500ZM10 24h14v2H10Z' fill-rule='evenodd'/%3E%3C/svg%3E");
 }
 
 :is(.ttk-flip, .ttk-back)[data-deck="sans"] {
   --deck: #d94a31;
   --deck-deep: #b03822;
-  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cpath d='M17 1l16 16-16 16L1 17Zm0 5L6 17l11 11 11-11Zm0 6 5 5-5 5-5-5Z' fill-rule='evenodd'/%3E%3C/svg%3E");
 }
 
 .ttk-flip {
@@ -682,6 +728,7 @@
   /* The back is held up for a moment, or the turn is too quick to read as one. */
   45% {
     transform: rotateY(180deg);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.12, 1);
   }
 }
 
@@ -811,7 +858,7 @@
   inset: 0;
   border-radius: inherit;
   background: var(--deck-deep);
-  mask-image: var(--weave), linear-gradient(to right, #000 6%, transparent 24% 76%, #000 94%);
+  mask-image: var(--weave), linear-gradient(to right, #000 5%, transparent 19% 81%, #000 95%);
   mask-position: center;
   mask-composite: intersect;
 }
@@ -884,6 +931,11 @@
     inset 0 0 0 5px #fff,
     0 0 0 1px var(--tt-sign);
   font-size: 28px;
+}
+
+.ttk-head .tth-plate,
+.ttk-outcome .tth-plate {
+  box-shadow: 0 0 0 1.5px #fff;
 }
 
 .ttk-outcome .tth-plate {
