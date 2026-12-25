@@ -8,7 +8,7 @@ import "../../../styles/global.css";
 import type { TurkiyeEvent, TurkiyeEventKind, TurkiyePhase } from "@shared/turkiye";
 
 import { PawnMark, SeatBadge } from "../hud/icons";
-import { canBuild, canMortgage, canSell, pawnOf, raisable, redeemCost, seatInk } from "../hud/helpers";
+import { canBuild, canMortgage, canSell, pawnOf, raisable, redeemCost } from "../hud/helpers";
 import { TurkiyeHud } from "../hud/turkiye-hud";
 import { TurkiyeLobby } from "../lobby/turkiye-lobby";
 import { sampleBoard, sampleTable } from "./sample";
@@ -131,7 +131,7 @@ function Preview() {
                 ) : (
                   <span
                     key={seat}
-                    style={{ background: pawnOf(seat).color, color: seatInk(seat), padding: 4 }}
+                    style={{ background: pawnOf(seat).color, padding: 4 }}
                   >
                     <PawnMark seat={seat} size={size} />
                   </span>
@@ -148,7 +148,6 @@ function Preview() {
           isHost={lobby === "host"}
           onConfigure={(settings) => say(JSON.stringify(settings))}
           onStart={() => say("start")}
-          onLeave={() => say("leave")}
         />
       ) : (
         <TurkiyeHud
@@ -167,6 +166,8 @@ function Preview() {
             setReveal(null);
           }}
           focus={(target) => say(JSON.stringify(target))}
+          cover={() => undefined}
+          rules={false}
         />
       )}
       <output id="log" hidden={!query.has("log")} style={{ position: "absolute", top: 120, left: 16 }}>

@@ -2,6 +2,7 @@ import type { MinigameTable } from "@shared/minigames";
 import type { TurkiyeBoard } from "@shared/turkiye";
 import { turkiyeMove } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
+import { press } from "../press";
 
 import {
   canBuild,
@@ -37,6 +38,7 @@ export function Places(props: Props) {
   const { table, board, mySeat, seat, settled, busy, act, onTile, onClose } = props;
   const box = useAdoptFocus<HTMLElement>(seat);
   const mine = seat === mySeat;
+  const holder = board.seats[seat]!;
   const moves = propertyMoves(table, board, mySeat);
   const raising = mine && settled && (board.phase === "debt" || board.phase === "buy") && moves.raise;
   const building = mine && settled && moves.build;
@@ -62,7 +64,12 @@ export function Places(props: Props) {
     <aside className="tth-panel tth-paper" ref={box} tabIndex={-1} aria-label="Yerler">
       <div className="tth-panel-head">
         <SeatBadge seat={seat} size={30} />
-        <h2 title={table.players[seat]?.username}>{mine ? "Yerlerim" : nameOf(table, mySeat, seat)}</h2>
+        <div>
+          <h2 title={table.players[seat]?.username}>
+            {mine ? "Yerlerim" : nameOf(table, mySeat, seat)}
+          </h2>
+          {!holder.bankrupt && !holder.left && <p>Şu an: {tileRule(holder.pos).name}</p>}
+        </div>
         <button type="button" className="tth-icon-button" aria-label="Kapat" onClick={onClose}>
           <Icon name="close" />
         </button>
@@ -119,11 +126,9 @@ export function Places(props: Props) {
                       <button
                         type="button"
                         className="tth-quick"
-                        aria-disabled={busy || undefined}
+                        data-tone={board.phase === "debt" ? "main" : undefined}
                         aria-label={`${rule.name}: ${quick.label}, ${quick.amount}`}
-                        onClick={() => {
-                          if (!busy) act(quick.move);
-                        }}
+                        {...press(busy, () => act(quick.move))}
                       >
                         {quick.label}
                         <b>{quick.amount}</b>

@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { TURKIYE_PAWNS } from "@shared/turkiye";
 import type { TurkiyeResultProps } from "../contract";
+import { press } from "../press";
 import { money } from "../trade/trade-logic";
 import { ranking } from "./result-logic";
 
@@ -21,6 +22,8 @@ export function TurkiyeResult(props: TurkiyeResultProps) {
   const capped =
     board.roundLimit > 0 &&
     board.round >= board.roundLimit &&
+    // The last one at the table wins without this event.
+    board.events.some((event) => event.kind === "over") &&
     board.seats.filter((seat) => !seat.bankrupt && seat.worth > 0).length > 1;
 
   return (
@@ -48,7 +51,7 @@ export function TurkiyeResult(props: TurkiyeResultProps) {
           </p>
         )}
         {winner !== null && capped && (
-          <p className="tt-result-tied">{board.roundLimit} tur doldu, en zengin kazandı</p>
+          <p className="tt-result-tied tt-result-capped">{board.roundLimit} tur doldu, en zengin kazandı</p>
         )}
       </div>
 
@@ -108,14 +111,13 @@ export function TurkiyeResult(props: TurkiyeResultProps) {
             <button
               type="button"
               className="tt-tr-btn is-go is-big"
-              disabled={busy || !settled || alone}
               aria-describedby={alone ? "tt-result-why" : undefined}
-              onClick={onRestart}
+              {...press(busy || !settled || alone, onRestart)}
             >
               Yeniden oyna
             </button>
           )}
-          <button type="button" className="tt-tr-btn is-big" disabled={busy} onClick={onLeave}>
+          <button type="button" className="tt-tr-btn is-big" {...press(busy, onLeave)}>
             {mySeat >= 0 ? "Masadan ayrıl" : "İzlemeyi bırak"}
           </button>
         </div>

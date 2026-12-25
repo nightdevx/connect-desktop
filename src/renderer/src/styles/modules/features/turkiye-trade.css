@@ -19,6 +19,9 @@
 .tt-result ::-webkit-scrollbar-thumb {
   background-color: var(--tt-line);
 }
+.tt-trade:focus {
+  outline: none;
+}
 .tt-trade :focus-visible,
 .tt-result :focus-visible {
   outline: 3px solid var(--tt-sign);
@@ -53,13 +56,13 @@
   cursor: pointer;
   transition: background-color 0.15s, transform 0.15s var(--tt-ease);
 }
-.tt-tr-btn:hover:not(:disabled) {
+.tt-tr-btn:hover:not([aria-disabled]) {
   background: var(--tt-paper-2);
 }
-.tt-tr-btn:active:not(:disabled) {
+.tt-tr-btn:active:not([aria-disabled]) {
   transform: translateY(1px);
 }
-.tt-tr-btn:disabled {
+.tt-tr-btn[aria-disabled] {
   background: var(--tt-paper-2);
   color: var(--tt-ink-2);
   cursor: default;
@@ -68,10 +71,10 @@
   border-color: transparent;
   background: var(--tt-go);
 }
-.tt-tr-btn.is-go:hover:not(:disabled) {
+.tt-tr-btn.is-go:hover:not([aria-disabled]) {
   background: var(--tt-go-hover);
 }
-.tt-tr-btn.is-go:disabled {
+.tt-tr-btn.is-go[aria-disabled] {
   background: color-mix(in srgb, var(--tt-go) 28%, var(--tt-paper));
 }
 .tt-tr-btn.is-big {
@@ -418,7 +421,7 @@
   text-align: left;
   cursor: pointer;
 }
-.tt-partner:hover:not(:disabled) {
+.tt-partner:hover:not([aria-disabled]) {
   background: var(--tt-paper-2);
 }
 .tt-partner b {
@@ -445,7 +448,7 @@
   background: var(--tt-sign);
   color: var(--tt-paper);
 }
-.tt-partner:disabled {
+.tt-partner[aria-disabled] {
   border-style: dashed;
   color: var(--tt-ink-2);
   cursor: default;
@@ -528,6 +531,11 @@
 }
 .tt-places > .tt-empty {
   padding-top: 8px;
+}
+.tt-raise {
+  margin-top: 6px;
+  min-height: 36px;
+  font-size: 15px;
 }
 .tt-group h5 {
   display: flex;
@@ -739,6 +747,125 @@
   }
 }
 
+/* A small window: no header row, and one line for everything but the places. */
+@media (max-width: 860px), (max-height: 600px) {
+  .tt-shell:has(.tt-trade) .tth-seat {
+    height: 46px;
+  }
+  .tt-shell:has(.tt-trade) :is(.tth-seat-text > span, .tth-seat-tag) {
+    display: none;
+  }
+  .tt-trade {
+    top: 66px;
+    width: calc(100% - 16px);
+    height: calc(100% - 72px);
+  }
+  /* The clock moves down beside "Takasım bitti". */
+  .tt-trade-head {
+    position: absolute;
+    right: 14px;
+    bottom: 10px;
+    min-height: 44px;
+    padding: 0;
+  }
+  .tt-trade-head h2,
+  .tt-clock span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .tt-trade:has(.tt-clock) .tt-trade-foot {
+    padding-right: 124px;
+  }
+  .tt-trade-foot {
+    min-height: 52px;
+    padding-top: 6px;
+  }
+  .tt-trade-body {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+  .tt-inbox > header {
+    min-height: 34px;
+  }
+  .tt-inbox-count {
+    padding-block: 2px;
+  }
+  .tt-offer {
+    gap: 5px;
+    padding: 7px;
+  }
+  .tt-offer-actions .tt-tr-btn {
+    min-height: 40px;
+    font-size: 15px;
+  }
+  .tt-sell {
+    width: 96px;
+    font-size: 13px;
+    text-wrap: balance;
+  }
+  .tt-still,
+  .tt-still ul {
+    flex-wrap: nowrap;
+  }
+  .tt-still > span {
+    flex: none;
+  }
+  .tt-still :is(ul, li span) {
+    min-width: 0;
+  }
+  /* "Sen" beside its dot: only longer names give way. */
+  .tt-still li {
+    min-width: 50px;
+  }
+  .tt-partners {
+    padding: 4px 8px;
+  }
+  .tt-partner {
+    min-height: 44px;
+    padding: 2px 8px;
+  }
+  .tt-money {
+    padding: 4px 10px;
+  }
+  .tt-money .tt-tr-btn {
+    display: none;
+  }
+  .tt-money label {
+    height: 40px;
+  }
+  .tt-places {
+    padding: 2px 10px 8px;
+  }
+  .tt-send {
+    gap: 10px;
+    height: auto;
+    padding: 4px 10px;
+  }
+  .tt-send-text p {
+    overflow: clip visible;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tt-send-do {
+    grid-auto-flow: column;
+    align-items: center;
+    width: auto;
+    max-width: 60%;
+  }
+  .tt-send-do .tt-tr-btn {
+    order: 1;
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 18px;
+  }
+  .tt-send-do small {
+    max-width: 96px;
+    text-align: right;
+  }
+}
+
 /* ---- Result screen ----------------------------------------------------- */
 .tt-result {
   position: absolute;
@@ -920,6 +1047,43 @@
   }
   .tt-result :is(tbody th, td) {
     height: 40px;
+  }
+}
+
+@media (max-height: 600px) {
+  .tt-result {
+    inset: 62px 16px 8px;
+    gap: 8px;
+  }
+  .tt-result-sign {
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 20px;
+    padding: 10px 24px;
+  }
+  .tt-result-sign h2 {
+    font-size: 28px;
+  }
+  .tt-result-plate {
+    height: 38px;
+  }
+  .tt-result-capped {
+    display: none;
+  }
+  .tt-result-panel {
+    padding: 4px 14px 8px;
+  }
+  .tt-result :is(tbody th, td) {
+    height: 31px;
+  }
+  .tt-result thead th {
+    height: 28px;
+  }
+  .tt-result-actions {
+    padding-top: 8px;
+  }
+  .tt-result-actions .tt-tr-btn {
+    min-height: 44px;
   }
 }
 

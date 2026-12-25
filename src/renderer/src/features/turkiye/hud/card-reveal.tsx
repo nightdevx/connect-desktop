@@ -7,7 +7,8 @@ import { money, nameOf, tileRule } from "./helpers";
 import { Houses, SeatBadge } from "./icons";
 import { Button, Plate, useAdoptFocus } from "./parts";
 
-const READ_MS = 5000;
+/** Time to read a card: longer for the one it happens to. */
+const READ_MS = { mine: 15_000, other: 5000 };
 
 type Card = (typeof TURKIYE_RULES.cards)[number];
 
@@ -73,22 +74,22 @@ export function CardReveal({
   onDone: () => void;
 }) {
   const told = useRef(false);
-  const box = useAdoptFocus<HTMLDivElement>(reveal.card);
+  const box = useAdoptFocus<HTMLDivElement>(reveal.card, ".tt-shell, .tth-dock");
   const finish = () => {
     if (told.current) return;
     told.current = true;
     onDone();
   };
+  const mine = reveal.seat === mySeat;
   const onTimer = useEffectEvent(finish);
   useEffect(() => {
-    const timer = window.setTimeout(() => onTimer(), READ_MS);
+    const timer = window.setTimeout(() => onTimer(), mine ? READ_MS.mine : READ_MS.other);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [mine]);
 
   const card = TURKIYE_RULES.cards.find((entry) => entry.id === reveal.card);
   if (!card) return null;
   const deck = card.deck === "sans" ? "Şans" : "Kamu Fonu";
-  const mine = reveal.seat === mySeat;
   return (
     <div className="tth-reveal">
       <div className="tth-flip" data-deck={card.deck} ref={box} tabIndex={-1} role="group" aria-label={`${deck} kartı`}>

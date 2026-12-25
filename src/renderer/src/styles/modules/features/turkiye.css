@@ -174,11 +174,22 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  width: 190px;
+  width: 256px;
   padding: 8px;
   border-radius: var(--tt-radius);
   background: var(--tt-paper-2);
   box-shadow: var(--tt-shadow);
+}
+
+.tt-shell-looks {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 6px;
+}
+
+.tt-shell-looks .tt-shell-button {
+  padding: 0;
 }
 
 .tt-shell-menu label {
@@ -210,7 +221,31 @@
   font-size: 18px;
 }
 
-.tt-shell-button[aria-pressed="true"],
+/* Words in a wide window, an icon in a narrow one. */
+.tt-shell-button.is-short > span {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .tt-shell-button.is-short {
+    padding: 0;
+    font-size: 18px;
+  }
+
+  .tt-shell-button.is-short > span {
+    display: inline-flex;
+  }
+
+  .tt-shell-button.is-short > b {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .tt-shell-button.is-bad {
   background: var(--tt-bad);
   color: var(--tt-paper);
@@ -220,7 +255,7 @@
   background: var(--tt-go);
 }
 
-.tt-shell-button:disabled {
+.tt-shell-button[aria-disabled] {
   opacity: 0.6;
   cursor: default;
 }
@@ -231,8 +266,9 @@
 }
 
 .tt-shell-notes {
+  /* On the map in the middle of the board: over no square, player or dock. */
   position: absolute;
-  top: 66px;
+  top: 50%;
   left: 50%;
   z-index: 30;
   display: flex;
@@ -241,7 +277,7 @@
   gap: 8px;
   width: max-content;
   max-width: min(440px, 92%);
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
 }
 
 .tt-shell-notes p,
@@ -256,6 +292,50 @@
   color: var(--tt-paper);
   font-weight: 700;
   box-shadow: var(--tt-shadow);
+}
+
+/* With a side panel open the board stands left of the middle. */
+.tt-shell:has(.tth-panel) .tt-shell-notes {
+  left: calc(50% - 150px);
+}
+
+/* Beside a card that is being read. */
+.tt-shell:has(.tth-reveal) .tt-shell-notes {
+  left: 12px;
+  max-width: calc(50% - 174px);
+  transform: translateY(-50%);
+}
+
+/* The lobby, the trade window and the result leave no map to lie on. */
+.tt-shell:has(.tth-lobby) .tt-shell-notes {
+  top: 64px;
+  right: 10px;
+  left: auto;
+  transform: none;
+}
+
+.tt-shell:has(.tt-trade) .tt-shell-notes {
+  top: 104px;
+  transform: translateX(-50%);
+}
+
+.tt-shell:has(.tt-result) .tt-shell-notes {
+  top: 10px;
+  transform: translateX(-50%);
+}
+
+/* Over the player cards, whose names and money the trade window repeats. */
+@media (max-width: 860px), (max-height: 600px) {
+  .tt-shell:has(.tt-trade, .tt-result) .tt-shell-notes {
+    top: 8px;
+    left: 12px;
+    max-width: calc(100% - 272px);
+    transform: none;
+  }
+}
+
+.tt-shell-notes p {
+  border: 2px solid var(--tt-paper);
 }
 
 .tt-shell-notes p.is-error {
@@ -274,12 +354,7 @@
   margin: 0;
 }
 
-.tt-shell-scrim {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
-  display: grid;
-  place-items: center;
+.tt-shell-confirm::backdrop {
   background: rgb(8 30 60 / 0.55);
 }
 
@@ -290,9 +365,13 @@
   gap: 10px;
   width: min(420px, 92%);
   padding: 20px;
+  border: 0;
   border-radius: var(--tt-radius);
   background: var(--tt-paper);
+  color: var(--tt-ink);
   box-shadow: var(--tt-shadow);
+  /* The screens over the board let clicks through; a dialog opened there must not. */
+  pointer-events: auto;
 }
 
 .tt-shell-confirm p {

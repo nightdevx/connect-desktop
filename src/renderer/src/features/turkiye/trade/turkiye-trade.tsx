@@ -15,7 +15,9 @@ import {
 } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import type { TurkiyeTradeProps } from "../contract";
+import { press } from "../press";
 import { cashAction, propertyMoves } from "../hud/helpers";
+import { useAdoptFocus } from "../hud/parts";
 import {
   type Draft,
   EMPTY_DRAFT,
@@ -89,6 +91,9 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
 
   const [picked, setPicked] = useState<Draft>(EMPTY_DRAFT);
   const draft = trading ? sanitizeDraft(table, board, mySeat, picked) : EMPTY_DRAFT;
+  // Selling and mortgaging act at once, so their buttons wait behind a switch.
+  const [raising, setRaising] = useState(false);
+  const box = useAdoptFocus<HTMLElement>(trading);
   // The offer under the pointer or keyboard; the board outlines its places.
   const [looked, setLooked] = useState<number | null>(null);
 
@@ -172,7 +177,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
             {forMe
               ? `${name(offer.from)} teklif ediyor`
               : mine
-                ? `Teklifin: ${name(offer.to)}`
+                ? `${name(offer.to)} için teklifin`
                 : `${name(offer.from)} ile ${name(offer.to)}`}
           </span>
           {gone && <em>kapandı</em>}
@@ -180,13 +185,13 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
         <dl className={forMe || mine ? "is-inline" : ""}>
           {forMe ? (
             <>
-              {side("Alırsın", offer.give, offer.giveMoney)}
               {side("Verirsin", offer.want, offer.wantMoney)}
+              {side("Alırsın", offer.give, offer.giveMoney)}
             </>
           ) : mine ? (
             <>
-              {side("Alırsın", offer.want, offer.wantMoney)}
               {side("Verirsin", offer.give, offer.giveMoney)}
+              {side("Alırsın", offer.want, offer.wantMoney)}
             </>
           ) : (
             <>
@@ -201,24 +206,21 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
             <button
               type="button"
               className="tt-tr-btn is-go"
-              disabled={locked || gone || !possible}
-              onClick={() => act(turkiyeMove.accept(offer.id))}
+              {...press(locked || gone || !possible, () => act(turkiyeMove.accept(offer.id)))}
             >
               <CheckOutlined aria-hidden /> Kabul et
             </button>
             <button
               type="button"
               className="tt-tr-btn"
-              disabled={locked || gone}
-              onClick={() => act(turkiyeMove.reject(offer.id))}
+              {...press(locked || gone, () => act(turkiyeMove.reject(offer.id)))}
             >
               Reddet
             </button>
             <button
               type="button"
               className="tt-tr-btn"
-              disabled={gone || !board.seats[offer.from].online}
-              onClick={() => setPicked(counterDraft(offer))}
+              {...press(gone || !board.seats[offer.from].online, () => setPicked(counterDraft(offer)))}
             >
               Karşı teklif
             </button>
@@ -229,8 +231,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
             <button
               type="button"
               className="tt-tr-btn"
-              disabled={locked || gone}
-              onClick={() => act(turkiyeMove.cancel(offer.id))}
+              {...press(locked || gone, () => act(turkiyeMove.cancel(offer.id)))}
             >
               Geri çek
             </button>
@@ -292,8 +293,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
             type="button"
             className="tt-tr-btn"
             aria-label={`${title}: parayı ${money(MONEY_STEP)} azalt`}
-            disabled={draft[cashKey] <= 0}
-            onClick={() => setCash(draft[cashKey] - MONEY_STEP)}
+            {...press(draft[cashKey] <= 0, () => setCash(draft[cashKey] - MONEY_STEP))}
           >
             <MinusOutlined aria-hidden />
           </button>
@@ -312,14 +312,30 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
             type="button"
             className="tt-tr-btn"
             aria-label={`${title}: parayı ${money(MONEY_STEP)} artır`}
-            disabled={draft[cashKey] >= cash}
-            onClick={() => setCash(draft[cashKey] + MONEY_STEP)}
+            {...press(draft[cashKey] >= cash, () => setCash(draft[cashKey] + MONEY_STEP))}
           >
             <PlusOutlined aria-hidden />
           </button>
         </header>
         <div className="tt-places">
-          {groups.length === 0 && <p className="tt-empty">Henüz yeri yok. Yalnız para konabilir.</p>}
+          {groups.length === 0 && (
+            <p className="tt-empty">
+              {kind === "give" ? "Henüz yerin yok." : "Henüz yeri yok."} Yalnız para konabilir.
+            </p>
+          )}
+          {kind === "give" && groups.length > 0 && (
+            <button
+              type="button"
+              className="tt-tr-btn tt-raise"
+              aria-pressed={raising}
+              onClick={() => setRaising(!raising)}
+            >
+              <span className="tt-box" aria-hidden>
+                {raising && <CheckOutlined />}
+              </span>
+              Para topla
+            </button>
+          )}
           {groups.map((group) => {
             const houses = lockedGroup(group.tiles) === 1;
             const theirs =
@@ -346,7 +362,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                   {group.tiles.map((tile) => {
                     const off = houseLocked(board, tile);
                     const state = board.tiles[tile];
-                    const cashIn = kind === "give" ? cashAction(board, tile, moves) : null;
+                    const cashIn = kind === "give" && raising ? cashAction(board, tile, moves) : null;
                     const placeName = TURKIYE_RULES.tiles[tile].name;
                     return (
                       <li key={tile} className={cashIn ? "is-wide" : ""}>
@@ -354,9 +370,8 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                           type="button"
                           className={`tt-tr-plate tt-place${off ? " is-locked" : ""}`}
                           aria-pressed={chosen.includes(tile)}
-                          aria-disabled={off}
                           title={off ? "Bu bölgede ev var" : undefined}
-                          onClick={() => !off && toggle(tile)}
+                          {...press(off, () => toggle(tile))}
                         >
                           <PlateFace tile={tile} />
                           {state.mortgaged && <small>ipotekli</small>}
@@ -372,11 +387,10 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                           <button
                             type="button"
                             className="tt-tr-btn tt-sell"
-                            disabled={locked || cashIn.verdict !== ""}
                             aria-label={[`${placeName}: ${cashIn.label}`, cashIn.amount, cashIn.verdict]
                               .filter(Boolean)
                               .join(", ")}
-                            onClick={() => act(cashIn.move)}
+                            {...press(locked || cashIn.verdict !== "", () => act(cashIn.move))}
                           >
                             <span>
                               {cashIn.label} {cashIn.amount}
@@ -405,7 +419,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
   const elsewhere = rows.filter((row) => row.offer.to !== mySeat && row.offer.from !== mySeat);
 
   return (
-    <section className="tt-trade" aria-label="Takas turu">
+    <section ref={box} tabIndex={-1} className="tt-trade" aria-label="Takas turu">
       <header className="tt-trade-head">
         <h2>Takas turu</h2>
         {seconds !== null && (
@@ -474,11 +488,10 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                     className="tt-partner"
                     style={seatStyle(index)}
                     aria-pressed={draft.partner === index}
-                    disabled={!seat.online}
                     title={name(index)}
-                    onClick={() =>
-                      setPicked({ ...draft, partner: index, want: [], wantMoney: 0 })
-                    }
+                    {...press(!seat.online, () =>
+                      setPicked({ ...draft, partner: index, want: [], wantMoney: 0 }),
+                    )}
                   >
                     <SeatDot seat={index} />
                     <b>{name(index)}</b>
@@ -503,10 +516,10 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
             <div className="tt-send">
               <div className="tt-send-text">
                 <p>
-                  <b>Alırsın:</b> {summary(draft.want, draft.wantMoney)}
+                  <b>Verirsin:</b> {summary(draft.give, draft.giveMoney)}
                 </p>
                 <p>
-                  <b>Verirsin:</b> {summary(draft.give, draft.giveMoney)}
+                  <b>Alırsın:</b> {summary(draft.want, draft.wantMoney)}
                 </p>
                 {draft.partner >= 0 && completed({ ...draft, from: mySeat, to: draft.partner })}
               </div>
@@ -514,9 +527,8 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                 <button
                   type="button"
                   className="tt-tr-btn is-go is-big"
-                  disabled={locked || problem !== null}
                   aria-describedby="tt-send-why"
-                  onClick={() =>
+                  {...press(locked || problem !== null, () =>
                     act(
                       turkiyeMove.offer(
                         draft.partner,
@@ -525,8 +537,8 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                         draft.want,
                         draft.wantMoney,
                       ),
-                    )
-                  }
+                    ),
+                  )}
                 >
                   Teklifi gönder
                 </button>
@@ -552,8 +564,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
             type="button"
             className="tt-tr-btn is-ready"
             aria-pressed={ready}
-            disabled={locked}
-            onClick={() => act(turkiyeMove.ready(!ready))}
+            {...press(locked, () => act(turkiyeMove.ready(!ready)))}
           >
             <span className="tt-box" aria-hidden>
               {ready && <CheckOutlined />}

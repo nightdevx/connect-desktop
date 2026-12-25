@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { TurkiyeLobbyProps } from "../contract";
 import type { TurkiyeMode } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 
-import { money, pawnOf, seatInk } from "../hud/helpers";
+import { pawnOf } from "../hud/helpers";
+import { HowTo } from "../hud/how-to";
 import { Icon, PawnMark } from "../hud/icons";
 import { Button } from "../hud/parts";
 
@@ -23,21 +24,17 @@ const MODES: { id: TurkiyeMode; name: string; text: string }[] = [
   },
 ];
 
-const HOW_TO = [
-  "Zar at, ilerle. Boş bir yere gelince satın alabilirsin.",
-  "Almazsan yer açık artırmaya çıkar, herkes teklif verir.",
-  "Başkasının yerine gelince kira ödersin.",
-  "Bir bölgenin üç şehri de seninse kira iki katı olur, ev dikebilirsin.",
-  "Baraj ve Rüzgâr Santrali'nde kirayı tek zar belirler.",
-  "Oyuncuların çoğu Takas iste derse tur sonunda takas açılır.",
-  `Trafik'te sıkışırsan ${money(R.trafficFee)} öde ya da bir tur bekle.`,
-  "Paran yetmezse ev sat ya da ipotek et. Yine yetmezse iflas edersin.",
-  "Sona kalan kazanır. Tur sınırı dolarsa en zengin kazanır.",
-];
-
 export function TurkiyeLobby(props: TurkiyeLobbyProps) {
-  const { table, mySeat, busy, isHost, onConfigure, onStart, onLeave } = props;
+  const { table, mySeat, busy, isHost, onConfigure, onStart } = props;
   const [help, setHelp] = useState(false);
+  useEffect(() => {
+    if (!help) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") setHelp(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [help]);
   const mode = table.options?.mode ?? "hizli";
   const maxSeats = table.options?.maxSeats || SEATS.at(-1)!;
   const players = table.players.length;
@@ -62,14 +59,8 @@ export function TurkiyeLobby(props: TurkiyeLobbyProps) {
               const player = table.players[seat];
               return (
                 <li key={seat} data-free={!player || undefined}>
-                  <i
-                    style={
-                      player
-                        ? { background: pawnOf(seat).color, color: seatInk(seat) }
-                        : { color: pawnOf(seat).color }
-                    }
-                  >
-                    <PawnMark seat={seat} size={40} cut={player ? undefined : "var(--tt-paper)"} />
+                  <i style={player && { background: pawnOf(seat).color }}>
+                    <PawnMark seat={seat} size={52} />
                   </i>
                   <span>
                     <b title={player?.username}>
@@ -112,7 +103,7 @@ export function TurkiyeLobby(props: TurkiyeLobbyProps) {
           )}
 
           {isHost && (
-            <>
+            <div className="tth-lobby-size">
               <h2>Kaç kişilik</h2>
               <div className="tth-counts" role="group" aria-label="Kaç kişilik">
                 {SEATS.map((count) => {
@@ -135,10 +126,14 @@ export function TurkiyeLobby(props: TurkiyeLobbyProps) {
                   );
                 })}
               </div>
-            </>
+            </div>
           )}
         </div>
         <footer>
+          <Button tone="quiet" onPress={() => setHelp(!help)} expanded={help}>
+            <Icon name="help" />
+            Nasıl oynanır
+          </Button>
           {isHost ? (
             <Button
               tone="main"
@@ -152,39 +147,10 @@ export function TurkiyeLobby(props: TurkiyeLobbyProps) {
           ) : (
             <p role="status">Kurucu başlatınca oyun açılacak</p>
           )}
-          <div>
-            <Button onPress={() => setHelp(!help)} expanded={help}>
-              <Icon name="help" />
-              Nasıl oynanır
-            </Button>
-            <Button tone="quiet" off={busy} onPress={onLeave}>
-              <Icon name="door" />
-              Masadan ayrıl
-            </Button>
-          </div>
         </footer>
       </section>
 
-      {help && (
-        <section className="tth-howto tth-paper" aria-labelledby="tth-howto-title">
-          <div className="tth-panel-head">
-            <h2 id="tth-howto-title">Nasıl oynanır</h2>
-            <button
-              type="button"
-              className="tth-icon-button"
-              aria-label="Kapat"
-              onClick={() => setHelp(false)}
-            >
-              <Icon name="close" />
-            </button>
-          </div>
-          <ul>
-            {HOW_TO.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {help && <HowTo className="tth-howto" onClose={() => setHelp(false)} />}
     </div>
   );
 }

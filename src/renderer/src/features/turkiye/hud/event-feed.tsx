@@ -16,6 +16,14 @@ export function sentence(event: TurkiyeEvent, table: MinigameTable, mySeat: numb
   const place = event.tile >= 0 ? tileRule(event.tile).name : "";
   const cash = money(amount);
   switch (event.kind) {
+    case "roll": {
+      const dice = (event.dice ?? []).join(" ve ");
+      return did(`${dice} attı`, `${dice} attın`);
+    }
+    case "die":
+      return did(`tek zar attı: ${event.dice?.[0]}`, `Tek zar attın: ${event.dice?.[0]}`);
+    case "move":
+      return did(`geldi: ${place}`, `Geldin: ${place}`);
     case "start":
       return did(`Yola Çık'tan ${cash} aldı`, `Yola Çık'tan ${cash} aldın`);
     case "buy":
@@ -75,20 +83,26 @@ export function EventFeed({
   table,
   events,
   mySeat,
+  brief,
 }: {
   table: MinigameTable;
   events: TurkiyeEvent[];
   mySeat: number;
+  /** One line only: the board has moved to where the list would be. */
+  brief: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [opened, setOpen] = useState(false);
+  const open = opened && !brief;
   const lines = events
     .map((event) => ({ event, text: sentence(event, table, mySeat) }))
     .filter((line) => line.text !== "");
   if (lines.length === 0) return null;
-  const shown = open ? lines : lines.slice(-4);
+  // Everybody sees the walk on the board; the closed list only says it aloud.
+  const first = lines.filter(({ event }) => event.kind !== "move").at(brief ? -1 : -4);
+  const shown = open || !first ? lines : lines.slice(lines.indexOf(first));
   return (
     <section className="tth-feed" data-open={open || undefined} aria-label="Olan bitenler">
-      {lines.length > 4 && (
+      {!brief && lines.length > 4 && (
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? "Daralt" : "Öncekiler"}
         </button>
@@ -96,7 +110,7 @@ export function EventFeed({
       <ol role="log" aria-live="polite" tabIndex={open ? 0 : undefined}>
         {/* Newest first in the open list, so opening it needs no scrolling. */}
         {(open ? [...shown].reverse() : shown).map(({ event, text }) => (
-          <li key={event.id}>
+          <li key={event.id} className={!open && event.kind === "move" ? "tt-sr" : undefined}>
             {event.seat >= 0 && <SeatBadge seat={event.seat} size={20} />}
             <span>{text}</span>
           </li>

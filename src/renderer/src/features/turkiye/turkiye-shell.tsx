@@ -4,6 +4,8 @@ import {
   AudioOutlined,
   CloseOutlined,
   CustomerServiceOutlined,
+  LogoutOutlined,
+  MenuOutlined,
   MinusOutlined,
 } from "@ant-design/icons";
 import { isTableFinished } from "@shared/minigames";
@@ -11,9 +13,12 @@ import { turkiyeMove, type TurkiyeBoard, type TurkiyeDeck } from "@shared/turkiy
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import { closeTurkiye, takeTurkiyeIntent } from "@/store/turkiye-view";
 import type { SceneFocus, SceneQuality, TurkiyePanelProps, TurkiyeScene } from "./contract";
+import { HowTo } from "./hud/how-to";
+import { Confirm } from "./hud/parts";
 import { TurkiyeHud } from "./hud/turkiye-hud";
 import { TurkiyeLobby } from "./lobby/turkiye-lobby";
 import { createPlayback, type Playback } from "./playback";
+import { press } from "./press";
 import { TurkiyeResult } from "./result/turkiye-result";
 import { TurkiyeTrade } from "./trade/turkiye-trade";
 import { useTurkiyeTable } from "./use-turkiye-table";
@@ -49,6 +54,9 @@ export function TurkiyeShell({
   const { table, mySeat, act, open, join, dismissError, error } = game;
   const [confirming, setConfirming] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [rules, setRules] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const busy = game.busy || offline;
 
   // --- what the window was opened to do --------------------------------------
   useEffect(() => {
@@ -194,7 +202,9 @@ export function TurkiyeShell({
   useEffect(
     () =>
       multiplayerService.onLobbyStreamEvent((event) => {
-        if (event.type === "stream-status" && event.status === "closed") playback.current?.resync();
+        if (event.type !== "stream-status") return;
+        setOffline(event.status === "closed");
+        if (event.status === "closed") playback.current?.resync();
       }),
     [],
   );
@@ -209,11 +219,21 @@ export function TurkiyeShell({
     return onWindowShownChange(sync);
   }, [scene, onScene]);
 
+  const covered = useRef({ right: 0, bottom: 0 });
+  const cover = useCallback(
+    (right: number, bottom: number) => {
+      covered.current = { right, bottom };
+      onScene((current) => current.cover(right, bottom));
+    },
+    [onScene],
+  );
+
   // A new scene knows nothing yet; before the start, players come and go.
   useEffect(() => {
     onScene((current) => {
       current.seat(seatCount);
       if (placed.current) current.setBoard(placed.current);
+      current.cover(covered.current.right, covered.current.bottom);
     });
   }, [scene, seatCount, onScene]);
 
@@ -233,13 +253,18 @@ export function TurkiyeShell({
     onScene((current) => current.invite(invited));
   }, [scene, invited, onScene]);
   useEffect(() => {
-    deckDraw.current = invited !== null && !game.busy ? () => act(turkiyeMove.draw()) : null;
-  }, [invited, game.busy, act]);
+    deckDraw.current = invited !== null && !busy ? () => act(turkiyeMove.draw()) : null;
+  }, [invited, busy, act]);
 
   const focus = useCallback((target: SceneFocus) => onScene((current) => current.focus(target)), [onScene]);
   const highlight = useCallback((tiles: number[]) => onScene((current) => current.highlight(tiles)), [onScene]);
-  const look = (target: SceneFocus): void => {
+  const viewRef = useRef<HTMLDivElement>(null);
+  const closeMenu = useCallback((): void => {
     setMenu(false);
+    viewRef.current?.querySelector("button")?.focus();
+  }, []);
+  const look = (target: SceneFocus): void => {
+    closeMenu();
     focus(target);
   };
   const revealDone = useCallback(() => playback.current?.dismissCard(), []);
@@ -279,18 +304,28 @@ export function TurkiyeShell({
   }, []);
 
   useEffect(() => {
-    if (!confirming && !menu && selectedTile === null) return;
+    if (!menu && !rules && selectedTile === null) return;
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape") return;
+      // An open dialog closes itself.
+      if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
       event.preventDefault();
       event.stopPropagation();
-      if (confirming) setConfirming(false);
-      else if (menu) setMenu(false);
+      if (menu) closeMenu();
+      else if (rules) setRules(false);
       else selectTile(null);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [confirming, menu, selectedTile]);
+  }, [menu, rules, selectedTile, closeMenu]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onPointer = (event: PointerEvent): void => {
+      if (!viewRef.current?.contains(event.target as Node)) setMenu(false);
+    };
+    window.addEventListener("pointerdown", onPointer, true);
+    return () => window.removeEventListener("pointerdown", onPointer, true);
+  }, [menu]);
 
   // --- drawing ---------------------------------------------------------------
   const finished = table ? isTableFinished(table) : false;
@@ -311,12 +346,17 @@ export function TurkiyeShell({
           settled,
           mySeat,
           deadline: game.deadline,
-          busy: game.busy,
+          busy,
           act,
           selectedTile,
           selectTile,
         }
       : null;
+
+  const ended = finished && settled;
+  const micOn = voice !== null && voice.micEnabled && !voice.micLocked;
+  const micLabel = micOn ? "Mikrofonu kapat" : "Mikrofonu aç";
+  const soundLabel = voice?.headphoneEnabled ? "Sesi kapat" : "Sesi aç";
 
   return (
     <div ref={rootRef} className="tt-root tt-shell" role="dialog" aria-label="Türkiye Turu" tabIndex={-1}>
@@ -327,18 +367,17 @@ export function TurkiyeShell({
         <TurkiyeLobby
           table={table}
           mySeat={mySeat}
-          busy={game.busy}
+          busy={busy}
           isHost={table.hostUserId === currentUserId}
           onConfigure={game.configure}
           onStart={game.start}
-          onLeave={mySeat >= 0 ? () => setConfirming(true) : game.stopWatching}
         />
       ) : panel ? (
-        finished && settled ? (
+        ended ? (
           <TurkiyeResult {...panel} onRestart={game.restart} onLeave={leave} />
         ) : (
           <>
-            <TurkiyeHud {...panel} reveal={reveal} onRevealDone={revealDone} focus={focus} />
+            <TurkiyeHud {...panel} reveal={reveal} onRevealDone={revealDone} focus={focus} cover={cover} rules={rules} />
             {panel.board.phase === "trade" ? <TurkiyeTrade {...panel} highlight={highlight} /> : null}
           </>
         )
@@ -365,39 +404,38 @@ export function TurkiyeShell({
           <>
             <button
               type="button"
-              className="tt-shell-button is-icon"
-              aria-label={voice.micEnabled && !voice.micLocked ? "Mikrofonu kapat" : "Mikrofonu aç"}
-              aria-pressed={!voice.micEnabled || voice.micLocked}
-              disabled={voice.micLocked}
-              title={voice.micLocked ? "Yetkili susturdu" : undefined}
-              onClick={voice.onToggleMic}
+              className={`tt-shell-button is-icon${micOn ? "" : " is-bad"}`}
+              aria-label={micLabel}
+              title={voice.micLocked ? "Yetkili susturdu" : micLabel}
+              {...press(voice.micLocked, voice.onToggleMic)}
             >
-              {voice.micEnabled && !voice.micLocked ? <AudioOutlined /> : <AudioMutedOutlined />}
+              {micOn ? <AudioOutlined /> : <AudioMutedOutlined />}
             </button>
             <button
               type="button"
-              className="tt-shell-button is-icon"
-              aria-label={voice.headphoneEnabled ? "Sesi kapat" : "Sesi aç"}
-              aria-pressed={!voice.headphoneEnabled}
+              className={`tt-shell-button is-icon${voice.headphoneEnabled ? "" : " is-bad"}`}
+              aria-label={soundLabel}
+              title={soundLabel}
               onClick={voice.onToggleHeadphone}
             >
               <CustomerServiceOutlined />
             </button>
           </>
         ) : null}
-        <div className="tt-shell-view">
+        <div className="tt-shell-view" ref={viewRef}>
           <button
             type="button"
-            className="tt-shell-button"
+            className="tt-shell-button is-short"
+            title="Menü"
             aria-expanded={menu}
             onClick={() => setMenu(!menu)}
           >
-            Görünüm
+            <MenuOutlined /> <b>Menü</b>
           </button>
           {menu ? (
-            <div className="tt-shell-menu" role="group" aria-label="Görünüm">
+            <div className="tt-shell-menu" role="group" aria-label="Menü">
               {scene && board && table?.started ? (
-                <>
+                <div className="tt-shell-looks" role="group" aria-label="Görünüm">
                   <button type="button" className="tt-shell-button" onClick={() => look({ kind: "overview" })}>
                     Genel
                   </button>
@@ -409,7 +447,7 @@ export function TurkiyeShell({
                       Piyonum
                     </button>
                   ) : null}
-                </>
+                </div>
               ) : null}
               <label>
                 Görüntü kalitesi
@@ -423,24 +461,44 @@ export function TurkiyeShell({
                   <option value="low">Düşük</option>
                 </select>
               </label>
+              {table?.started ? (
+                <button
+                  type="button"
+                  className="tt-shell-button"
+                  onClick={() => {
+                    closeMenu();
+                    setRules(true);
+                  }}
+                >
+                  Nasıl oynanır
+                </button>
+              ) : null}
             </div>
           ) : null}
         </div>
         <button type="button" className="tt-shell-button is-icon" aria-label="Küçült" title="Küçült" onClick={closeTurkiye}>
           <MinusOutlined />
         </button>
-        {mySeat >= 0 ? (
-          <button type="button" className="tt-shell-button" onClick={() => setConfirming(true)}>
-            Masadan ayrıl
+        {/* The result screen has its own way out. */}
+        {ended ? null : mySeat >= 0 ? (
+          <button type="button" className="tt-shell-button is-short" title="Masadan ayrıl" onClick={() => setConfirming(true)}>
+            <LogoutOutlined /> <b>Masadan ayrıl</b>
           </button>
         ) : table ? (
-          <button type="button" className="tt-shell-button" onClick={stopAndClose}>
-            İzlemeyi bırak
+          <button type="button" className="tt-shell-button is-short" title="İzlemeyi bırak" onClick={stopAndClose}>
+            <LogoutOutlined /> <b>İzlemeyi bırak</b>
           </button>
         ) : null}
       </div>
 
+      {rules && table?.started ? (
+        <div className="tth-hud">
+          <HowTo className="tth-panel" onClose={() => setRules(false)} />
+        </div>
+      ) : null}
+
       <div className="tt-shell-notes">
+        {offline ? <p role="alert">Bağlantı koptu, yeniden bağlanılıyor.</p> : null}
         {sceneFailed ? <p role="alert">3B sahne açılamadı. Oyuna buradaki ekranlardan devam edebilirsin.</p> : null}
         {error ? (
           <p role="alert" className="is-error">
@@ -453,21 +511,18 @@ export function TurkiyeShell({
       </div>
 
       {confirming ? (
-        <div className="tt-shell-scrim">
-          <div className="tt-shell-confirm" role="alertdialog" aria-modal="true" aria-label="Masadan ayrıl">
-            <p>
-              {running
-                ? "Oyun sürüyor. Ayrılırsan bu oyuna geri dönemezsin."
-                : "Masadan ayrılmak istiyor musun?"}
-            </p>
-            <button type="button" className="tt-shell-button" autoFocus onClick={() => setConfirming(false)}>
-              Vazgeç
-            </button>
-            <button type="button" className="tt-shell-button is-bad" onClick={leave}>
-              Ayrıl
-            </button>
-          </div>
-        </div>
+        <Confirm
+          label="Masadan ayrıl"
+          text={
+            running
+              ? "Oyun sürüyor. Ayrılırsan bu oyuna geri dönemezsin."
+              : "Masadan ayrılmak istiyor musun?"
+          }
+          yes="Ayrıl"
+          off={offline}
+          onYes={leave}
+          onClose={() => setConfirming(false)}
+        />
       ) : null}
     </div>
   );

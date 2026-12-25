@@ -14,7 +14,7 @@ import {
   tileRule,
 } from "./helpers";
 import { SeatBadge } from "./icons";
-import { Button, TimeBar } from "./parts";
+import { Button, Confirm, TimeBar, useAdoptFocus } from "./parts";
 
 const R = TURKIYE_RULES;
 
@@ -56,7 +56,7 @@ function lineOf(props: TurkiyePanelProps, actor: number): string {
     case "debt":
       return `${name} borcu için para topluyor, ${money(Math.max(0, (board.debt?.amount ?? 0) - seat.money))} eksik`;
     case "end":
-      return `${name} turunu bitirecek`;
+      return `${name} sırasını bitirecek`;
     default:
       return `${name} oynuyor`;
   }
@@ -64,19 +64,24 @@ function lineOf(props: TurkiyePanelProps, actor: number): string {
 
 function BankruptButton({ busy, act }: Pick<Props, "busy" | "act">) {
   const [asking, setAsking] = useState(false);
-  if (!asking) {
-    return (
+  return (
+    <>
       <Button tone="quiet" onPress={() => setAsking(true)}>
         İflas et
       </Button>
-    );
-  }
-  return (
-    <>
-      <Button tone="quiet" off={busy} onPress={() => act(turkiyeMove.bankrupt())}>
-        Evet, iflas et
-      </Button>
-      <Button onPress={() => setAsking(false)}>Vazgeç</Button>
+      {asking && (
+        <Confirm
+          label="İflas et"
+          text="İflas edersen oyundan çıkarsın. Geri alınamaz."
+          yes="İflas et"
+          off={busy}
+          onYes={() => {
+            setAsking(false);
+            act(turkiyeMove.bankrupt());
+          }}
+          onClose={() => setAsking(false)}
+        />
+      )}
     </>
   );
 }
@@ -92,7 +97,7 @@ function offerOf(props: Props): Offer | null {
         const short = me.money < R.trafficFee;
         return {
           title: "Trafik'te sıkıştın",
-          hint: "Çıkıp zar at ya da bu tur bekle.",
+          hint: "Öde ve zar at ya da bu sıranı geç.",
           buttons: (
             <>
               <Button
@@ -149,7 +154,7 @@ function offerOf(props: Props): Offer | null {
             </Button>
             {short > 0 && raisable(board, mySeat) >= short && (
               <Button expanded={placesOpen} onPress={onPlaces}>
-                Para topla
+                {placesOpen ? "Listeyi kapat" : "Para topla"}
               </Button>
             )}
           </>
@@ -181,18 +186,21 @@ function offerOf(props: Props): Offer | null {
       };
     }
     case "debt": {
-      const missing = Math.max(0, (board.debt?.amount ?? 0) - me.money);
+      const { amount = 0, creditor = -1 } = board.debt ?? {};
+      const missing = Math.max(0, amount - me.money);
+      const to = creditor < 0 ? "Banka" : nameOf(props.table, mySeat, creditor);
       const worth = raisable(board, mySeat);
       return {
-        title: `Borcun için ${money(missing)} eksik`,
-        hint:
+        title: `Borcun ${money(amount)}, ${money(missing)} eksik`,
+        hint: `Alacaklı: ${to}. ${
           worth >= missing
-            ? `Ev sat ya da ipotek et. En çok ${money(worth)} toplarsın.`
-            : `Satabileceklerin ${money(worth)}, borcuna yetmiyor.`,
+            ? `Satış ve ipotekle en çok ${money(worth)} toplarsın.`
+            : `Satabileceklerin ${money(worth)}, borcuna yetmiyor.`
+        }`,
         buttons: (
           <>
             {worth > 0 && (
-              <Button tone="main" expanded={placesOpen} onPress={onPlaces}>
+              <Button tone={placesOpen ? "plain" : "main"} expanded={placesOpen} onPress={onPlaces}>
                 {placesOpen ? "Listeyi kapat" : "Satacaklarını seç"}
               </Button>
             )}
@@ -207,17 +215,17 @@ function offerOf(props: Props): Offer | null {
           tile.owner === mySeat && tileRule(id).kind === "city" && canBuild(board, id) === "",
       );
       return {
-        title: "Turun bitti mi?",
+        title: "Başka işin var mı?",
         hint: canGrow ? "Bölgen tamam, ev dikebilirsin." : undefined,
         buttons: (
           <>
             {canGrow && (
               <Button expanded={placesOpen} onPress={onPlaces}>
-                Ev dik
+                {placesOpen ? "Listeyi kapat" : "Ev dik"}
               </Button>
             )}
             <Button tone="main" className="tth-big" off={busy} onPress={() => act(turkiyeMove.end())}>
-              Turu bitir
+              Sıramı bitir
             </Button>
           </>
         ),
@@ -231,8 +239,7 @@ function offerOf(props: Props): Offer | null {
 export function ActionDock(props: Props) {
   const { board, settled, mySeat, deadline, busy, act } = props;
   // The trade screen and the result screen speak for themselves.
-  if (board.phase === "trade" || board.phase === "over" || board.phase === "auction") return null;
-
+  const silent = board.phase === "trade" || board.phase === "over" || board.phase === "auction";
   const actor = actorOf(props);
   const me = board.seats[mySeat];
   let offer: Offer | null = null;
@@ -249,11 +256,14 @@ export function ActionDock(props: Props) {
   } else if (settled && !board.paused && me && !me.bankrupt && actor === mySeat) {
     offer = offerOf(props);
   }
+  // The section, not its button: an Enter pressed once more must not buy a place.
+  const box = useAdoptFocus<HTMLElement>(silent ? "" : `${board.phase} ${offer !== null}`);
+  if (silent) return null;
   const clock = settled && <TimeBar deadline={deadline} total={clockSeconds(board, actor)} />;
 
   if (!offer) {
     return (
-      <section className="tth-dock tth-dock-line tth-paper" aria-label="Sıra">
+      <section ref={box} tabIndex={-1} className="tth-dock tth-dock-line tth-paper" aria-label="Sıra">
         <p aria-live="polite">
           {board.seats[actor] && !board.paused && <SeatBadge seat={actor} size={26} />}
           <span>{lineOf(props, actor)}</span>
@@ -263,7 +273,7 @@ export function ActionDock(props: Props) {
     );
   }
   return (
-    <section className="tth-dock tth-sign" aria-label="Sıra sende">
+    <section ref={box} tabIndex={-1} className="tth-dock tth-sign" aria-label="Sıra sende">
       <p aria-live="polite">
         <b>{offer.title}</b>
         {offer.hint && <span>{offer.hint}</span>}

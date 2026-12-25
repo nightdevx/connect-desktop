@@ -1,16 +1,17 @@
 import type { MinigameTable } from "@shared/minigames";
 import type { TurkiyeBoard, TurkiyeSeat } from "@shared/turkiye";
 
-import { money, nameOf, pawnOf, seatInk } from "./helpers";
+import { money, nameOf, pawnOf } from "./helpers";
 import { Icon, PawnMark } from "./icons";
 
-function stateOf(seat: TurkiyeSeat, left: boolean): string {
-  if (left) return "Ayrıldı";
-  if (seat.bankrupt) return "İflas etti";
-  if (!seat.online) return "Çevrimdışı";
-  if (seat.away) return "Uzakta";
-  if (seat.stuck) return "Trafik'te";
-  return "";
+/** In full, and in the few letters a small window has room for. */
+function stateOf(seat: TurkiyeSeat): [string, string] | null {
+  if (seat.left) return ["Ayrıldı", "Ayrıldı"];
+  if (seat.bankrupt) return ["İflas etti", "İflas"];
+  if (!seat.online) return ["Çevrimdışı", "Koptu"];
+  if (seat.away) return ["Uzakta", "Uzakta"];
+  if (seat.stuck) return ["Trafik'te", "Trafik"];
+  return null;
 }
 
 interface Props {
@@ -40,11 +41,11 @@ export function PlayerBar({ table, board, mySeat, openSeat, onSeat }: Props) {
       <ul className="tth-seats" aria-label="Oyuncular">
         {board.seats.map((seat, index) => {
           const turn = actor === index;
-          const left = Boolean(table.players[index]?.left);
-          const state = stateOf(seat, left);
+          const state = stateOf(seat);
+          const [tag, shortTag] = state ?? [index === mySeat ? "Sıra sende" : "Oynuyor", "Sırada"];
           const name = nameOf(table, mySeat, index);
           return (
-            <li key={index} data-turn={turn || undefined} data-out={seat.bankrupt || left || undefined}>
+            <li key={index} data-turn={turn || undefined} data-out={seat.bankrupt || seat.left || undefined}>
               <button
                 type="button"
                 className="tth-seat"
@@ -54,7 +55,7 @@ export function PlayerBar({ table, board, mySeat, openSeat, onSeat }: Props) {
                   pawnOf(index).name,
                   money(seat.money),
                   turn ? "sıra onda" : "",
-                  state,
+                  state?.[0],
                   seat.vote ? "takas istiyor" : "",
                   "yerlerini göster",
                 ]
@@ -63,8 +64,8 @@ export function PlayerBar({ table, board, mySeat, openSeat, onSeat }: Props) {
                 title={table.players[index]?.username}
                 onClick={() => onSeat(index)}
               >
-                <i style={{ background: pawnOf(index).color, color: seatInk(index) }}>
-                  <PawnMark seat={index} size={26} />
+                <i style={{ background: pawnOf(index).color }}>
+                  <PawnMark seat={index} size={48} />
                 </i>
                 <span className="tth-seat-text">
                   <span>{name}</span>
@@ -78,7 +79,8 @@ export function PlayerBar({ table, board, mySeat, openSeat, onSeat }: Props) {
               </button>
               {(state || turn) && (
                 <span className="tth-seat-tag" data-turn={turn || undefined} aria-hidden="true">
-                  {state || (index === mySeat ? "Sıra sende" : "Oynuyor")}
+                  <span>{tag}</span>
+                  <span>{shortTag}</span>
                 </span>
               )}
             </li>

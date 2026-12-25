@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { TurkiyeRegionId } from "@shared/turkiye";
 import { TURKIYE_REGION_COLORS } from "@shared/turkiye";
+import { press } from "../press";
 
 interface ButtonProps {
   children: ReactNode;
@@ -16,8 +17,6 @@ interface ButtonProps {
   label?: string;
 }
 
-/** aria-disabled, not disabled: a button that goes off for the length of a
- *  request would otherwise drop the keyboard focus on every press. */
 export function Button({
   children,
   onPress,
@@ -34,13 +33,10 @@ export function Button({
       type="button"
       className={`tth-button ${className}`}
       data-tone={tone}
-      aria-disabled={off || undefined}
       aria-pressed={pressed}
       aria-expanded={expanded}
       aria-label={label}
-      onClick={() => {
-        if (!off) onPress();
-      }}
+      {...press(off, onPress)}
     >
       <span className="tth-button-label">{children}</span>
       {reason && <small>{reason}</small>}
@@ -87,11 +83,59 @@ export function RegionDot({ region }: { region: TurkiyeRegionId }) {
 }
 
 /** Takes the focus only when nothing holds it: replacing a list by a card drops
- *  it to <body>, while somebody typing in the chat must keep it. */
-export function useAdoptFocus<T extends HTMLElement>(key: unknown) {
+ *  it to <body>, while somebody typing in the chat must keep it. The window
+ *  itself, or what `idle` names, holds it only for want of anything better. */
+export function useAdoptFocus<T extends HTMLElement>(key: unknown, idle = ".tt-shell") {
   const ref = useRef<T>(null);
   useEffect(() => {
-    if (document.activeElement === document.body) ref.current?.focus({ preventScroll: true });
-  }, [key]);
+    const held = document.activeElement;
+    if (!held || held === document.body || held.matches(idle)) ref.current?.focus({ preventScroll: true });
+  }, [key, idle]);
   return ref;
+}
+
+/** Modal from the start: nothing behind it can be reached, and closing it gives
+ *  the keyboard back to whatever opened it. */
+const modal = (dialog: HTMLDialogElement): (() => void) => {
+  dialog.showModal();
+  return () => dialog.close();
+};
+
+export function Confirm({
+  label,
+  text,
+  yes,
+  off = false,
+  onYes,
+  onClose,
+}: {
+  label: string;
+  text: string;
+  yes: string;
+  off?: boolean;
+  onYes: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <dialog
+      ref={modal}
+      className="tt-shell-confirm"
+      role="alertdialog"
+      aria-label={label}
+      // Escape closes this, not also the panel or the window behind it.
+      onKeyDown={(event) => event.stopPropagation()}
+      onClose={(event) => {
+        // Strict mode closes and reopens: the event comes when it is open again.
+        if (!event.currentTarget.open) onClose();
+      }}
+    >
+      <p>{text}</p>
+      <button type="button" className="tt-shell-button" onClick={onClose}>
+        Vazgeç
+      </button>
+      <button type="button" className="tt-shell-button is-bad" {...press(off, onYes)}>
+        {yes}
+      </button>
+    </dialog>
+  );
 }

@@ -13,27 +13,24 @@ export function TradeButton({ board, mySeat, busy, act }: TurkiyePanelProps) {
     return (
       <p className="tth-ask-pending tth-paper" role="status">
         <Icon name="swap" />
-        Tur bitince takas açılacak
+        Bu sıra bitince takas açılacak
       </p>
     );
   }
   const votes = board.seats.filter((seat) => seat.vote && seat.online && !seat.bankrupt).length;
+  const mine = open && me.vote;
+  const text = mine ? "İsteği geri al" : "Takas iste";
   const last = board.roundLimit > 0 && board.round >= board.roundLimit;
   return (
     <Button
-      className="tth-ask"
-      pressed={open ? me.vote : undefined}
+      className={mine ? "is-voted" : ""}
       off={busy || !open}
       reason={open ? "" : last ? "Son turda takas yok" : "Yeni yapıldı, bir tur bekle"}
-      label={
-        open
-          ? `Takas iste, ${votes} oy var, ${needed} oy gerekli`
-          : undefined
-      }
+      label={open ? `${text}, ${votes} oy var, ${needed} oy gerekli` : undefined}
       onPress={() => act(turkiyeMove.vote(!me.vote))}
     >
       <Icon name="swap" />
-      {me.vote && open ? "İsteği geri al" : "Takas iste"}
+      {text}
       {open && (
         <b>
           {votes} / {needed}

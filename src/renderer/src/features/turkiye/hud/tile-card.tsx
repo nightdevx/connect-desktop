@@ -56,7 +56,7 @@ function plainText(board: TurkiyeBoard, tile: number): string {
     case "festival":
       return `Cezalar burada birikir, buraya gelen hepsini alır. Şu an ${money(board.pot)} var.`;
     case "traffic":
-      return `Buraya gelen sıkışır. Sonraki sırasında ${money(R.trafficFee)} öder ya da bir tur bekler.`;
+      return `Buraya gelen sıkışır. Sonraki sırasında ${money(R.trafficFee)} öder ya da o sırayı geçer.`;
     default:
       return "";
   }
@@ -153,11 +153,11 @@ export function TileCard(props: Props) {
                 <span title={table.players[state.owner]?.username}>
                   {mine ? "Burası senin" : `Sahibi ${nameOf(table, mySeat, state.owner)}`}
                 </span>
-                {state.mortgaged && <b>İpotekli, kira yok</b>}
               </>
             ) : (
-              <span>Sahibi yok, satılık</span>
+              <span>{board.auction?.tile === tile ? "Açık artırmada" : "Sahibi yok, satılık"}</span>
             )}
+            {state.mortgaged ? <b>İpotekli, kira yok</b> : rows.length > 0 && <b>Kira</b>}
           </p>
         )}
         {rows.length > 0 && (
@@ -182,7 +182,7 @@ export function TileCard(props: Props) {
               ? "Bölge tamam. Evsiz kira iki katı. İpotek kalkmadan ev dikilmez."
               : full
               ? `Bölge tamam. Evsiz kira iki katı, ev ${money(region.houseCost)}.`
-              : `${state.owner >= 0 ? `Bölgede ${have} / 3. ` : ""}Üç şehir tamamlanınca kira iki katı olur, ev dikilir.`}
+              : `${state.owner >= 0 ? `Bölgede ${have} / 3. ` : ""}Üç şehri de alırsan evsiz kira iki katı olur, ev dikebilirsin.`}
           </p>
         )}
         {mine && settled && actions.length > 0 && <div className="tth-card-acts">{actions}</div>}

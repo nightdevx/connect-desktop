@@ -15,10 +15,6 @@ export const tileRule = (tile: number): TurkiyeTileRule => RULES.tiles[tile]!;
 
 export const pawnOf = (seat: number) => TURKIYE_PAWNS[seat % TURKIYE_PAWNS.length]!;
 
-/** White on the orange seat is 2.7:1, so that one seat gets dark marks. */
-export const seatInk = (seat: number): string =>
-  pawnOf(seat).id === "esnaf" ? "var(--tt-ink)" : "#fff";
-
 export const nameOf = (table: MinigameTable, mySeat: number, seat: number): string =>
   seat === mySeat ? "Sen" : (table.players[seat]?.username ?? "Oyuncu");
 

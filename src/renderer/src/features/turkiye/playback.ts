@@ -165,7 +165,8 @@ export function createPlayback(
   hooks: PlaybackHooks,
   limits: { stallMs: number; cardMs: number; backlogMs: number } = {
     stallMs: 8000,
-    cardMs: 6000,
+    // Only a net: the card itself says when it has been read (card-reveal.tsx).
+    cardMs: 16_000,
     backlogMs: 12_000,
   },
 ): Playback {

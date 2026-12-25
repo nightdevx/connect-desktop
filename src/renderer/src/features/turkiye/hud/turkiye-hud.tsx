@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { TurkiyeHudProps } from "../contract";
 
@@ -12,9 +12,19 @@ import { PlayerBar } from "./player-bar";
 import { TileCard } from "./tile-card";
 import { TradeButton } from "./trade-button";
 
-export function TurkiyeHud(props: TurkiyeHudProps) {
+/** Air between the board and the panel it makes room for. */
+const AIR = 10;
+
+interface Props extends TurkiyeHudProps {
+  /** How many pixels the panels take from the board: on the right, and at the bottom. */
+  cover: (right: number, bottom: number) => void;
+  /** The rules are open, in the place of the side panels. */
+  rules: boolean;
+}
+
+export function TurkiyeHud(props: Props) {
   const { table, board, mySeat, busy, act, selectedTile, selectTile } = props;
-  const { reveal, onRevealDone, focus } = props;
+  const { reveal, onRevealDone, focus, cover, rules } = props;
   // A card being read counts as an animation still running.
   const settled = props.settled && reveal === null;
   const [openSeat, setOpenSeat] = useState<number | null>(null);
@@ -68,9 +78,32 @@ export function TurkiyeHud(props: TurkiyeHudProps) {
     side = <TileCard {...{ table, board, mySeat, settled, busy, act }} tile={decided} />;
   }
 
+  const hud = useRef<HTMLDivElement>(null);
+  const measure = useCallback((): void => {
+    const box = hud.current;
+    if (!box) return;
+    // The rules belong to the window around this.
+    const panel = box.parentElement?.querySelector<HTMLElement>(".tth-panel");
+    const dock = box.querySelector<HTMLElement>(".tth-dock, .tth-auction");
+    cover(
+      panel ? box.clientWidth - panel.offsetLeft + AIR : 0,
+      dock ? box.clientHeight - dock.offsetTop : 0,
+    );
+  }, [cover]);
+  // After every drawing: the dock grows with what it asks.
+  useEffect(measure);
+  useEffect(() => {
+    window.addEventListener("resize", measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      cover(0, 0);
+    };
+  }, [measure, cover]);
+
   const placesOpen = openSeat === mySeat && selectedTile === null;
   return (
     <div
+      ref={hud}
       className="tth-hud"
       onKeyDown={(event) => {
         if (event.key !== "Escape" || (selectedTile === null && openSeat === null)) return;
@@ -115,7 +148,9 @@ export function TurkiyeHud(props: TurkiyeHudProps) {
           <TradeButton {...props} />
         </div>
       )}
-      {board.phase === "trade" ? null : <EventFeed table={table} events={board.events} mySeat={mySeat} />}
+      {board.phase === "trade" ? null : (
+        <EventFeed table={table} events={board.events} mySeat={mySeat} brief={side !== null || rules} />
+      )}
       {reveal && (
         <CardReveal
           key={`${reveal.seat}:${reveal.card}`}

@@ -39,6 +39,9 @@ export interface TurkiyeScene {
   /** Finishes whatever is playing at once; the caller then calls setBoard. */
   skip(): void;
   focus(target: SceneFocus): void;
+  /** CSS pixels covered by a side panel on the right and by the dock at the
+   *  bottom (0: none): the board moves into the room that is left. */
+  cover(right: number, bottom: number): void;
   /** The deck that waits for a click glows and lifts a little; null for none. */
   invite(deck: TurkiyeDeck | null): void;
   /** The winner dances until this says -1. */
@@ -97,5 +100,4 @@ export interface TurkiyeLobbyProps {
   isHost: boolean;
   onConfigure: (settings: { mode?: "hizli" | "klasik"; maxSeats?: number }) => void;
   onStart: () => void;
-  onLeave: () => void;
 }

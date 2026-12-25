@@ -6,7 +6,7 @@ import { TURKIYE_RULES } from "@shared/turkiye-rules";
 
 import { clockSeconds, money, nameOf, tileRule } from "./helpers";
 import { SeatBadge } from "./icons";
-import { Button, Plate, RegionDot, TimeBar } from "./parts";
+import { Button, Plate, RegionDot, TimeBar, useAdoptFocus } from "./parts";
 
 const STEPS = [10, 50, 100];
 
@@ -52,12 +52,13 @@ function Bid({
 export function Auction(props: TurkiyePanelProps) {
   const { table, board, settled, mySeat, deadline, busy, act } = props;
   const auction = board.auction;
+  const me = board.seats[mySeat];
+  const out = !me || me.bankrupt || !auction || auction.folded.includes(mySeat);
+  const box = useAdoptFocus<HTMLElement>(`${auction?.tile} ${out}`);
   if (!auction) return null;
 
   const rule = tileRule(auction.tile);
-  const me = board.seats[mySeat];
   const leading = auction.bidder === mySeat && mySeat >= 0;
-  const out = !me || me.bankrupt || auction.folded.includes(mySeat);
   const cash = me?.money ?? 0;
   const lowest = Math.max(TURKIYE_RULES.auctionStart, auction.bid + TURKIYE_RULES.auctionStep);
 
@@ -70,7 +71,7 @@ export function Auction(props: TurkiyePanelProps) {
   }
 
   return (
-    <section className="tth-auction tth-sign" aria-label="Açık artırma">
+    <section ref={box} tabIndex={-1} className="tth-auction tth-sign" aria-label="Açık artırma">
       <div className="tth-auction-top">
         <div className="tth-auction-place">
           <h2>
