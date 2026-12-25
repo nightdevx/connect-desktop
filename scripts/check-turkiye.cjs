@@ -653,11 +653,23 @@ const main = async () => {
       const fresher = putTable(new Map(), "t", table(9));
       assert.equal(listTablesInto(fresher, [table(3)], askedAt).get("t").rev, 9);
     }
+
+    // --- a seat at another game --------------------------------------------------
+    {
+      const { sitsElsewhere } = await bundle("src/renderer/src/features/minigames/turkiye-turn.ts");
+      const at = (game, over = {}) => ({ game, winner: null, draw: false, started: true, ...over });
+      assert.equal(sitsElsewhere(null), false);
+      assert.equal(sitsElsewhere(at("turkiye")), false, "the own table is no other game");
+      assert.equal(sitsElsewhere(at("chess")), true, "a running game would be lost");
+      assert.equal(sitsElsewhere(at("chess", { started: false })), true, "a waiting table would close");
+      assert.equal(sitsElsewhere(at("chess", { winner: 0 })), false, "a finished game holds nobody back");
+      assert.equal(sitsElsewhere(at("chess", { draw: true })), false, "nor does a drawn one");
+    }
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 
-  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, line-up, character screen, picture quality, table list)");
+  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, line-up, character screen, picture quality, table list, other games)");
 };
 
 main().catch((error) => {

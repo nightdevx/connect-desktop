@@ -114,6 +114,11 @@
   cursor: default;
 }
 
+.ttm-home nav button[data-tone="off"] {
+  background: var(--tt-paper-2);
+  color: var(--tt-ink-2);
+}
+
 /* ---- Its pages ---- */
 
 .ttm-sheet {
@@ -166,6 +171,15 @@
 
 .tth-lobby .ttm-rules ul {
   padding: 2px 8px 0 22px;
+}
+
+.ttm-elsewhere {
+  margin: 14px 0 0;
+  padding: 10px 13px;
+  border-radius: 10px;
+  background: var(--tt-paper-2);
+  font-size: 16px;
+  text-wrap: balance;
 }
 
 .ttm-none {
@@ -296,7 +310,7 @@
   background: var(--tt-paper);
   color: var(--tt-ink);
   box-shadow: var(--tt-shadow);
-  font: 600 12.500px/1.1 var(--tt-text);
+  font: 600 11px/1.1 var(--tt-text);
   cursor: pointer;
   transition: background-color 0.15s;
 }

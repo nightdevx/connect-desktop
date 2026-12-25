@@ -83,7 +83,7 @@ export function TurkiyeShell({
   voice: TurkiyeVoice | null;
 }) {
   const game = useTurkiyeTable(currentUserId);
-  const { act, join, dismissError, error } = game;
+  const { act, join, loading, dismissError, error } = game;
   /** The start screen is up although this account sits at a table. */
   const [home, setHome] = useState(false);
   const table = home ? null : game.table;
@@ -98,20 +98,25 @@ export function TurkiyeShell({
 
   // --- the way in and out ----------------------------------------------------
   const here = useGameActivityByUser().get(currentUserId);
+  /** The table to sit down at once the list is there: only the list says whether
+   *  a game elsewhere would be lost for it. */
+  const [asked, setAsked] = useState(() => useTurkiyeView.getState().joining);
   /** Opened for a table that is still on its way: not the start screen first. */
   const [arriving, setArriving] = useState(
     () =>
-      useTurkiyeView.getState().joining !== null ||
+      asked !== null ||
       useUiStore.getState().watchedTableId !== null ||
       (here?.game === "turkiye" && here.role === "playing"),
   );
-  if (arriving && (table || !(game.loading || game.busy))) setArriving(false);
+  if (arriving && (table || !(loading || game.busy || asked))) setArriving(false);
   const atStart = !table && !arriving;
 
   useEffect(() => {
-    const tableId = takeTurkiyeJoin();
-    if (tableId) join(tableId);
-  }, [join]);
+    if (loading || !asked) return;
+    takeTurkiyeJoin();
+    setAsked(null);
+    join(asked);
+  }, [loading, asked, join]);
 
   /** Said when a table goes without this account having left it. */
   const [closed, setClosed] = useState(false);
@@ -167,7 +172,11 @@ export function TurkiyeShell({
   // --- the characters --------------------------------------------------------
   const ownFigure = useOwnFigure();
   // One this version does not know plays as the first.
-  const pawnKey = table?.turkiye?.seats.map(({ pawn }) => (TURKIYE_PAWNS[pawn] ? pawn : 0)).join() ?? "";
+  // The board of a table that is only watched comes a moment after the table.
+  const pawnKey =
+    (table?.turkiye?.seats ?? table?.players)
+      ?.map(({ pawn = 0 }) => (TURKIYE_PAWNS[pawn] ? pawn : 0))
+      .join() ?? "";
   const pawns = useMemo(() => (pawnKey ? pawnKey.split(",").map(Number) : []), [pawnKey]);
   const held = pawns[mySeat] ?? 0;
   const waiting = table ? !table.started : false;
@@ -559,8 +568,9 @@ export function TurkiyeShell({
         ) : atStart ? (
           <StartScreen
             tables={game.others}
-            loading={game.loading}
+            loading={loading}
             busy={busy}
+            elsewhere={game.elsewhere}
             seat={game.table && game.mySeat >= 0 ? { myTurn: isMyTurkiyeTurn(game.table, currentUserId) } : null}
             quality={quality}
             onQuality={chooseQuality}

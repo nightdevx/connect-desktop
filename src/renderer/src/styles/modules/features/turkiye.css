@@ -155,14 +155,18 @@
   }
 }
 
-/* Beside the longest thing the button says. */
+/* Room for two beside the longest thing the button says. */
 @container (max-width: 950px) {
-  .tt-entry-faces img:nth-child(-n + 5) {
-    display: none;
+  .tt-entry h2 {
+    width: 236px;
+  }
+
+  .tt-entry button {
+    padding: 0 26px;
   }
 }
 
-@container (max-width: 840px) {
+@container (max-width: 850px) {
   .tt-entry-faces {
     display: none;
   }

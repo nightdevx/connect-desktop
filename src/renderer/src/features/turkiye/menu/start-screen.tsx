@@ -7,6 +7,7 @@ import { HowTo } from "../hud/how-to";
 import { Icon } from "../hud/icons";
 import { Button, useAdoptFocus } from "../hud/parts";
 import { press } from "../press";
+import { ELSEWHERE } from "../use-turkiye-table";
 import { TableList } from "./table-list";
 
 type Page = "home" | "tables" | "rules" | "settings";
@@ -21,6 +22,8 @@ interface Props {
   tables: MinigameTable[];
   loading: boolean;
   busy: boolean;
+  /** This account sits at another game, which a seat here would end. */
+  elsewhere: boolean;
   /** This account's own table, left waiting while another one was watched. */
   seat: { myTurn: boolean } | null;
   quality: SceneQuality;
@@ -33,7 +36,8 @@ interface Props {
 }
 
 export function StartScreen(props: Props) {
-  const { tables, loading, busy, seat, quality, onQuality, onReturn, onOpen, onJoin, onWatch, onExit } = props;
+  const { tables, loading, busy, elsewhere, seat, quality } = props;
+  const { onQuality, onReturn, onOpen, onJoin, onWatch, onExit } = props;
   const [page, setPage] = useState<Page>("home");
   /** The page just left: its button gets the keyboard back. */
   const [from, setFrom] = useState<Page>("home");
@@ -80,7 +84,13 @@ export function StartScreen(props: Props) {
                 Masaya dön
               </Item>
             ) : (
-              <Item tone="go" focus={from === "home"} off={busy} onPress={onOpen} detail="Yeni masa aç">
+              <Item
+                tone={elsewhere ? "off" : "go"}
+                focus={from === "home"}
+                off={busy || loading || elsewhere}
+                onPress={onOpen}
+                detail={elsewhere ? "Başka bir masadasın" : "Yeni masa aç"}
+              >
                 Oyna
               </Item>
             )}
@@ -90,7 +100,7 @@ export function StartScreen(props: Props) {
               onPress={() => go("tables")}
               detail={open > 0 ? `${open} masa açık` : playing > 0 ? `${playing} oyun sürüyor` : ""}
             >
-              {seat ? "Masalar" : "Katıl"}
+              {seat || elsewhere ? "Masalar" : "Katıl"}
             </Item>
             <Item focus={from === "rules"} onPress={() => go("rules")}>
               Nasıl oynanır
@@ -125,9 +135,10 @@ export function StartScreen(props: Props) {
         </Sheet>
       ) : (
         <Sheet title="Masalar" onBack={back} focusKey={tables.map(({ id }) => id).join()}>
+          {elsewhere ? <p className="ttm-elsewhere">{ELSEWHERE}</p> : null}
           <TableList
             {...{ tables, loading, busy, onOpen, onJoin, onWatch }}
-            seated={seat !== null}
+            seated={seat !== null || elsewhere}
           />
         </Sheet>
       )}
@@ -143,7 +154,7 @@ function Item({
   onPress,
   children,
 }: {
-  tone?: "go" | "sign";
+  tone?: "go" | "sign" | "off";
   focus?: boolean;
   off?: boolean;
   detail?: string;

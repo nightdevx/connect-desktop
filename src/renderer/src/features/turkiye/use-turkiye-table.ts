@@ -3,10 +3,13 @@ import { toErrorMessage } from "@shared/error-message";
 import { isTableFinished, isTableOpen, seatOf, type MinigameTable } from "@shared/minigames";
 import {
   multiplayerService,
+  sitsElsewhere,
   tableArrivedAt,
   useMultiplayerTables,
   type TableSettings,
 } from "@/features/minigames";
+
+export const ELSEWHERE = "Başka bir masadasın. Katılmak için önce o masadan kalk.";
 
 export interface TurkiyeTableController {
   /** The other tables, unfinished: the ones with a free seat first, and of those
@@ -15,6 +18,9 @@ export interface TurkiyeTableController {
   others: MinigameTable[];
   /** The Türkiye Turu table this account watches or sits at, or null. */
   table: MinigameTable | null;
+  /** This account's game at a table of another kind would be given up for a seat
+   *  here: `open` and `join` refuse. */
+  elsewhere: boolean;
   /** -1 for the audience. */
   mySeat: number;
   /** performance.now() at which the current decision runs out; 0 for no clock. */
@@ -77,6 +83,9 @@ export function useTurkiyeTable(currentUserId: string): TurkiyeTableController {
     dismissTableError();
   }, [dismissTableError]);
 
+  const elsewhere = sitsElsewhere(tables.myTable);
+  const refuse = useCallback(() => setRefused(ELSEWHERE), []);
+
   const stopWatching = useCallback(() => {
     stop();
     void multiplayerService.unwatch();
@@ -85,14 +94,15 @@ export function useTurkiyeTable(currentUserId: string): TurkiyeTableController {
   return {
     others,
     table,
+    elsewhere,
     mySeat,
     deadline,
     loading: tables.isLoading,
     busy: tables.isBusy,
     error: refused ?? tables.error,
     dismissError,
-    open: tables.open,
-    join: tables.join,
+    open: elsewhere ? refuse : tables.open,
+    join: elsewhere ? refuse : tables.join,
     watch: tables.watch,
     stopWatching,
     configure: tables.configure,
