@@ -157,7 +157,7 @@ function container(kit: Kit, x: number, y: number, z: number, color: string): vo
 
 /** The crane's arm runs along x at this height and depth. The whole crane is low:
  *  a price lies right behind it. */
-export const CRANE = { y: 0.33, z: -0.12, from: -0.02, to: 0.36, top: 0.45 };
+export const CRANE = { y: 0.325, z: -0.12, from: -0.02, to: 0.36, top: 0.43 };
 
 export function port(): Kit {
   const kit = new Kit();
@@ -335,13 +335,13 @@ export function landing(): Kit {
     kit.cylinder(0.018, 0.018, 0.03, C.dark, { x, y: deck, z: -0.125 }, 10);
   }
   kit.box(0.3, 0.13, 0.12, C.cream, { x: -0.29, y: deck, z: -0.2 });
-  kit.roof(0.17, 0.09, 0.35, C.teal, { x: -0.29, y: deck + 0.13, z: -0.2, ry: Math.PI / 2 });
+  kit.roof(0.17, 0.07, 0.35, C.teal, { x: -0.29, y: deck + 0.13, z: -0.2, ry: Math.PI / 2 });
   for (const x of [-0.39, -0.29, -0.19]) {
     kit.box(0.05, 0.08, 0.01, C.glass, { x, y: deck + 0.025, z: -0.14 });
   }
   for (const x of [0.12, 0.36]) {
-    kit.cylinder(0.006, 0.006, 0.15, C.dark, { x, y: deck, z: -0.22 }, 6);
-    kit.ball(0.02, C.amber, { x, y: deck + 0.16, z: -0.22 });
+    kit.cylinder(0.006, 0.006, 0.1, C.dark, { x, y: deck, z: -0.22 }, 6);
+    kit.ball(0.02, C.amber, { x, y: deck + 0.11, z: -0.22 });
   }
   return kit;
 }

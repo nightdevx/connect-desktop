@@ -19,28 +19,28 @@ import {
 import { TILE_TOP, tileRect } from "./layout";
 import { easeInOut, steady } from "./motion";
 
-/** Where each one stands and how big it is. Small enough to leave the near part of
- *  the square to its name, of two lines on the smallest two, and to the figures. */
+/** Where each one stands, how big it is, and how far its far end is from the middle
+ *  of the square. Small enough to leave the near part to its name, of two lines on
+ *  the smallest two, to the price and to the figures. */
 const PLACES = {
-  station: { tile: 5, size: 0.76 },
-  dam: { tile: 10, size: 0.76 },
-  port: { tile: 16, size: 0.76 },
-  airport: { tile: 22, size: 0.76 },
-  wind: { tile: 26, size: 0.64 },
-  ferry: { tile: 32, size: 0.64 },
+  station: { tile: 5, size: 0.75, far: 0.54 },
+  dam: { tile: 10, size: 0.75, far: 0.54 },
+  // Another square lies right behind this one.
+  port: { tile: 16, size: 0.7, far: 0.5 },
+  airport: { tile: 22, size: 0.75, far: 0.54 },
+  wind: { tile: 26, size: 0.56, far: 0.54 },
+  ferry: { tile: 32, size: 0.55, far: 0.53 },
 };
 type Spot = (typeof PLACES)[keyof typeof PLACES];
-/** The far end of every slab, from the middle of its square: inside an owner's frame. */
-const FAR = 0.5;
 
 const PUFFS = 4;
 const FLECKS = 6;
 
 /** A point of a landmark, on the board. */
-function on({ tile, size }: Spot, at: Place = {}): Vector3 {
+function on({ tile, size, far }: Spot, at: Place = {}): Vector3 {
   const { x, z } = tileRect(tile);
   return new Vector3(
-    x + (at.x ?? 0) * size, TILE_TOP + (at.y ?? 0) * size, z - FAR + ((at.z ?? 0) + SLAB.d / 2) * size,
+    x + (at.x ?? 0) * size, TILE_TOP + (at.y ?? 0) * size, z - far + ((at.z ?? 0) + SLAB.d / 2) * size,
   );
 }
 
