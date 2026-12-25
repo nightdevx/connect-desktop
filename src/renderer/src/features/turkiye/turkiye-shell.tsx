@@ -43,6 +43,8 @@ export interface TurkiyeVoice {
 
 const QUALITY_KEY = "ct.turkiye.quality";
 const ERROR_MS = 6000;
+/** Between a panel on the left and the line of figures: a raised arm needs it. */
+const AIR = 24;
 /** Pointer travel, in CSS pixels, with which the scene turns the board. */
 const DRAG = 5;
 /** Everybody stands on the first corner behind the start screen. */
@@ -363,7 +365,7 @@ export function TurkiyeShell({
       const panel = root?.querySelector(".ttm > *, .tth-lobby-main");
       const faces = root?.querySelector<HTMLElement>(".tth-pick-row");
       cover(
-        panel ? -panel.getBoundingClientRect().right : 0,
+        panel ? -panel.getBoundingClientRect().right - AIR : 0,
         root && faces ? root.clientHeight - faces.offsetTop : 0,
       );
     };
