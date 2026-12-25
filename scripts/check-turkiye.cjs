@@ -382,7 +382,7 @@ const main = async () => {
 
     // --- the board: 36 equal squares, side by side, and room for six on each ---
     {
-      const { BASE_D, BASE_W, CELL, TILE_COUNT, passing, pawnSlot, tileRect } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
+      const { BASE_D, BASE_W, CELL, TILE_COUNT, WALKING, passing, pawnSlot, tileRect } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
       const inside = ({ x, z }, reach) => Math.abs(x) + reach < BASE_W / 2 + 1e-9 && Math.abs(z) + reach < BASE_D / 2 + 1e-9;
       const squares = Array.from({ length: TILE_COUNT }, (_, id) => tileRect(id));
       assert.equal(squares.length, 36);
@@ -393,7 +393,7 @@ const main = async () => {
           if (index !== id) assert.ok(Math.max(dx, dz) > CELL - 1e-9, `squares ${id} and ${index} overlap`);
           if (index === (id + 1) % 36) assert.ok(Math.abs(dx + dz - CELL) < 1e-9, `squares ${id} and ${index} do not touch`);
         });
-        assert.ok(inside(passing(id), 0.215), `the way past square ${id} leaves the board`);
+        assert.ok(inside(passing(id), 0.215 * WALKING), `the way past square ${id} leaves the board`);
         for (let count = 1; count <= 6; count += 1) {
           const stand = Array.from({ length: count }, (_, index) => pawnSlot(id, count, index));
           stand.forEach((slot, index) => {
@@ -403,12 +403,107 @@ const main = async () => {
             for (const other of stand.slice(index + 1)) {
               assert.ok(Math.hypot(slot.x - other.x, slot.z - other.z) > 2 * base, `${count} on square ${id} touch`);
             }
-            if (count < 3) {
-              const way = passing(id);
-              assert.ok(Math.hypot(slot.x - way.x, slot.z - way.z) > 2 * base, `${index} of ${count} on square ${id} stands in the way`);
-            }
           });
         }
+      });
+    }
+
+    // --- the landmarks and the buildings: nobody inside them, no word behind them
+    {
+      const { CELL, TILE_COUNT, TILE_TOP, WALKING, pawnSlot, route, tileRect } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
+      const { LandmarksView } = await bundle("src/renderer/src/features/turkiye/scene/landmarks.ts");
+      const { buildings } = await bundle("src/renderer/src/features/turkiye/scene/models.ts");
+      const { BUILT, printEnd } = await bundle("src/renderer/src/features/turkiye/scene/tile-face.ts");
+      const { CameraRig } = await bundle("src/renderer/src/features/turkiye/scene/camera.ts");
+      const BASE = 0.215;
+      const rects = Array.from({ length: TILE_COUNT }, (_, id) => tileRect(id));
+      const tileAt = ({ x, z }) => rects.findIndex((one) => Math.abs(one.x - x) < CELL / 2 && Math.abs(one.z - z) < CELL / 2);
+      const view = new LandmarksView({});
+
+      // Everything that sticks up, by square, over a minute of its movements.
+      const parts = new Map([5, 10, 16, 22, 26, 32].map((id) => [id, []]));
+      const collect = (mesh) => {
+        const points = mesh.geometry.getAttribute("position");
+        const matrix = mesh.matrixWorld.clone();
+        for (let copy = 0; copy < (mesh.count ?? 1); copy += 1) {
+          if (mesh.isInstancedMesh) {
+            mesh.getMatrixAt(copy, matrix);
+          }
+          for (let i = 0; i < points.count; i += 1) {
+            const at = mesh.position.clone().fromBufferAttribute(points, i).applyMatrix4(matrix);
+            const id = tileAt(at);
+            assert.ok(parts.has(id), "a landmark sticks out over another square");
+            parts.get(id).push(at);
+          }
+        }
+      };
+      view.group.updateMatrixWorld(true);
+      view.group.children.forEach(collect);
+      const still = view.group.children[0];
+      for (let seconds = 1; seconds < 60; seconds += 1.7) {
+        view.move(seconds);
+        view.group.updateMatrixWorld(true);
+        view.group.children.filter((mesh) => mesh !== still).forEach(collect);
+      }
+
+      for (const [width, height, right, bottom] of [[1280, 720, 0, 0], [1624, 954, 0, 0], [1920, 1080, 0, 0], [1280, 720, 330, 110], [1920, 1080, 400, 130]]) {
+        const rig = new CameraRig(true);
+        rig.resize(width, height);
+        rig.cover(right, bottom);
+        rig.rested("overview");
+        const eye = rig.camera.position;
+        for (const id of [16, 32]) {
+          const behind = rects.findIndex(({ x, z }) => x === rects[id].x && Math.abs(z + CELL - rects[id].z) < 1e-9);
+          const end = rects[behind].z + printEnd(behind);
+          // Where the line of sight over each point meets the squares again.
+          const hides = parts.get(id).reduce((far, { y, z }) => Math.min(far, eye.z + ((z - eye.z) * (eye.y - TILE_TOP)) / (eye.y - y)), Infinity);
+          assert.ok(hides > end, `${id} covers the print of ${behind} by ${(end - hides).toFixed(3)} at ${width}x${height}`);
+        }
+      }
+
+      // The ground each square's solid parts take, with a hair of tolerance.
+      const spans = (points) => ["x", "z"].flatMap((axis) => points.reduce(([low, high], at) => [Math.min(low, at[axis]), Math.max(high, at[axis])], [Infinity, -Infinity]));
+      const built = [4, 5].map((level) => {
+        const { min, max } = (() => { const geometry = buildings(level); geometry.computeBoundingBox(); return geometry.boundingBox; })();
+        return [min.x, max.x, min.z + BUILT, max.z + BUILT];
+      });
+      const solids = TURKIYE_RULES.tiles.map(({ kind, id }) => {
+        const { x, z } = rects[id];
+        if (parts.has(id)) return [spans(parts.get(id))];
+        return kind === "city" ? built.map(([left, right, far, near]) => [x + left, x + right, z + far, z + near]) : [];
+      });
+      const clear = ({ x, z }, base, id, who) => solids[id].forEach(([left, right, far, near]) => {
+        const gap = Math.hypot(Math.max(left - x, 0, x - right), Math.max(far - z, 0, z - near));
+        assert.ok(gap > base - 0.03, `${who} is ${(base - gap).toFixed(3)} inside what stands on ${id}`);
+      });
+      rects.forEach((_, id) => {
+        for (let count = 1; count <= 6; count += 1) {
+          for (let index = 0; index < count; index += 1) {
+            const slot = pawnSlot(id, count, index);
+            assert.ok(slot.scale > 0.6, `${count} on ${id} are only ${slot.scale.toFixed(2)} big`);
+            clear(slot, BASE * slot.scale, id, `${index} of ${count}`);
+          }
+        }
+        // Three squares on: past everybody who may stand there, out of one's own and into another.
+        const to = (id + 3) % TILE_COUNT;
+        const way = route(id, to, pawnSlot(id, 1, 0), pawnSlot(to, 1, 0));
+        const near = [id, to, (id + 1) % TILE_COUNT, (id + 2) % TILE_COUNT, (id + 35) % TILE_COUNT, (to + 1) % TILE_COUNT];
+        way.slice(1).forEach((next, leg) => {
+          const last = way[leg];
+          for (let part = 0; part <= 1; part += 0.05) {
+            const at = { x: last.x + (next.x - last.x) * part, z: last.z + (next.z - last.z) * part };
+            for (const tile of near) {
+              clear(at, BASE * WALKING, tile, `a walker from ${id}`);
+              for (let count = 1; count <= 5 && tile !== id && tile !== to; count += 1) {
+                for (let index = 0; index < count; index += 1) {
+                  const slot = pawnSlot(tile, count, index);
+                  const gap = Math.hypot(at.x - slot.x, at.z - slot.z) - BASE * (WALKING + slot.scale);
+                  assert.ok(gap > -0.005, `a walker from ${id} runs into ${index} of ${count} on ${tile} by ${(-gap).toFixed(3)}`);
+                }
+              }
+            }
+          }
+        });
       });
     }
 
@@ -524,7 +619,7 @@ const main = async () => {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 
-  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, line-up, character screen, picture quality, table list)");
+  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, line-up, character screen, picture quality, table list)");
 };
 
 main().catch((error) => {

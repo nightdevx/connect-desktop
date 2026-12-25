@@ -20,7 +20,7 @@ import { type Shared, canvasTexture } from "./board";
 import { PAWN_BASE, character } from "./characters";
 import type { Figure, FigureClip, OwnFigure } from "./figures/types";
 import { Kit } from "./kit";
-import { TILE_COUNT, TILE_TOP, lineSlot, passing, pawnSlot } from "./layout";
+import { TILE_COUNT, TILE_TOP, WALKING, lineSlot, passing, pawnSlot, route } from "./layout";
 import { DIE_SIZE, coin, die, dieUp } from "./models";
 import { clamp, easeInOut, easeOut, lerp, pop, steady } from "./motion";
 import { PALETTE } from "./palette";
@@ -334,17 +334,13 @@ export class PawnsView {
     }
     view.tile = tile;
     const last = this.slot(seat);
-    const stops = [view.group.position.clone()];
-    view.body.position.y = 0;
-    for (let i = 1; i < steps; i += 1) {
-      const { x, z } = passing((from + i) % TILE_COUNT);
-      stops.push(new Vector3(x, TILE_TOP, z));
-    }
-    stops.push(last.at);
+    const start = view.group.position.clone();
+    const between = Array.from({ length: steps - 1 }, (_, i) => (from + 1 + i) % TILE_COUNT);
+    const at = ({ x, z }: { x: number; z: number }): Vector3 => new Vector3(x, TILE_TOP, z);
     const go = view.figure !== null
-      ? this.stroll(view, stops, last.scale)
+      ? this.stroll(view, route(from, tile, start, last.at).map(at), [from, from, ...between, tile, tile].map(this.ground), last.scale, walkTime(steps))
       // Short hops on a long way: they hurry instead of bouncing wildly.
-      : this.hops(view, stops, clamp(2.4 / steps, 0.1, 0.34), last.scale);
+      : this.hops(view, [start, ...between.map((id) => at(passing(id))), last.at], clamp(2.4 / steps, 0.1, 0.34), last.scale);
     return { steps, step: this.together(go, seat) };
   }
 
@@ -367,8 +363,9 @@ export class PawnsView {
     };
   }
 
-  /** On foot, at an even pace, turning into every corner. */
-  private stroll(view: PawnView, stops: Vector3[], scale: number): (t: number) => void {
+  /** On foot, at an even pace, turning into every corner; `grounds` is how high
+   *  the way lies at each stop, `time` how long it takes in milliseconds. */
+  private stroll(view: PawnView, stops: Vector3[], grounds: number[], scale: number, time: number): (t: number) => void {
     const ends = [0];
     for (let i = 1; i < stops.length; i += 1) {
       ends.push(ends[i - 1] + stops[i].distanceTo(stops[i - 1]));
@@ -394,9 +391,11 @@ export class PawnsView {
       }
       const part = clamp((along - ends[leg]) / Math.max(0.001, ends[leg + 1] - ends[leg]), 0, 1);
       view.group.position.lerpVectors(stops[leg], stops[leg + 1], part);
-      view.group.scale.setScalar(lerp(size, scale, t));
+      view.body.position.y = lerp(grounds[leg], grounds[leg + 1], part);
+      const underway = clamp(Math.min(along, length - along) * 2.5, 0, 1);
+      view.group.scale.setScalar(lerp(t < 0.5 ? size : scale, WALKING, underway));
       const aim = t > 0.93 ? 0 : headings[leg];
-      heading = turned(heading, aim, clamp((t - before) * walkTime(headings.length) * 0.012, 0, 1));
+      heading = turned(heading, aim, clamp((t - before) * time * 0.012, 0, 1));
       before = t;
       view.body.rotation.set(0, heading, 0);
       this.placeRing();

@@ -25,7 +25,7 @@ function hotel(kit: Kit, w: number): void {
       kit.box(0.045, 0.045, 0.206, "#5d93b3", { x, y: 0.03 + floor * 0.075 });
     }
   }
-  kit.box(w + 0.04, 0.025, 0.24, PALETTE.roof, { y: 0.18 });
+  kit.box(w + 0.04, 0.025, 0.22, PALETTE.roof, { y: 0.18 });
   kit.box(w * 0.55, 0.045, 0.12, WALL, { y: 0.205, z: -0.02 });
   kit.roof(0.16, 0.065, w * 0.55 + 0.04, PALETTE.roof, { y: 0.25, z: -0.02, ry: Math.PI / 2 });
 }
@@ -38,7 +38,7 @@ export function buildings(level: number): BufferGeometry {
     return kit.build();
   }
   for (let i = 0; i < level; i += 1) {
-    house(kit, { x: (i - (level - 1) / 2) * 0.25 }, 1.14);
+    house(kit, { x: (i - (level - 1) / 2) * 0.225 }, 1.14);
   }
   return kit.build();
 }

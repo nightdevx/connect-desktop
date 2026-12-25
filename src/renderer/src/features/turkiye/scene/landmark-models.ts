@@ -1,5 +1,5 @@
 // The six places that are no cities: one small diorama each, on a slab of its own.
-// Units are board units; every slab is SLAB wide and deep and lies on y = 0, the
+// They are made in board units and set up smaller; every slab is SLAB wide and deep and lies on y = 0, the
 // viewer stands at +z. What moves is a part of its own, around its own origin.
 import { type BufferGeometry, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, Shape, SphereGeometry } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -155,8 +155,9 @@ function container(kit: Kit, x: number, y: number, z: number, color: string): vo
   kit.box(0.114, 0.006, 0.054, C.dark, { x, y: y + 0.022, z });
 }
 
-/** The crane's arm runs along x at this height and depth. */
-export const CRANE = { y: 0.385, z: -0.12, from: -0.02, to: 0.36 };
+/** The crane's arm runs along x at this height and depth. The whole crane is low:
+ *  a price lies right behind it. */
+export const CRANE = { y: 0.33, z: -0.12, from: -0.02, to: 0.36, top: 0.45 };
 
 export function port(): Kit {
   const kit = new Kit();
@@ -168,7 +169,7 @@ export function port(): Kit {
     kit.box(0.03, 0.045, 0.014, C.dark, { x: -0.4 + i * 0.16, y: 0.025, z: 0.002 });
   }
   // The crane: a gate on four legs, an arm, and stays from its top.
-  const { y, z } = CRANE;
+  const { y, z, top } = CRANE;
   for (const side of [-0.07, 0.07]) {
     for (const x of [-0.34, -0.16]) {
       kit.box(0.034, y - quay, 0.034, C.crane, { x, y: quay, z: z + side });
@@ -182,7 +183,6 @@ export function port(): Kit {
   for (let i = 0; i < 7; i += 1) {
     kit.box(0.02, 0.024, 0.07, C.crane, { x: -0.41 + i * 0.1367, y: y + 0.002, z });
   }
-  const top = 0.54;
   beam(kit, [-0.33, y], [-0.25, top], z, 0.03, C.crane);
   beam(kit, [-0.17, y], [-0.25, top], z, 0.03, C.crane);
   beam(kit, [-0.25, top - 0.01], [-0.42, y + 0.02], z, 0.012, C.dark);
@@ -499,5 +499,5 @@ export function rotor(): BufferGeometry {
 }
 
 /** Red lights on the tower and on the crane, in the units of their slabs. */
-export const LAMPS = { tower: { x: TOWER.x, y: Y + 0.6, z: TOWER.z }, crane: { x: -0.25, y: 0.56, z: CRANE.z } };
+export const LAMPS = { tower: { x: TOWER.x, y: Y + 0.6, z: TOWER.z }, crane: { x: -0.25, y: CRANE.top + 0.015, z: CRANE.z } };
 export const lamp = (): BufferGeometry => new SphereGeometry(0.02, 10, 8);
