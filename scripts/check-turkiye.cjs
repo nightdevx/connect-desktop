@@ -91,19 +91,22 @@ const main = async () => {
 
   try {
     const { TURKIYE_RULES } = await bundle("src/shared/turkiye-rules.ts");
-    const { turkiyeMove } = await bundle("src/shared/turkiye.ts");
+    const { TURKIYE_PAWNS, turkiyeMove } = await bundle("src/shared/turkiye.ts");
     const { createPlayback, applyEvent } = await bundle("src/renderer/src/features/turkiye/playback.ts");
     const { cashAction, heldOfKind } = await bundle("src/renderer/src/features/turkiye/hud/helpers.ts");
     const { listTablesInto, putTable } = await bundle("src/renderer/src/features/minigames/table-sync.ts");
 
     // --- the rules copy ------------------------------------------------------
-    const source = path.join(require("./backend-dir.cjs"), "internal", "minigame", "turkiye_rules.json");
+    const server = path.join(require("./backend-dir.cjs"), "internal", "minigame");
+    const source = path.join(server, "turkiye_rules.json");
     if (fs.existsSync(source)) {
       assert.deepEqual(
         TURKIYE_RULES,
         JSON.parse(fs.readFileSync(source, "utf8")),
         "src/shared/turkiye-rules.ts is stale: run node scripts/sync-turkiye-rules.cjs",
       );
+      const [, figures] = /figures\(\) int \{ return (\d+) \}/.exec(fs.readFileSync(path.join(server, "turkiye.go"), "utf8"));
+      assert.equal(Number(figures), TURKIYE_PAWNS.length, "the server gives out another number of characters");
     } else {
       console.log("check-turkiye: connect-backend not found, the rules cross-check was SKIPPED");
     }
@@ -289,6 +292,27 @@ const main = async () => {
       }
     }
 
+    // --- the character screen: the whole figure, between the buttons and the faces
+    {
+      const { CameraRig } = await bundle("src/renderer/src/features/turkiye/scene/camera.ts");
+      const { TILE_TOP, lineSlot } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
+      const { x, z } = lineSlot(1, 0, -0.6);
+      for (const [width, height] of [[720, 432], [1280, 752], [1920, 1032], [2560, 1392]]) {
+        const rig = new CameraRig(true);
+        rig.resize(width, height);
+        rig.cover(0, 90);
+        rig.rested("pick");
+        const [hat, feet] = [TILE_TOP + 1.06, TILE_TOP].map((y) => {
+          const point = rig.camera.position.clone().set(x, y, z).project(rig.camera);
+          return { x: ((point.x + 1) / 2) * width, y: ((1 - point.y) / 2) * height };
+        });
+        const where = `${width}x${height}: ${Math.round(hat.y)} to ${Math.round(feet.y)}`;
+        assert.ok(hat.y > 56 && feet.y < height - 96, `the figure is covered at ${where}`);
+        assert.ok(feet.y - hat.y > (height - 146) * 0.65, `the figure is small at ${where}`);
+        assert.ok(Math.abs(hat.x - width / 2) < 2, `the figure is off the middle at ${where}`);
+      }
+    }
+
     // --- the table list --------------------------------------------------------
     {
       const table = (rev) => ({ id: "t", rev });
@@ -309,7 +333,7 @@ const main = async () => {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 
-  console.log("check-turkiye passed (rules copy, moves, playback, property, line-up, table list)");
+  console.log("check-turkiye passed (rules copy, moves, playback, property, line-up, character screen, table list)");
 };
 
 main().catch((error) => {

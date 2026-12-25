@@ -89,6 +89,8 @@ export class TurkiyeStage implements TurkiyeScene {
   private seconds = 0;
   private active = true;
   private disposed = false;
+  /** On the character screen: one figure at a time. */
+  private picking = false;
   private viewChanged = true;
   private press: { x: number; y: number; dragged: boolean } | null = null;
   private over: Target | null = null;
@@ -161,9 +163,12 @@ export class TurkiyeStage implements TurkiyeScene {
     this.changed();
   }
 
-  public seat(count: number, mine: number): void {
-    this.pawns.claim(mine);
-    this.pawns.fill(count);
+  public seat(pawns: readonly number[], mine: number): void {
+    pawns.forEach((pawn, seat) => this.shared.seats[seat].color.set(TURKIYE_PAWNS[pawn].color));
+    const fresh = this.pawns.fill(pawns, mine);
+    if (this.picking && fresh.includes(0) && !this.options.reducedMotion) {
+      void this.timeline.run(360, this.pawns.enter(0));
+    }
     this.changed();
   }
 
@@ -213,8 +218,9 @@ export class TurkiyeStage implements TurkiyeScene {
     if (this.disposed) {
       return;
     }
-    this.pawns.lineUp(target.kind === "start" ? START_TURN : null);
-    if (target.kind === "overview" || target.kind === "top" || target.kind === "start") {
+    this.picking = target.kind === "pick";
+    this.pawns.lineUp(this.picking || target.kind === "start" ? START_TURN : null);
+    if (target.kind === "overview" || target.kind === "top" || target.kind === "start" || target.kind === "pick") {
       this.rig.rested(target.kind);
     } else if (target.kind === "seat") {
       const at = this.pawns.position(target.seat);

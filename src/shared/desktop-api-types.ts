@@ -843,6 +843,7 @@ export interface DesktopApi {
       | "open"
       | "configure"
       | "join"
+      | "pick"
       | "start"
       | "move"
       | "restart"
@@ -856,6 +857,9 @@ export interface DesktopApi {
     handSize?: number;
     maxSeats?: number;
     mode?: "hizli" | "klasik";
+    // The figure to play with, for `pick`: only before the start, and only one
+    // nobody else holds.
+    pawn?: number;
     // A grid game sends `cell`; everything else sends `move` — a verb and its
     // colon-separated arguments ("roll", "keep:1,3,5", "place:12:4,5,6"), with
     // chess's UCI as the degenerate case of a verb with no arguments. The

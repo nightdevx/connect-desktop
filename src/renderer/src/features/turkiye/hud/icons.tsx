@@ -1,25 +1,10 @@
-import emlakci from "@/assets/turkiye/emlakci.webp";
-import esnaf from "@/assets/turkiye/esnaf.webp";
-import girisimci from "@/assets/turkiye/girisimci.webp";
-import mudur from "@/assets/turkiye/mudur.webp";
-import muteahhit from "@/assets/turkiye/muteahhit.webp";
-import patron from "@/assets/turkiye/patron.webp";
-import { useContext } from "react";
-import { OWN_FIGURE } from "@shared/picture-urls";
-import { pawnOf } from "./helpers";
-import { OwnSeat } from "./own-seat";
-
-/** Head and shoulders of the figures on the board, on a transparent ground. */
-const PORTRAITS: Record<ReturnType<typeof pawnOf>["id"], string> = {
-  patron, muteahhit, esnaf, girisimci, emlakci, mudur,
-};
+import { usePawnOf } from "./seat-pawns";
 
 export function PawnMark({ seat, size = 24 }: { seat: number; size?: number }) {
-  const own = useContext(OwnSeat);
   return (
     <img
       className="tth-pawn"
-      src={seat === own ? OWN_FIGURE.portrait : PORTRAITS[pawnOf(seat).id]}
+      src={usePawnOf()(seat).portrait}
       width={size}
       height={size}
       alt=""
@@ -33,7 +18,7 @@ export function SeatBadge({ seat, size = 24 }: { seat: number; size?: number }) 
   return (
     <span
       className="tth-badge"
-      style={{ width: size, height: size, background: pawnOf(seat).color }}
+      style={{ width: size, height: size, background: usePawnOf()(seat).color }}
     >
       <PawnMark seat={seat} size={size} />
     </span>
@@ -45,6 +30,7 @@ const LINES = {
   swap: "M4 8.500h14M14 4.500l4 4-4 4M20 15.500H6M10 11.500l-4 4 4 4",
   list: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
   back: "M14.500 5.500 8 12l6.500 6.500",
+  arrow: "M20 12H5M11.500 5 4.500 12l7 7",
   help: "M9 9a3 3 0 1 1 4.500 2.600c-1 .6-1.500 1.200-1.500 2.400M12 17.700h.01",
 } as const;
 

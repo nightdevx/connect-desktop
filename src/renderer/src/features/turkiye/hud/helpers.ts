@@ -4,7 +4,7 @@ import type {
   TurkiyeRegionId,
   TurkiyeTileRule,
 } from "@shared/turkiye";
-import { TURKIYE_PAWNS, turkiyeMove } from "@shared/turkiye";
+import { turkiyeMove } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 
 const RULES = TURKIYE_RULES;
@@ -12,8 +12,6 @@ const RULES = TURKIYE_RULES;
 export const money = (amount: number): string => `₺${amount.toLocaleString("tr-TR")}`;
 
 export const tileRule = (tile: number): TurkiyeTileRule => RULES.tiles[tile]!;
-
-export const pawnOf = (seat: number) => TURKIYE_PAWNS[seat % TURKIYE_PAWNS.length]!;
 
 export const nameOf = (table: MinigameTable, mySeat: number, seat: number): string =>
   seat === mySeat ? "Sen" : (table.players[seat]?.username ?? "Oyuncu");

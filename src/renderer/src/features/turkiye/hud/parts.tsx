@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 
 import type { TurkiyeRegionId } from "@shared/turkiye";
 import { TURKIYE_REGION_COLORS } from "@shared/turkiye";
@@ -15,6 +15,7 @@ interface ButtonProps {
   pressed?: boolean;
   expanded?: boolean;
   label?: string;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 export function Button({
@@ -27,9 +28,11 @@ export function Button({
   pressed,
   expanded,
   label,
+  ref,
 }: ButtonProps) {
   return (
     <button
+      ref={ref}
       type="button"
       className={`tth-button ${className}`}
       data-tone={tone}

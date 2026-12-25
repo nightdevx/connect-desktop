@@ -5,7 +5,8 @@ import { TURKIYE_RULES } from "@shared/turkiye-rules";
 
 const NAMES = ["Sen", "Ece", "Mert", "Deniz", "Asya", "Kerem"];
 
-const seat = (pos: number, money: number, more: Partial<TurkiyeSeat> = {}): TurkiyeSeat => ({
+const seat = (pawn: number, pos: number, money: number, more: Partial<TurkiyeSeat> = {}): TurkiyeSeat => ({
+  pawn,
   pos,
   money,
   stuck: false,
@@ -29,12 +30,12 @@ const HELD: Record<number, [number, number, boolean?]> = {
 
 export function sampleBoard(phase: TurkiyePhase = "roll", seats = 4): TurkiyeBoard {
   const all = [
-    seat(14, 1240, { freeCards: 1, vote: true, worth: 2410 }),
-    seat(6, 860, { worth: 1740 }),
-    seat(25, 1510, { worth: 3120 }),
-    seat(31, 320, { online: false, worth: 1550 }),
-    seat(0, 90, { away: true, worth: 90 }),
-    seat(18, 0, { bankrupt: true, worth: 0 }),
+    seat(0, 14, 1240, { freeCards: 1, vote: true, worth: 2410 }),
+    seat(1, 6, 860, { worth: 1740 }),
+    seat(2, 25, 1510, { worth: 3120 }),
+    seat(3, 31, 320, { online: false, worth: 1550 }),
+    seat(4, 0, 90, { away: true, worth: 90 }),
+    seat(5, 18, 0, { bankrupt: true, worth: 0 }),
   ].slice(0, seats);
   const voters = all.filter((player) => player.online && !player.bankrupt).length;
   return {

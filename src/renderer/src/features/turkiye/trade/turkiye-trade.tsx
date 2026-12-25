@@ -8,7 +8,6 @@ import {
 } from "@ant-design/icons";
 import { type CSSProperties, useEffect, useState } from "react";
 import {
-  TURKIYE_PAWNS,
   TURKIYE_REGION_COLORS,
   type TurkiyeOffer,
   turkiyeMove,
@@ -18,6 +17,7 @@ import type { TurkiyeTradeProps } from "../contract";
 import { press } from "../press";
 import { cashAction, propertyMoves } from "../hud/helpers";
 import { useAdoptFocus } from "../hud/parts";
+import { type PawnLook, usePawnOf } from "../hud/seat-pawns";
 import {
   type Draft,
   EMPTY_DRAFT,
@@ -39,8 +39,7 @@ import {
 
 const MONEY_STEP = 50;
 
-const seatStyle = (seat: number) =>
-  ({ "--tt-seat": TURKIYE_PAWNS[seat]?.color }) as CSSProperties;
+const seatStyle = ({ color }: PawnLook) => ({ "--tt-seat": color }) as CSSProperties;
 
 /** A place as a licence plate: the band carries the region colour and code. */
 function PlateFace({ tile }: { tile: number }) {
@@ -61,7 +60,7 @@ function PlateFace({ tile }: { tile: number }) {
 }
 
 function SeatDot({ seat }: { seat: number }) {
-  return <i className="tt-tr-dot" style={seatStyle(seat)} title={TURKIYE_PAWNS[seat]?.name} />;
+  return <i className="tt-tr-dot" style={seatStyle(usePawnOf()(seat))} />;
 }
 
 function useSecondsLeft(deadline: number): number | null {
@@ -82,6 +81,7 @@ function useSecondsLeft(deadline: number): number | null {
 
 export function TurkiyeTrade(props: TurkiyeTradeProps) {
   const { table, board, mySeat, settled, busy, act, deadline, highlight } = props;
+  const pawnOf = usePawnOf();
   const name = (seat: number) =>
     seat === mySeat ? "Sen" : (table.players[seat]?.username ?? "Oyuncu");
   const offers = board.trade?.offers ?? [];
@@ -486,7 +486,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                     key={index}
                     type="button"
                     className="tt-partner"
-                    style={seatStyle(index)}
+                    style={seatStyle(pawnOf(index))}
                     aria-pressed={draft.partner === index}
                     title={name(index)}
                     {...press(!seat.online, () =>

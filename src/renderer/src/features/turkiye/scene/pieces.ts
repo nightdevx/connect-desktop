@@ -9,6 +9,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  type Object3D,
   PlaneGeometry,
   Quaternion,
   Vector3,
@@ -21,7 +22,7 @@ import type { Figure, FigureClip, OwnFigure } from "./figures/types";
 import { Kit } from "./kit";
 import { TILE_COUNT, TILE_TOP, lineSlot, passing, pawnSlot } from "./layout";
 import { DIE_SIZE, coin, die, dieUp } from "./models";
-import { clamp, easeInOut, easeOut, lerp, steady } from "./motion";
+import { clamp, easeInOut, easeOut, lerp, pop, steady } from "./motion";
 import { PALETTE } from "./palette";
 import { drawDeck } from "./tile-face";
 
@@ -29,6 +30,8 @@ interface PawnView {
   group: Group;
   /** Turns and sways inside the group, which only stands somewhere. */
   body: Group;
+  /** Index into TURKIYE_PAWNS; -1: nobody sits here. */
+  pawn: number;
   /** Null until the animated figures have loaded, or for good if they cannot. */
   figure: Figure | null;
   clip: FigureClip;
@@ -47,6 +50,11 @@ const FIGURE_SCALE = 0.98;
     much faster than drawn, more would be a blur, and the base slides the rest. */
 const WALK_RATE = 2.3;
 
+function shadowed(part: Object3D): void {
+  part.castShadow = true;
+  part.receiveShadow = true;
+}
+
 /** The shortest way round from one heading to another. */
 const turned = (from: number, to: number, t: number): number =>
   from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * t;
@@ -58,21 +66,23 @@ export class PawnsView {
   private mover = -1;
   /** Turn of the camera the players line up for; null: they stand on their tiles. */
   private line: number | null = null;
+  /** Both in the order of TURKIYE_PAWNS; the simple ones until the figures are here. */
+  private readonly simple: Mesh[];
   private figures: Figure[] = [];
   private own: OwnFigure | null = null;
   private mine = -1;
 
   /** `still`: figures change pose, but do not move (reduced motion). */
   public constructor(shared: Shared, private readonly still: boolean) {
-    for (const seat of TURKIYE_PAWNS.keys()) {
-      const simple = new Mesh(character(seat), shared.paint);
-      simple.castShadow = true;
-      simple.receiveShadow = true;
+    this.simple = TURKIYE_PAWNS.map((_, pawn) => new Mesh(character(pawn), shared.paint));
+    this.simple.forEach(shadowed);
+    for (let seat = 0; seat < TURKIYE_PAWNS.length; seat += 1) {
       const body = new Group();
-      body.add(simple);
       const group = new Group();
       group.add(body);
-      this.pawns.push({ group, body, figure: null, clip: "idle", shown: 0, rate: 1, tile: 0, out: true, stuck: false });
+      this.pawns.push({
+        group, body, pawn: -1, figure: null, clip: "idle", shown: 0, rate: 1, tile: 0, out: true, stuck: false,
+      });
       this.group.add(group);
     }
     this.ring = new Mesh(
@@ -83,16 +93,20 @@ export class PawnsView {
     this.group.add(this.ring);
   }
 
-  /** The first `count` are at the table; whoever is new says hello. */
-  public fill(count: number): void {
+  /** Who sits where, with which pawn; the viewer's own figure stands in at
+   *  `mine`, -1 for nowhere. Whoever is new says hello; returns their seats. */
+  public fill(pawns: readonly number[], mine: number): number[] {
+    const before = new Set(this.pawns.flatMap(({ out, body }) => (out ? [] : body.children)));
+    this.mine = mine;
     this.pawns.forEach((view, seat) => {
-      const out = seat >= count;
-      if (view.out && !out) {
-        this.show(view, this.still ? "idle" : "wave");
-      }
-      view.out = out;
+      view.pawn = pawns[seat] ?? -1;
+      view.out = view.pawn < 0;
     });
+    this.dress();
+    const fresh = this.pawns.flatMap(({ out, body }, seat) => (out || before.has(body.children[0]) ? [] : [seat]));
+    fresh.forEach((seat) => this.show(this.pawns[seat], this.still ? "idle" : "wave"));
     this.arrange();
+    return fresh;
   }
 
   public position(seat: number): Vector3 | null {
@@ -103,39 +117,33 @@ export class PawnsView {
   public adopt(figures: Figure[], own: OwnFigure | null = null): void {
     this.figures = figures;
     this.own = own;
-    this.dress();
-  }
-
-  /** The viewer's seat, -1 for the audience: their own figure sits there. */
-  public claim(seat: number): void {
-    if (this.mine !== seat) {
-      this.mine = seat;
-      this.dress();
+    for (const { object } of own === null ? figures : [...figures, own]) {
+      object.scale.setScalar(FIGURE_SCALE);
+      object.traverse(shadowed);
     }
+    this.dress();
+    this.simple.forEach(({ geometry }) => geometry.dispose());
   }
 
   private dress(): void {
     this.pawns.forEach((view, seat) => {
-      const own = seat === this.mine ? this.own : null;
-      own?.paint(TURKIYE_PAWNS[seat].color);
-      const figure = own ?? this.figures.at(seat);
-      if (figure === undefined || figure === view.figure) {
+      const { body, pawn } = view;
+      if (pawn < 0) {
+        body.clear();
+        view.figure = null;
         return;
       }
-      for (const simple of view.body.children) {
-        if (simple instanceof Mesh) {
-          simple.geometry.dispose();
-        }
+      const own = seat === this.mine ? this.own : null;
+      own?.paint(TURKIYE_PAWNS[pawn].color);
+      const figure = own ?? this.figures.at(pawn) ?? null;
+      const look = figure?.object ?? this.simple[pawn];
+      if (body.children[0] !== look) {
+        body.clear();
+        // Takes it off the seat it stood at before, too.
+        body.add(look);
+        view.figure = figure;
+        this.show(view, this.rest(view));
       }
-      view.body.clear();
-      figure.object.scale.setScalar(FIGURE_SCALE);
-      figure.object.traverse((part) => {
-        part.castShadow = true;
-        part.receiveShadow = true;
-      });
-      view.body.add(figure.object);
-      view.figure = figure;
-      this.show(view, this.rest(view));
     });
   }
 
@@ -227,6 +235,7 @@ export class PawnsView {
         view.shown += 1;
       }
     }
+    this.simple.forEach(({ geometry }) => geometry.dispose());
     this.figures.forEach((figure) => figure.dispose());
     this.own?.dispose();
     this.figures = [];
@@ -244,7 +253,7 @@ export class PawnsView {
 
   public set(seat: number, tile: number, out: boolean, stuck: boolean): void {
     const view = this.pawns[seat];
-    if (view !== undefined) {
+    if (view !== undefined && view.pawn >= 0) {
       view.tile = tile;
       if (view.out && !out) {
         this.show(view, this.rest(view));
@@ -271,6 +280,19 @@ export class PawnsView {
     }
   }
 
+  /** The figure at `seat` springs up and turns to the front. */
+  public enter(seat: number): (t: number) => void {
+    const { body } = this.pawns[seat];
+    const [look] = body.children;
+    return (t) => {
+      // The next one may stand there by now.
+      if (body.children[0] === look) {
+        body.scale.setScalar(lerp(0.7, 1, pop(t)));
+        body.rotation.y = (this.line ?? 0) - (1 - easeOut(t)) * 1.3;
+      }
+    };
+  }
+
   /** Everybody to their own place on their tile, at once, facing the players. */
   public arrange(): void {
     this.pawns.forEach((view, seat) => {
@@ -286,7 +308,8 @@ export class PawnsView {
 
   private placeRing(): void {
     const view = this.pawns[this.mover];
-    this.ring.visible = view !== undefined && !view.out;
+    // Nobody has the turn before the start.
+    this.ring.visible = view !== undefined && !view.out && this.line === null;
     if (view !== undefined) {
       this.ring.position.set(view.group.position.x, TILE_TOP, view.group.position.z);
       this.ring.scale.setScalar(view.group.scale.x);

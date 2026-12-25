@@ -104,6 +104,8 @@ export type TurkiyePhase =
 
 /** Indexed like table.players. */
 export interface TurkiyeSeat {
+  /** The figure this player moves: index into TURKIYE_PAWNS. */
+  pawn: number;
   pos: number;
   money: number;
   /** Stuck in Trafik. */
@@ -249,7 +251,7 @@ export const turkiyeMove = {
   cancel: (offer: number) => `cancel:${offer}`,
 } as const;
 
-/** Character and colour by seat order. */
+/** The characters to choose from. What a player owns has the colour of theirs. */
 export const TURKIYE_PAWNS = [
   { id: "patron", name: "Patron", color: "#d8343f" },
   { id: "muteahhit", name: "Müteahhit", color: "#2467d6" },

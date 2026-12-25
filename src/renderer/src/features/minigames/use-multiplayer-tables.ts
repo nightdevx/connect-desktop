@@ -45,6 +45,8 @@ export interface MultiplayerTablesController {
    * alone, so setting the seat count does not reset a hand size somebody chose.
    */
   configure: (settings: TableSettings) => void;
+  /** Changes the figure to play with, before the start. */
+  pick: (pawn: number) => void;
   restart: () => void;
   leave: () => void;
 }
@@ -292,6 +294,11 @@ export function useMultiplayerTables(
     [withMyTable],
   );
 
+  const pick = useCallback(
+    (pawn: number) => withMyTable((tableId) => multiplayerService.pick(tableId, pawn)),
+    [withMyTable],
+  );
+
   const restart = useCallback(
     () => withMyTable((tableId) => multiplayerService.restart(tableId)),
     [withMyTable],
@@ -316,6 +323,7 @@ export function useMultiplayerTables(
     join,
     start,
     configure,
+    pick,
     move,
     sendMove,
     restart,

@@ -38,6 +38,7 @@ export class MinigameClient {
         | "open"
         | "configure"
         | "join"
+        | "pick"
         | "start"
         | "move"
         | "restart"
@@ -49,6 +50,7 @@ export class MinigameClient {
       handSize?: number;
       maxSeats?: number;
       mode?: "hizli" | "klasik";
+      pawn?: number;
       cell?: number;
       move?: string;
     },

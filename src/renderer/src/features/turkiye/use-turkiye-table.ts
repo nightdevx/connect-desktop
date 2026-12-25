@@ -24,6 +24,7 @@ export interface TurkiyeTableController {
   watch: (tableId: string) => void;
   stopWatching: () => void;
   configure: (settings: TableSettings) => void;
+  pick: (pawn: number) => void;
   start: () => void;
   restart: () => void;
   leave: () => void;
@@ -83,6 +84,7 @@ export function useTurkiyeTable(currentUserId: string): TurkiyeTableController {
     watch: tables.watch,
     stopWatching,
     configure: tables.configure,
+    pick: tables.pick,
     start: tables.start,
     restart: tables.restart,
     leave: tables.leave,

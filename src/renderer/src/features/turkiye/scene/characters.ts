@@ -230,8 +230,8 @@ const CHARACTERS: Record<CharacterId, (kit: Kit, color: string) => void> = {
 
 export const PAWN_BASE = 0.215;
 
-export function character(seat: number): BufferGeometry {
-  const { id, color } = TURKIYE_PAWNS[seat % TURKIYE_PAWNS.length];
+export function character(pawn: number): BufferGeometry {
+  const { id, color } = TURKIYE_PAWNS[pawn];
   const kit = new Kit();
   kit.cylinder(PAWN_BASE, PAWN_BASE, 0.018, CREAM, {}, 36);
   kit.cylinder(PAWN_BASE - 0.02, PAWN_BASE - 0.012, 0.035, color, { y: 0.018 }, 36);

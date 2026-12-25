@@ -12,7 +12,6 @@ import type { SceneFocus, SceneQuality } from "../contract";
 import { PAWN_BASE } from "../scene/characters";
 import type { Figure, FigureClip, LoadFigures } from "../scene/figures/types";
 import { TILE_COUNT, pawnSlot, tileRect } from "../scene/layout";
-import { seatColor } from "../scene/palette";
 import { TurkiyeStage } from "../scene/stage";
 import { sampleBoard } from "./sample";
 
@@ -81,7 +80,7 @@ function standIn(seat: number): Figure {
   const cloth = new MeshStandardMaterial();
   const body = new Mesh(new BoxGeometry(0.34, 0.8, 0.22).translate(0, 0.5, 0), cloth);
   const nose = new Mesh(new BoxGeometry(0.12, 0.12, 0.2).translate(0, 0.72, 0.16), new MeshStandardMaterial({ color: "#f2c9a5" }));
-  const base = new Mesh(new CylinderGeometry(PAWN_BASE, PAWN_BASE, 0.06), new MeshStandardMaterial({ color: seatColor(seat) }));
+  const base = new Mesh(new CylinderGeometry(PAWN_BASE, PAWN_BASE, 0.06), new MeshStandardMaterial({ color: TURKIYE_PAWNS[seat].color }));
   body.add(nose);
   object.add(body, base);
   alive += 1;
@@ -153,7 +152,7 @@ const open = (): TurkiyeStage => {
   if (params.get("view") === "pawns") {
     board.seats = board.seats.map((seat) => ({ ...seat, pos: 0, bankrupt: false }));
   }
-  stage.seat(seats, Number(params.get("mine") ?? -1));
+  stage.seat([...Array(seats).keys()], Number(params.get("mine") ?? -1));
   stage.setBoard({ ...board, events: [event("turn", { seat: 0 })] });
   return stage;
 };

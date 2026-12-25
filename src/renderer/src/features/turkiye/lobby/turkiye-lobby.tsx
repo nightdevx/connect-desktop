@@ -4,11 +4,10 @@ import type { TurkiyeLobbyProps } from "../contract";
 import type { TurkiyeMode } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 
-import { pawnOf } from "../hud/helpers";
 import { HowTo } from "../hud/how-to";
 import { Icon, PawnMark } from "../hud/icons";
-import { usePawnName } from "../hud/own-seat";
 import { Button } from "../hud/parts";
+import { usePawnOf } from "../hud/seat-pawns";
 
 const R = TURKIYE_RULES;
 const SEATS = [2, 3, 4, 5, 6];
@@ -26,8 +25,8 @@ const MODES: { id: TurkiyeMode; name: string; text: string }[] = [
 ];
 
 export function TurkiyeLobby(props: TurkiyeLobbyProps) {
-  const { table, mySeat, busy, isHost, onConfigure, onStart } = props;
-  const pawnName = usePawnName();
+  const { table, mySeat, busy, isHost, onConfigure, onStart, onChange } = props;
+  const pawnOf = usePawnOf();
   const [help, setHelp] = useState(false);
   useEffect(() => {
     if (!help) return;
@@ -59,20 +58,38 @@ export function TurkiyeLobby(props: TurkiyeLobbyProps) {
           <ul className="tth-lobby-seats">
             {Array.from({ length: maxSeats }, (_, seat) => {
               const player = table.players[seat];
+              if (!player) {
+                return (
+                  <li key={seat} data-free>
+                    <i />
+                    <span>Boş yer</span>
+                  </li>
+                );
+              }
+              const mark = (
+                <i style={{ background: pawnOf(seat).color }}>
+                  <PawnMark seat={seat} size={52} />
+                </i>
+              );
               return (
-                <li key={seat} data-free={!player || undefined}>
-                  <i style={player && { background: pawnOf(seat).color }}>
-                    <PawnMark seat={seat} size={52} />
-                  </i>
-                  <span>
-                    <b title={player?.username}>
-                      {player ? (seat === mySeat ? "Sen" : player.username) : "Boş yer"}
-                    </b>
-                    <small>
-                      {pawnName(seat)}
-                      {player && player.userId === table.hostUserId && ", kurucu"}
-                    </small>
-                  </span>
+                <li key={seat}>
+                  {seat === mySeat ? (
+                    <button type="button" onClick={onChange}>
+                      {mark}
+                      <span>
+                        <b>Sen</b>
+                        <small>Karakteri değiştir</small>
+                      </span>
+                    </button>
+                  ) : (
+                    <>
+                      {mark}
+                      <span>
+                        <b title={player.username}>{player.username}</b>
+                        {player.userId === table.hostUserId && <small>Kurucu</small>}
+                      </span>
+                    </>
+                  )}
                 </li>
               );
             })}

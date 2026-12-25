@@ -13,6 +13,8 @@ export type SceneFocus =
   | { kind: "top" }
   /** Low over the first corner, where everybody lines up before the start. */
   | { kind: "start" }
+  /** The same corner, close to the one figure that is being chosen. */
+  | { kind: "pick" }
   | { kind: "seat"; seat: number }
   | { kind: "tile"; tile: number };
 
@@ -29,9 +31,10 @@ export interface TurkiyeSceneOptions {
 
 /** The scene knows nothing of React, the socket or the rules. */
 export interface TurkiyeScene {
-  /** Puts the figures of the first `count` seats on the board (TURKIYE_PAWNS);
-   *  a figure of the viewer's own stands in at `mine`, -1 for the audience. */
-  seat(count: number, mine: number): void;
+  /** Puts the pawn of every seat on the board (indexes into TURKIYE_PAWNS) and
+   *  gives what that seat owns its colour. The viewer's own figure, if they have
+   *  one, stands in at `mine`; -1 for nowhere. */
+  seat(pawns: readonly number[], mine: number): void;
   /** Puts every piece where `board` says, at once. */
   setBoard(board: TurkiyeBoard): void;
   /** Animates one event and resolves when the next may start. Kinds with
@@ -94,6 +97,22 @@ export interface TurkiyeResultProps extends TurkiyePanelProps {
   onLeave: () => void;
 }
 
+export interface TurkiyePickProps {
+  table: MinigameTable;
+  mySeat: number;
+  /** The pawn every seat holds. */
+  pawns: readonly number[];
+  /** The viewer has a figure of their own to choose. */
+  own: boolean;
+  /** Which one stands there: an index into TURKIYE_PAWNS, or OWN_PAWN. */
+  shown: number;
+  busy: boolean;
+  onShow: (pawn: number) => void;
+  /** Asks the server for it. */
+  onPick: (pawn: number) => void;
+  onDone: () => void;
+}
+
 export interface TurkiyeLobbyProps {
   table: MinigameTable;
   mySeat: number;
@@ -101,4 +120,6 @@ export interface TurkiyeLobbyProps {
   isHost: boolean;
   onConfigure: (settings: { mode?: "hizli" | "klasik"; maxSeats?: number }) => void;
   onStart: () => void;
+  /** Back to the character screen. */
+  onChange: () => void;
 }

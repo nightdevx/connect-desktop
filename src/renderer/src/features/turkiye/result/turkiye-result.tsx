@@ -1,14 +1,13 @@
 import type { CSSProperties } from "react";
-import { TURKIYE_PAWNS } from "@shared/turkiye";
 import type { TurkiyeResultProps } from "../contract";
-import { usePawnName } from "../hud/own-seat";
+import { usePawnOf } from "../hud/seat-pawns";
 import { press } from "../press";
 import { money } from "../trade/trade-logic";
 import { ranking } from "./result-logic";
 
 export function TurkiyeResult(props: TurkiyeResultProps) {
   const { table, board, mySeat, settled, busy, onRestart, onLeave } = props;
-  const pawnName = usePawnName();
+  const pawnOf = usePawnOf();
   const name = (seat: number) =>
     seat === mySeat ? "Sen" : (table.players[seat]?.username ?? "Oyuncu");
   const rows = ranking(table, board);
@@ -32,7 +31,7 @@ export function TurkiyeResult(props: TurkiyeResultProps) {
     <section className="tt-result" aria-labelledby="tt-result-title">
       <div
         className="tt-result-sign"
-        style={{ "--tt-seat": TURKIYE_PAWNS[winner ?? -1]?.color } as CSSProperties}
+        style={{ "--tt-seat": winner === null ? undefined : pawnOf(winner).color } as CSSProperties}
       >
         <h2 id="tt-result-title">
           {winner === null
@@ -48,7 +47,6 @@ export function TurkiyeResult(props: TurkiyeResultProps) {
         ) : (
           <p className="tt-result-plate">
             <i aria-hidden>TR</i>
-            <span>{pawnName(winner)}</span>
             <b>{money(board.seats[winner].worth)}</b>
           </p>
         )}
@@ -83,7 +81,7 @@ export function TurkiyeResult(props: TurkiyeResultProps) {
                     <span className="tt-result-who">
                       <i
                         className="tt-tr-dot"
-                        style={{ "--tt-seat": TURKIYE_PAWNS[row.seat]?.color } as CSSProperties}
+                        style={{ "--tt-seat": pawnOf(row.seat).color } as CSSProperties}
                       />
                       <span title={name(row.seat)}>{name(row.seat)}</span>
                       {row.out && <small>{row.out}</small>}

@@ -59,6 +59,9 @@ export const multiplayerService = {
    */
   configure: (tableId: string, settings: TableSettings): Promise<TableResult> => play({ action: "configure", tableId, ...settings }),
 
+  /** The figure to play with, in a game that has them; only before the start. */
+  pick: (tableId: string, pawn: number): Promise<TableResult> => play({ action: "pick", tableId, pawn }),
+
   /**
    * Begins a game at a table that is not full.
    *

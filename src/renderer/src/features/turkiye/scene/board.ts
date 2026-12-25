@@ -18,7 +18,7 @@ import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import { Kit } from "./kit";
 import { TILE_COUNT, TILE_DEPTH, TILE_TOP, inward, tileRect, type TileRect } from "./layout";
 import { CORNER_PIECES, buildings } from "./models";
-import { PALETTE, canvas2d, seatColor, writeLine } from "./palette";
+import { PALETTE, canvas2d, writeLine } from "./palette";
 import { BAND, STRIP, drawTile, tileColor } from "./tile-face";
 
 const GAP = 0.03;
@@ -33,6 +33,7 @@ export function canvasTexture(canvas: HTMLCanvasElement, anisotropy = 1): Textur
 /** Materials used all over the scene, made once per scene. */
 export interface Shared {
   paint: Material;
+  /** By seat, in the colour of the pawn that plays there. */
   seats: MeshStandardMaterial[];
   anisotropy: number;
 }
@@ -175,11 +176,11 @@ export class BoardView {
       view.band = null;
       face.material.color = new Color("#ffffff");
       if (next.owner >= 0) {
-        face.material.color.lerp(new Color(seatColor(next.owner)), 0.24);
+        face.material.color.lerp(this.shared.seats[next.owner].color, 0.24);
         const out = TILE_DEPTH / 2 - BAND / 2;
         const band = new Mesh(
           inX === 0 ? this.bandAcross : this.bandAlong,
-          this.shared.seats[next.owner % this.shared.seats.length],
+          this.shared.seats[next.owner],
         );
         band.position.set(rect.x - inX * out, TILE_TOP - 0.015, rect.z - inZ * out);
         if (inZ > 0) {

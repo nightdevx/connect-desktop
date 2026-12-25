@@ -1,5 +1,6 @@
 // One camera with a resting view and, while something plays, a detour from it.
 import { PerspectiveCamera, Vector3 } from "three";
+import { TILE_TOP, lineSlot } from "./layout";
 import { clamp } from "./motion";
 
 export interface View {
@@ -24,6 +25,9 @@ export const START_TURN = -0.6;
 const START = { x: -5.6, y: 0.45, z: 3.95, az: START_TURN, el: 0.4 };
 /** Board units that this line needs beside the panel. */
 const LINE_W = 3;
+/** One figure with some air, seen from its own height; `top` and `bottom` are
+ *  CSS pixels it keeps clear of: the window's buttons and the row of faces. */
+const PICK = { tall: 1.3, middle: TILE_TOP + 0.52, el: 0.2, top: 62, bottom: 14 };
 const MAX_AZ = 1.15;
 const MIN_DIST = 5;
 const SMOOTH = 0.26;
@@ -49,7 +53,7 @@ function place(camera: PerspectiveCamera, view: View): void {
   camera.updateMatrixWorld();
 }
 
-type Fitted = "overview" | "top" | "start";
+type Fitted = "overview" | "top" | "start" | "pick";
 
 export class CameraRig {
   public readonly camera = new PerspectiveCamera(FOV, 1, 1, 120);
@@ -66,7 +70,7 @@ export class CameraRig {
   /** CSS pixels a side panel takes (less than 0: on the left), and their share of the canvas. */
   private covered = 0;
   private aside = 0;
-  private dock = DOCK;
+  private dock = 0;
 
   public constructor(private readonly still: boolean) {}
 
@@ -86,12 +90,11 @@ export class CameraRig {
   /** CSS pixels covered by a side panel on the right and by the dock: the view
    *  moves into the rest. Returns whether that changes anything. */
   public cover(right: number, bottom: number): boolean {
-    const dock = Math.max(DOCK, bottom);
-    if (right === this.covered && dock === this.dock) {
+    if (right === this.covered && bottom === this.dock) {
       return false;
     }
     this.covered = right;
-    this.dock = dock;
+    this.dock = bottom;
     this.refit();
     if (this.detour !== null) {
       this.detour = { ...this.detour, aside: this.aside };
@@ -107,6 +110,14 @@ export class CameraRig {
   }
 
   private view(kind: Fitted): View {
+    if (kind === "pick") {
+      const { x, z } = lineSlot(1, 0, START_TURN);
+      const bottom = this.dock + PICK.bottom;
+      // How much board there is from edge to edge when the figure fills the free part.
+      const tall = PICK.tall / Math.max(0.4, 1 - (PICK.top + bottom) / this.height);
+      const y = PICK.middle - ((bottom - PICK.top) / 2 / this.height) * tall;
+      return { x, y, z, az: START_TURN, el: PICK.el, dist: tall / 2 / Math.tan((FOV * Math.PI) / 360), aside: 0 };
+    }
     if (kind !== "start") {
       return this.fit(kind === "top" ? TOP_EL : OVERVIEW_EL);
     }
@@ -117,10 +128,11 @@ export class CameraRig {
   /** The closest view at this height with the whole board between bar and dock. */
   private fit(el: number): View {
     const view: View = { x: 0, y: 0, z: 0, dist: 36, az: 0, el, aside: 0 };
+    const dock = Math.max(DOCK, this.dock);
     // Small canvases keep at least two fifths of their height for the board.
-    const squeeze = Math.min(1, (this.height * 0.6) / (BAR + this.dock));
+    const squeeze = Math.min(1, (this.height * 0.6) / (BAR + dock));
     const top = 1 - (2 * BAR * squeeze) / this.height;
-    const bottom = -1 + (2 * this.dock * squeeze) / this.height;
+    const bottom = -1 + (2 * dock * squeeze) / this.height;
     const tan = Math.tan((FOV * Math.PI) / 360);
     const point = new Vector3();
     for (let pass = 0; pass < 14; pass += 1) {
@@ -198,7 +210,8 @@ export class CameraRig {
   public orbit(dx: number, dy: number): void {
     const view = this.takeOver();
     view.az = clamp(view.az - dx * 0.0045, -MAX_AZ, MAX_AZ);
-    view.el = clamp(view.el + dy * 0.0045, MIN_EL, TOP_EL);
+    // From a lower view it only goes up.
+    view.el = clamp(view.el + dy * 0.0045, Math.min(MIN_EL, view.el), TOP_EL);
     this.cut();
   }
 

@@ -1249,9 +1249,28 @@ li[data-out] > .tth-seat > i {
   width: 52px;
 }
 
-.tth-lobby-seats li[data-free] .tth-pawn {
-  opacity: 0.45;
-  filter: grayscale(1);
+.tth-lobby-seats li[data-free] i {
+  background: var(--tt-paper-2);
+}
+
+.tth-lobby-seats button {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+  transition: background-color 0.15s;
+}
+
+.tth-lobby-seats button:hover {
+  background: var(--tt-paper-2);
+}
+
+/* The row cuts off what stands over its edge. */
+.tth-lobby .tth-lobby-seats button:focus-visible {
+  outline-offset: -3px;
+  box-shadow: none;
 }
 
 .tth-lobby-seats span {
@@ -1279,6 +1298,112 @@ li[data-out] > .tth-seat > i {
 .tth-lobby-seats small {
   color: var(--tt-ink-2);
   font-size: 13px;
+}
+
+/* ---- Character screen ---- */
+
+.tth-pick {
+  flex-direction: column;
+  gap: 0;
+  padding: 10px 16px 16px;
+}
+
+/* In line with the window's own buttons on the right. */
+.tth-pick > h1 {
+  align-self: flex-start;
+  padding: 0 18px;
+  font: 700 23px/44px var(--tt-display);
+}
+
+.tth-pick-turn {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  /* The figure between them grows with the height of the window. */
+  gap: 56vh;
+}
+
+/* The round blue sign that says which way to go. */
+.tth-pick .tth-pick-turn > button {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--tt-sign);
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 3px var(--tt-sign),
+    inset 0 0 0 6px #fff,
+    var(--tt-shadow);
+  pointer-events: auto;
+  transition:
+    background-color 0.15s,
+    transform 0.15s var(--tt-ease);
+}
+
+.tth-pick .tth-pick-turn > button:hover {
+  background: var(--tt-sign-deep);
+}
+
+.tth-pick .tth-pick-turn > button:active {
+  transform: scale(0.93);
+}
+
+.tth-pick-turn > :last-child svg {
+  transform: scaleX(-1);
+}
+
+.tth-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 10px 10px 14px;
+  animation: tth-lift 0.45s var(--tt-ease);
+}
+
+.tth-pick-row > div {
+  display: flex;
+  gap: 12px;
+}
+
+.tth-pick-row > div > button {
+  overflow: hidden;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  border-radius: 9px;
+}
+
+.tth-pick-row > div > button[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 3px var(--tt-paper),
+    0 0 0 6px var(--tt-sign);
+}
+
+.tth-pick-row > div > [data-taken] {
+  background: var(--tt-line);
+}
+
+.tth-pick-row [data-taken] .tth-pawn {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+.tth-pick-row .tth-pawn {
+  width: 100%;
+}
+
+.tth-pick-row .tth-big {
+  width: 196px;
+}
+
+.tth-pick-row .tth-big small {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tth-modes,
@@ -1629,6 +1754,20 @@ li[data-out] > .tth-seat > i {
 
   .tth-lobby-main h2 {
     margin: 6px 0 3px;
+  }
+
+  .tth-pick {
+    padding-bottom: 10px;
+  }
+
+  .tth-pick .tth-pick-turn > button {
+    width: 58px;
+    height: 58px;
+  }
+
+  .tth-pick-row > div > button {
+    width: 46px;
+    height: 46px;
   }
 
   .tth-lobby-seats {

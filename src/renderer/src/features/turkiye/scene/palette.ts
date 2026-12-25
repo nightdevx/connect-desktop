@@ -1,5 +1,4 @@
 import { Color } from "three";
-import { TURKIYE_PAWNS } from "@shared/turkiye";
 
 export const INK = "#22303a";
 export const CREAM = "#fdf6e8";
@@ -25,9 +24,6 @@ export const CORNER_COLORS = {
 export function mix(a: string, b: string, t: number): string {
   return `#${new Color(a).lerpColors(new Color(a), new Color(b), t).getHexString()}`;
 }
-
-export const seatColor = (seat: number): string =>
-  TURKIYE_PAWNS[seat % TURKIYE_PAWNS.length]?.color ?? INK;
 
 const FAMILY =
   '"Bahnschrift", "DIN Condensed", "DIN Alternate", "Arial Narrow", sans-serif';

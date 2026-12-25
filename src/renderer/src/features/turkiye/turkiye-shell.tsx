@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AudioMutedOutlined,
   AudioOutlined,
@@ -9,15 +9,16 @@ import {
   MinusOutlined,
 } from "@ant-design/icons";
 import { isTableFinished } from "@shared/minigames";
-import { turkiyeMove, type TurkiyeBoard, type TurkiyeDeck } from "@shared/turkiye";
+import { TURKIYE_PAWNS, turkiyeMove, type TurkiyeBoard, type TurkiyeDeck } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import { closeTurkiye, takeTurkiyeIntent } from "@/store/turkiye-view";
 import type { SceneFocus, SceneQuality, TurkiyePanelProps, TurkiyeScene } from "./contract";
 import { HowTo } from "./hud/how-to";
 import { Confirm } from "./hud/parts";
-import { OwnSeat, useOwnSeat } from "./hud/own-seat";
+import { OWN_PAWN, SeatPawns, useOwnFigure } from "./hud/seat-pawns";
 import { TurkiyeHud } from "./hud/turkiye-hud";
 import { TurkiyeLobby } from "./lobby/turkiye-lobby";
+import { TurkiyePick } from "./lobby/turkiye-pick";
 import { createPlayback, type Playback } from "./playback";
 import { press } from "./press";
 import { TurkiyeResult } from "./result/turkiye-result";
@@ -53,7 +54,7 @@ export function TurkiyeShell({
 }) {
   const game = useTurkiyeTable(currentUserId);
   const { table, mySeat, act, open, join, dismissError, error } = game;
-  const ownSeat = useOwnSeat(mySeat);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [confirming, setConfirming] = useState(false);
   const [menu, setMenu] = useState(false);
   const [rules, setRules] = useState(false);
@@ -97,6 +98,36 @@ export function TurkiyeShell({
     game.leave();
   };
 
+  // --- the characters --------------------------------------------------------
+  const tableId = table?.id ?? "";
+  const ownFigure = useOwnFigure();
+  // One this version does not know plays as the first.
+  const pawnKey = table?.turkiye?.seats.map(({ pawn }) => (TURKIYE_PAWNS[pawn] ? pawn : 0)).join() ?? "";
+  const pawns = useMemo(() => (pawnKey ? pawnKey.split(",").map(Number) : []), [pawnKey]);
+  const held = pawns[mySeat] ?? 0;
+  const waiting = table ? !table.started : false;
+  /** The table whose character screen has been answered. */
+  const [chosen, setChosen] = useState("");
+  const choosing = waiting && mySeat >= 0 && chosen !== tableId;
+  const [browsed, setBrowsed] = useState<{ tableId: string; pawn: number } | null>(null);
+  const shown = browsed?.tableId === tableId ? browsed.pawn : ownFigure.on ? OWN_PAWN : held;
+  /** On the character screen the figure being looked at stands there alone. */
+  const onStage = useMemo(
+    () => (choosing ? [shown === OWN_PAWN ? held : shown] : pawns),
+    [choosing, shown, held, pawns],
+  );
+  const ownAt = choosing ? (shown === OWN_PAWN ? 0 : -1) : ownFigure.on ? mySeat : -1;
+  const show = (pawn: number): void => {
+    setBrowsed({ tableId, pawn });
+    ownFigure.choose(pawn === OWN_PAWN);
+  };
+  const choose = (done: boolean): void => {
+    setChosen(done ? tableId : "");
+    setBrowsed(null);
+    // The button that was pressed goes with its screen.
+    rootRef.current?.focus();
+  };
+
   // --- the scene -------------------------------------------------------------
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const [scene, setScene] = useState<TurkiyeScene | null>(null);
@@ -108,8 +139,6 @@ export function TurkiyeShell({
   const [selectedTile, selectTile] = useState<number | null>(null);
   const [reveal, setReveal] = useState<{ card: string; seat: number } | null>(null);
   const [view, setView] = useState<{ tableId: string; board: TurkiyeBoard; settled: boolean } | null>(null);
-  const seatCount = table?.players.length ?? 0;
-  const tableId = table?.id ?? "";
 
   /** Set only while the deck asks for a draw and nothing is on its way. */
   const deckDraw = useRef<(() => void) | null>(null);
@@ -233,29 +262,34 @@ export function TurkiyeShell({
   // A new scene knows nothing yet; before the start, players come and go.
   useEffect(() => {
     onScene((current) => {
-      current.seat(seatCount, mySeat);
+      current.seat(onStage, ownAt);
       if (placed.current) current.setBoard(placed.current);
       current.cover(covered.current.right, covered.current.bottom);
     });
-  }, [scene, seatCount, mySeat, onScene]);
+  }, [scene, onStage, ownAt, onScene]);
 
-  // Before the start everybody lines up on the first corner, right of the lobby's panel.
-  const waiting = table ? !table.started : false;
+  // Before the start everybody lines up on the first corner, right of the lobby's
+  // panel; the figure being chosen stands there alone, over the row of faces.
   useEffect(() => {
     if (!waiting) return;
     const makeRoom = (): void => {
-      const panel = rootRef.current?.querySelector(".tth-lobby-main");
-      cover(panel ? -panel.getBoundingClientRect().right : 0, 0);
+      const root = rootRef.current;
+      const panel = root?.querySelector(".tth-lobby-main");
+      const faces = root?.querySelector<HTMLElement>(".tth-pick-row");
+      cover(
+        panel ? -panel.getBoundingClientRect().right : 0,
+        root && faces ? root.clientHeight - faces.offsetTop : 0,
+      );
     };
     makeRoom();
-    onScene((current) => current.focus({ kind: "start" }));
+    onScene((current) => current.focus({ kind: choosing ? "pick" : "start" }));
     window.addEventListener("resize", makeRoom);
     return () => {
       window.removeEventListener("resize", makeRoom);
       cover(0, 0);
       onScene((current) => current.focus({ kind: "overview" }));
     };
-  }, [scene, waiting, onScene, cover]);
+  }, [scene, waiting, choosing, onScene, cover]);
 
   const invited: TurkiyeDeck | null =
     board && settled && board.phase === "draw" && mySeat >= 0 && table?.turn === mySeat
@@ -289,8 +323,6 @@ export function TurkiyeShell({
   };
 
   // --- keyboard and focus ----------------------------------------------------
-  const rootRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
     const root = rootRef.current;
     const parent = root?.parentElement;
@@ -375,8 +407,20 @@ export function TurkiyeShell({
       {/* A new table is a new scene, on a canvas no old context has held. */}
       <canvas key={tableId} ref={setCanvas} className="tt-shell-canvas" aria-hidden="true" />
 
-      <OwnSeat value={ownSeat}>
-        {table && !table.started ? (
+      <SeatPawns value={{ pawns, own: ownFigure.on ? mySeat : -1 }}>
+        {table && choosing ? (
+          <TurkiyePick
+            table={table}
+            mySeat={mySeat}
+            pawns={pawns}
+            own={ownFigure.here}
+            shown={shown}
+            busy={busy}
+            onShow={show}
+            onPick={game.pick}
+            onDone={() => choose(true)}
+          />
+        ) : table && !table.started ? (
           <TurkiyeLobby
             table={table}
             mySeat={mySeat}
@@ -384,6 +428,7 @@ export function TurkiyeShell({
             isHost={table.hostUserId === currentUserId}
             onConfigure={game.configure}
             onStart={game.start}
+            onChange={() => choose(false)}
           />
         ) : panel ? (
           ended ? (
@@ -411,7 +456,7 @@ export function TurkiyeShell({
             )}
           </div>
         )}
-      </OwnSeat>
+      </SeatPawns>
 
       <div className="tt-shell-strip" role="toolbar" aria-label="Oyun penceresi">
         {voice ? (
