@@ -1,5 +1,6 @@
 // Where the 36 tiles lie: a frame of tiles around the map, in board units.
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
+import { PAWN_BASE } from "./characters";
 
 /** Every place is the same square: 12 of them along the front and the back row,
  *  8 down each side, the corners counted in both. */
@@ -46,9 +47,11 @@ export interface PawnSlot {
   scale: number;
 }
 
-/** Bigger than drawn; five and six on one square stand three abreast. */
+/** Bigger than drawn; a longer line at the start is packed closer, and whoever
+ *  walks is a little smaller, to fit between the squares' buildings and the rim. */
 const SIZE = 1.06;
 const PACKED = 0.95;
+export const WALKING = 0.95;
 
 /** Before the start: one staggered line across the first corner, square to a
  *  camera turned by `turn`, so that nobody hides anybody's face. */
@@ -64,41 +67,75 @@ export function lineSlot(count: number, index: number, turn: number): PawnSlot {
   };
 }
 
-/** Which way is out: -1 or 1 along an outer edge, 0 across it; a corner has two. */
-const outward = ({ x, z }: TileRect): [number, number] => [
-  Math.abs(x) > INNER_W / 2 ? Math.sign(x) : 0,
-  Math.abs(z) > INNER_D / 2 ? Math.sign(z) : 0,
-];
+type Point = Pick<PawnSlot, "x" | "z">;
 
-/** Where somebody walks past a tile: along the outer edge, so around those who
- *  stand on it, its buildings and its landmark. */
-export function passing(tile: number): { x: number; z: number } {
-  const rect = tileRect(tile);
-  const [outX, outZ] = outward(rect);
-  return { x: rect.x + (outX * CELL) / 2, z: rect.z + (outZ * CELL) / 2 };
+const [SIDE, NEAR] = [(INNER_W + CELL) / 2, (INNER_D + CELL) / 2];
+const STEP = PAWN_BASE * WALKING;
+/** Along the front and the sides one walks on the rim. At the back the landmarks
+ *  and the houses stand there, so the way runs along the shore. */
+const RIM = CELL / 2 + LIP - STEP;
+const SHORE = 0.55;
+
+/** Moves a point onto the straight way that leads on from `tile`. */
+function along(tile: number, { x, z }: Point): Point {
+  if (tile < 11) {
+    return { x, z: NEAR + RIM };
+  }
+  if (tile < 18) {
+    return { x: SIDE + RIM, z };
+  }
+  return tile < 29 ? { x, z: -NEAR + SHORE } : { x: -SIDE - RIM, z };
 }
 
-/** Where on a square they stand, by how many there are: to the side, and how
- *  many rows back. A row behind another is shifted, so that nobody is hidden. */
-const SPOTS: [number, number][][] = [
-  [[0.36, 0]],
-  [[-0.36, 0], [0.36, 0]],
-  [[-0.36, 0], [0.36, 0], [0, 1]],
-  [[-0.36, 0], [0.12, 0], [-0.12, 1], [0.36, 1]],
-  [[-0.41, 0], [0, 0], [0.41, 0], [-0.205, 1], [0.205, 1]],
-  [[-0.41, 0], [0, 0], [0.41, 0], [-0.41, 1], [0, 1], [0.41, 1]],
-];
+const before = (tile: number): number => (tile + TILE_COUNT - 1) % TILE_COUNT;
 
-/** One or two leave the way around the board free, and the middle of the name;
- *  from three on they need the whole square. */
+/** Where somebody walks past a tile; on a corner the two ways meet. */
+export const passing = (tile: number): Point => along(tile, along(before(tile), tileRect(tile)));
+
+/** On foot from one place to another: straight out to the way and along it, so
+ *  around everybody who stands there, the buildings and the landmarks. */
+export function route(from: number, tile: number, start: Point, end: Point): Point[] {
+  const between = Array.from({ length: (tile - from + TILE_COUNT) % TILE_COUNT - 1 }, (_, i) => passing((from + 1 + i) % TILE_COUNT));
+  return [start, along(from, start), ...between, along(before(tile), end), end];
+}
+
+/** Where a square's model ends, from its middle: the car on Trafik, the landmarks,
+ *  and the buildings of a city, for which there is always room. */
+const SOLID = { corner: -0.08, transport: -0.08, utility: -0.08, city: -0.22, card: -0.59 };
+
+/** The part of a square one may stand on, from its middle. Whoever could still
+ *  walk past needs the way; with all six there, nobody can. */
+function room(tile: number, count: number): { left: number; right: number; far: number; near: number } {
+  const { x, z } = tileRect(tile);
+  const edge = CELL / 2 - 0.01;
+  const free = count < 6;
+  const rim = RIM - STEP;
+  return {
+    left: free && x < -INNER_W / 2 && tile !== 29 ? -rim : -edge,
+    right: free && x > INNER_W / 2 && tile !== 18 ? rim : edge,
+    far: SOLID[TURKIYE_RULES.tiles[tile].kind],
+    near: !free ? edge : z > INNER_D / 2 ? rim : z < -INNER_D / 2 ? SHORE - STEP : edge,
+  };
+}
+
+/** One line from side to side; when it gets too tight, every second one stands
+ *  further back, and only then they are drawn smaller. */
 export function pawnSlot(tile: number, count: number, index: number): PawnSlot {
   const rect = tileRect(tile);
-  const [outX, outZ] = outward(rect);
-  const [side, row] = SPOTS[Math.min(SPOTS.length, count) - 1][index];
-  const few = count < 3;
-  return {
-    x: rect.x + (few && outX !== 0 ? (index === 0 ? -0.36 : 0.12) * outX : side),
-    z: rect.z + (few && outZ > 0 ? 0.13 : 0.36) - row * 0.43,
-    scale: count > 4 ? PACKED : SIZE,
-  };
+  const { left, right, far, near } = room(tile, count);
+  // The first one stands away from the way, and alone not on the start of a name.
+  const eastward = rect.x > INNER_W / 2 || (count > 1 && rect.x > -INNER_W / 2);
+  for (let scale = SIZE; ; scale -= 0.01) {
+    const base = PAWN_BASE * scale;
+    const apart = 2 * base * 1.02;
+    const next = count > 1 ? (right - left - 2 * base) / (count - 1) : apart;
+    const back = Math.sqrt(Math.max(0, apart ** 2 - next ** 2));
+    if (scale < 0.6 || (2 * base + back <= near - far && next * 2 >= apart)) {
+      return {
+        x: rect.x + (eastward ? left + base + next * index : right - base - next * index),
+        z: rect.z + near - base - (index % 2) * back,
+        scale,
+      };
+    }
+  }
 }

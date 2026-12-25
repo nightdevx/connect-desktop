@@ -11,10 +11,12 @@ const PX = 256;
 /** The printed part of a square; its middle is the middle of the square. */
 export const FACE = CELL - 0.06;
 /** The owner's frame: its bars, and the broad one on the viewer's side. */
-export const BAR = 0.09;
+export const BAR = 0.115;
 export const FOOT = 0.19;
 /** From the far edge of a city down to the end of its region's colour. */
 export const STRIP = 0.38;
+/** Where the middle of a city's houses is. */
+export const BUILT = (BAR + STRIP - CELL) / 2;
 /** The camera looks down at a slant, which squashes what lies flat; taller
  *  letters come out right again. */
 const STRETCH = 1.16;
@@ -27,6 +29,16 @@ export function tileColor(tile: TurkiyeTileRule): string {
     case "card": return deckColor(tile.deck === "fon" ? "fon" : "sans");
     case "corner": return tile.corner === "" ? PALETTE.frame : CORNER_COLORS[tile.corner];
   }
+}
+
+/** The lowest line on a free square: its middle, how big it is, and what share of
+ *  that lies below the middle: half a figure, or down to the hook of a "Ş". */
+const LOW = { city: { y: 0.34, size: 0.3, below: 0.36 }, card: { y: 0.34, size: 0.34, below: 0.56 } };
+
+/** Where that line ends on the viewer's side; on cities and card squares only. */
+export function printEnd(id: number): number {
+  const { y, size, below } = TURKIYE_RULES.tiles[id].kind === "card" ? LOW.card : LOW.city;
+  return y + size * STRETCH * below;
 }
 
 export const deckColor = (deck: TurkiyeDeck): string => PALETTE[deck];
@@ -99,19 +111,22 @@ function drawPlace(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, { owner, 
     g.fillStyle = "#5b646a";
     g.fillRect(-0.6, -0.6, 1.2, 1.2);
   }
+  // A long name on one line would be much smaller than a city's.
+  const lines = tile.name.length > 12 ? tile.name.split(" ") : [tile.name];
+  const two = lines.length > 1;
   g.fillStyle = "#ffffff";
   if (owner >= 0) {
     innerLine(g, mortgaged ? "#c9c5bc" : "#ffffff");
-    writeLine(g, tile.name, 0, 0.14, 0.93, 0.24, STRETCH);
+    lines.forEach((line, i) => writeLine(g, line, 0, two ? -0.066 + i * 0.192 : 0.075, 0.88, two ? 0.2 : 0.33, STRETCH));
     return;
   }
-  writeLine(g, tile.name, 0, 0.165, 1.02, 0.26, STRETCH);
+  lines.forEach((line, i) => writeLine(g, line, 0, two ? -0.03 + i * 0.255 : 0.08, 1.02, two ? 0.25 : 0.33, STRETCH));
   g.fillStyle = accent;
-  writeLine(g, `₺${tile.price}`, 0, 0.41, 1, 0.235, STRETCH);
+  writeLine(g, `₺${tile.price}`, 0, two ? 0.455 : 0.39, 1, two ? 0.2 : 0.26, STRETCH);
   g.strokeStyle = accent;
   g.lineWidth = 0.02;
   g.beginPath();
-  g.roundRect(-0.535, -0.535, 1.07, 1.07, 0.05);
+  g.roundRect(-0.555, -0.555, 1.11, 1.11, 0.05);
   g.stroke();
 }
 
@@ -134,10 +149,10 @@ function drawCity(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, state: Tur
     g.globalAlpha = 1;
   }
   g.fillStyle = mortgaged ? "#434c52" : INK;
-  writeLine(g, tile.name, 0, taken ? 0 : -0.01, taken ? 0.92 : 1.06, 0.33, STRETCH);
+  writeLine(g, tile.name, 0, taken ? 0 : -0.01, taken ? 0.88 : 1.06, 0.33, STRETCH);
   if (!taken) {
     g.fillStyle = mix(color, INK, 0.62);
-    writeLine(g, `₺${tile.price}`, 0, 0.34, 1, 0.3, STRETCH);
+    writeLine(g, `₺${tile.price}`, 0, LOW.city.y, 1, LOW.city.size, STRETCH);
   }
 }
 
@@ -160,7 +175,7 @@ export function drawTile(tile: TurkiyeTileRule, state: TurkiyeTile): HTMLCanvasE
     case "card":
       drawSign(g, tile.deck === "fon" ? "fon" : "sans", 0, -0.2, 0.62);
       g.fillStyle = "#ffffff";
-      writeLine(g, tile.name, 0, 0.34, 1.04, 0.34, STRETCH);
+      writeLine(g, tile.name, 0, LOW.card.y, 1.04, LOW.card.size, STRETCH);
       break;
     case "corner":
       g.fillStyle = "#ffffff";
