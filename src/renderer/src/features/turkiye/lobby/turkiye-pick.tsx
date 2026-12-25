@@ -28,6 +28,7 @@ export function TurkiyePick(props: TurkiyePickProps) {
   };
   const free = shown !== OWN_PAWN && !pawns.includes(shown);
   const taken = takenBy(shown);
+  const main = useAdoptFocus<HTMLButtonElement>(shown);
 
   // The one being looked at is theirs at once: the game may start any moment.
   const asked = useRef(-1);
@@ -49,15 +50,16 @@ export function TurkiyePick(props: TurkiyePickProps) {
       if (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]")) return;
       event.preventDefault();
       turn(step);
+      // Enter now takes this one, not the face the keyboard was on.
+      if (document.activeElement?.closest(".tth-pick")) main.current?.focus({ preventScroll: true });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const main = useAdoptFocus<HTMLButtonElement>(shown);
-
   return (
-    <div className="tth-lobby tth-pick">
+    // A click leaves the keyboard on the main button, so Enter always answers.
+    <div className="tth-lobby tth-pick" onMouseDown={(event) => event.preventDefault()}>
       <h1 className="tth-sign">Karakterini seç</h1>
       <div className="tth-pick-turn">
         <button type="button" aria-label="Önceki karakter" onClick={() => turn(-1)}>
@@ -75,12 +77,13 @@ export function TurkiyePick(props: TurkiyePickProps) {
           {choices.map((pawn) => {
             const look = lookOf(pawn);
             const who = takenBy(pawn);
+            const kept = pawn === pawns[mySeat] && pawn !== shown;
             return (
               <button
                 key={pawn}
                 type="button"
                 aria-pressed={pawn === shown}
-                aria-label={labelOf(pawn)}
+                aria-label={kept ? `${labelOf(pawn)}, sende` : labelOf(pawn)}
                 title={who && `${who} seçti`}
                 data-taken={Boolean(who) || undefined}
                 style={who ? undefined : { background: look.color }}
@@ -96,13 +99,18 @@ export function TurkiyePick(props: TurkiyePickProps) {
           tone="main"
           className="tth-big"
           off={Boolean(taken)}
-          reason={taken && `${taken} seçti`}
           onPress={() => {
             if (free) onPick(shown);
             onDone();
           }}
         >
-          Bununla oyna
+          {taken ? (
+            <>
+              <span>{taken}</span> seçti
+            </>
+          ) : (
+            "Bununla oyna"
+          )}
         </Button>
       </section>
     </div>

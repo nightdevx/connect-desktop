@@ -1320,12 +1320,13 @@ li[data-out] > .tth-seat > i {
   flex: 1;
   align-items: center;
   /* The figure between them grows with the height of the window. */
-  gap: 56vh;
+  gap: min(56vh, calc(100vw - 200px));
 }
 
 /* The round blue sign that says which way to go. */
 .tth-pick .tth-pick-turn > button {
   display: grid;
+  flex: none;
   place-items: center;
   width: 72px;
   height: 72px;
@@ -1395,15 +1396,56 @@ li[data-out] > .tth-seat > i {
   width: 100%;
 }
 
+/* One width, whatever it says. */
 .tth-pick-row .tth-big {
-  width: 196px;
+  flex: none;
+  width: 200px;
 }
 
-.tth-pick-row .tth-big small {
-  overflow: hidden;
+/* Then it says who has this one: news, not a dimmed label. */
+.tth-pick-row .tth-big[aria-disabled] {
+  padding-inline: 10px;
+  color: var(--tt-ink);
+  font-size: 20px;
+}
+
+.tth-pick-row .tth-button-label {
+  gap: 5px;
   max-width: 100%;
+}
+
+.tth-pick-row .tth-button-label > span {
+  overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+/* A big window shows a big figure: what stands around it keeps up. */
+@media (min-width: 1600px) and (min-height: 900px) {
+  .tth-pick .tth-pick-turn > button {
+    width: 88px;
+    height: 88px;
+  }
+
+  .tth-pick-turn svg {
+    width: 46px;
+    height: 46px;
+  }
+
+  .tth-pick-row > div > button {
+    width: 68px;
+    height: 68px;
+    border-radius: 11px;
+  }
+
+  .tth-pick-row .tth-big {
+    width: 240px;
+    min-height: 60px;
+    font-size: 26px;
+  }
+
+  .tth-pick-row .tth-big[aria-disabled] {
+    font-size: 23px;
+  }
 }
 
 .tth-modes,
