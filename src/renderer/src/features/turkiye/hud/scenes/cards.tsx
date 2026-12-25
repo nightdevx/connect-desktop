@@ -30,7 +30,7 @@ const Pile = ({ x, b, n }: { x: number; b: number; n: number }) =>
     </g>
   ));
 
-const Ground = ({ p }: { p: Paint }) => (
+export const Ground = ({ p }: { p: Paint }) => (
   <>
     <rect width="320" height="120" fill={p.sky} />
     <Dot x={160} y={60} r={92} f={p.haze} />

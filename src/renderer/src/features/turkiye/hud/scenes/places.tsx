@@ -247,6 +247,22 @@ export function Start(p: Paint) {
   );
 }
 
+/** A glass of tea on its saucer, steaming; `x` moves it along the table. */
+export const TeaGlass = ({ x }: { x: number }) => (
+  <At x={x} y={0}>
+      <ellipse cx="178" cy="106" rx="38" ry="8" fill="#8f3a28" opacity=".35" />
+      <ellipse cx="178" cy="103" rx="36" ry="8" fill="#fff" />
+      <ellipse cx="178" cy="102" rx="25" ry="5" fill="#ffd9c4" />
+      <ellipse cx="178" cy="103" rx="36" ry="8" fill="none" stroke="#c9402c" strokeWidth="1.800" />
+      <F d="M158 40Q157 58 168 68Q160 80 162 94Q170 102 178 102T194 94Q196 80 188 68Q199 58 198 40Z" f="#fff" o={0.75} />
+      <F d="M159.500 48Q161 60 171 68Q163 80 165 93Q171 99 178 99T191 93Q193 80 185 68Q195 60 196.500 48Z" f="#c63f17" />
+      <F d="M184 48H196.500Q195 60 185 68Q193 80 191 93Q188 97 182 98.500Q188 82 180 68Q186 60 184 48Z" f="#8f2608" />
+      <ellipse cx="178" cy="48" rx="18.500" ry="3.200" fill="#e8743a" />
+      <Line d="M165 54Q166 62 172 67M167 82v8" c="#ffc49a" w={2.200} />
+      <Line d="M170 36q-6-6 0-12t0-12M184 36q-6-6 0-12t0-12" c="#fff" w={3} o={0.85} />
+  </At>
+);
+
 /** Tea in its glass, the pot behind it. */
 export function Tea(p: Paint) {
   return (
@@ -270,17 +286,7 @@ export function Tea(p: Paint) {
       <Line d="M70 42Q58 42 60 50Q62 56 70 55" c={p.near} w={4} />
       <F d="M68 36Q88 26 108 36Z" f="#aebcc6" />
       <Dot x={88} y={29} r={3.500} f={p.near} />
-      {/* the glass */}
-      <ellipse cx="178" cy="106" rx="38" ry="8" fill={p.near} opacity=".35" />
-      <ellipse cx="178" cy="103" rx="36" ry="8" fill="#fff" />
-      <ellipse cx="178" cy="102" rx="25" ry="5" fill="#ffd9c4" />
-      <ellipse cx="178" cy="103" rx="36" ry="8" fill="none" stroke="#c9402c" strokeWidth="1.800" />
-      <F d="M158 40Q157 58 168 68Q160 80 162 94Q170 102 178 102T194 94Q196 80 188 68Q199 58 198 40Z" f="#fff" o={0.75} />
-      <F d="M159.500 48Q161 60 171 68Q163 80 165 93Q171 99 178 99T191 93Q193 80 185 68Q195 60 196.500 48Z" f="#c63f17" />
-      <F d="M184 48H196.500Q195 60 185 68Q193 80 191 93Q188 97 182 98.500Q188 82 180 68Q186 60 184 48Z" f="#8f2608" />
-      <ellipse cx="178" cy="48" rx="18.500" ry="3.200" fill="#e8743a" />
-      <Line d="M165 54Q166 62 172 67M167 82v8" c="#ffc49a" w={2.200} />
-      <Line d="M170 36q-6-6 0-12t0-12M184 36q-6-6 0-12t0-12" c="#fff" w={3} o={0.85} />
+      <TeaGlass x={0} />
       <F d="M228 96l10-3 10 3v9l-10 4-10-4Z" f="#fff" />
       <F d="M238 100l10-4v9l-10 4Z" f={p.shade} />
       <F d="M248 104l8-2.500 8 2.500v7l-8 3-8-3Z" f="#fff" />
@@ -337,7 +343,7 @@ export function Festival(p: Paint) {
   );
 }
 
-const Car = ({ x, y, s = 1, f, dark }: { x: number; y: number; s?: number; f: string; dark: string }) => (
+export const Car = ({ x, y, s = 1, f, dark }: { x: number; y: number; s?: number; f: string; dark: string }) => (
   <At x={x} y={y} s={s}>
     <F d="M-30-6V-16Q-30-19-26-19L-16-20L-9-30Q-8-32-5-32H10Q13-32 15-30L23-20L28-18Q31-17 31-13V-6Z" f={f} />
     <F d="M-30-6V-11H31V-6Z" f={dark} />

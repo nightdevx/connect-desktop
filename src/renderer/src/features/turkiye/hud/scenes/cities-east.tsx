@@ -178,8 +178,8 @@ export function Gaziantep(p: Paint) {
       ))}
       <F d="M0 84Q100 76 200 82T320 78V120H0Z" f={p.near} />
       <ellipse cx="160" cy="99" rx="98" ry="21" fill="#6f2c17" opacity=".5" />
-      <ellipse cx="160" cy="95" rx="100" ry="23" fill="#d9854a" />
-      <ellipse cx="160" cy="93" rx="97" ry="21.500" fill="#f3b276" />
+      <ellipse cx="160" cy="95" rx="100" ry="23" fill="#8a9aa5" />
+      <ellipse cx="160" cy="93" rx="98" ry="21.500" fill="#e3eaee" />
       <ellipse cx="160" cy="94" rx="91" ry="19" fill="#a8562a" />
       {slices.map(([x, y]) => (
         <g key={`${x}:${y}`}>

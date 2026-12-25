@@ -6,6 +6,9 @@ import { TURKIYE_REGION_COLORS } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 
 import { Birthday, Deck, MoneyIn, MoneyOut, OpenRoad, Repairs } from "./cards";
+import {
+  Coat, Fountain, Pastry, PhoneOverboard, Quiz, Radar, TeaShare, VillageFair, WaterBill,
+} from "./card-stories";
 import { Erzurum, Gaziantep, Kars, Mardin, Rize, Samsun, Sanliurfa, Trabzon, Van } from "./cities-east";
 import {
   Adana, Ankara, Antalya, Bursa, Canakkale, Denizli, Istanbul, Izmir, Kayseri, Konya, Mersin, Mugla,
@@ -61,9 +64,14 @@ const ACTIONS: Partial<Record<TurkiyeCard["action"], Drawing>> = {
   gain: MoneyIn, pay: MoneyOut, collectEach: Birthday, repairs: Repairs, freeCard: OpenRoad,
 };
 
-/** The picture of a card: where it sends you, or what it does. */
+const STORIES: Record<string, Drawing> = {
+  s4: Coat, s5: Radar, s11: Quiz, s12: PhoneOverboard,
+  f2: Fountain, f5: VillageFair, f6: WaterBill, f9: TeaShare, f10: Pastry,
+};
+
+/** The picture of a card: its own story, where it sends you, or what it does. */
 export function CardScene({ card, className }: { card: TurkiyeCard; className?: string }) {
-  const draw = ACTIONS[card.action];
+  const draw = STORIES[card.id] ?? ACTIONS[card.action];
   if (draw) return <Picture draw={draw} paint={PAINTS[card.deck]} className={className} />;
   const target = TURKIYE_RULES.tiles.find(({ id, corner, prop }) =>
     card.action === "go" ? id === card.tile : card.action === "traffic" ? corner === "traffic" : prop === "train",
