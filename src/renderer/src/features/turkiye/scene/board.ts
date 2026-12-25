@@ -25,12 +25,14 @@ import { Kit } from "./kit";
 import { BASE_D, BASE_W, CELL, LIP, TILE_COUNT, TILE_TOP, tileRect } from "./layout";
 import { CORNER_PIECES, buildings } from "./models";
 import { PALETTE, canvas2d, writeLine } from "./palette";
-import { BAR, FACE, FOOT, STRIP, drawMedal, drawPledge, drawTile, tileColor } from "./tile-face";
+import { BAR, BUILT, FACE, FOOT, drawMedal, drawPledge, drawTile, tileColor } from "./tile-face";
 
 /** A square with the joint around it left out. */
 const SLAB = CELL - 0.03;
 /** How high an owner's frame stands above it. */
 const RAISED = 0.065;
+/** The light line around it: the colour of a neighbour can be nearly the same. */
+const EDGE = 0.028;
 
 export function canvasTexture(canvas: HTMLCanvasElement, anisotropy = 1): Texture {
   const texture = new CanvasTexture(canvas);
@@ -97,9 +99,11 @@ export class BoardView {
   private readonly tiles: TileView[] = [];
   private readonly houses = [1, 2, 3, 4, 5].map(buildings);
   private readonly frames = [0, ASIDE].map((x) => new Kit()
-    .add(frameOf(SLAB, SLAB, BAR, RAISED, FOOT), "#ffffff")
+    .add(frameOf(SLAB - 2 * EDGE, SLAB - 2 * EDGE, BAR - EDGE, RAISED, FOOT - EDGE), "#ffffff")
     .add(new CylinderGeometry(MEDAL.r, MEDAL.r, 0.07, 32).translate(0, -0.035, 0), "#ffffff", { x, y: MEDAL.y, z: MEDAL.z, rx: LEAN })
     .build());
+  private readonly rim = frameOf(SLAB, SLAB, EDGE, RAISED);
+  private readonly light = new MeshStandardMaterial({ color: "#ffffff", roughness: 0.5 });
   private readonly disc = new CircleGeometry(MEDAL.r - 0.012, 32).rotateX(-Math.PI / 2);
   /** By seat: the portrait of whoever plays there. */
   private readonly medals = TURKIYE_PAWNS.map(() => new MeshStandardMaterial({ roughness: 0.6 }));
@@ -218,6 +222,9 @@ export class BoardView {
     frame.position.set(x, TILE_TOP, z);
     frame.castShadow = true;
     frame.receiveShadow = true;
+    const rim = new Mesh(this.rim, this.light);
+    rim.receiveShadow = true;
+    frame.add(rim);
     const medal = new Mesh(this.disc, this.medals[owner]);
     medal.position.set(mortgaged ? ASIDE : 0, MEDAL.y + 0.002, MEDAL.z + 0.001);
     medal.rotation.x = LEAN;
@@ -262,7 +269,7 @@ export class BoardView {
       view.houses = null;
       if (next.level > 0) {
         const houses = new Mesh(this.houses[Math.min(5, next.level) - 1], this.shared.paint);
-        houses.position.set(view.x, TILE_TOP, view.z - CELL / 2 + BAR + (STRIP - BAR) / 2);
+        houses.position.set(view.x, TILE_TOP, view.z + BUILT);
         houses.castShadow = true;
         this.group.add(houses);
         view.houses = houses;
@@ -295,7 +302,7 @@ export class BoardView {
   /** What may not hang in the scene when it is torn down. */
   public spares(): { dispose: () => void }[] {
     return [
-      ...this.houses, ...this.frames, this.disc, this.plate, this.pledge, ...this.medals,
+      ...this.houses, ...this.frames, this.rim, this.light, this.disc, this.plate, this.pledge, ...this.medals,
       ...[this.pledge, ...this.medals].flatMap(({ map }) => map ?? []),
     ];
   }
