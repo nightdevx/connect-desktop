@@ -205,9 +205,11 @@
   flex: none;
 }
 
+/* On the picture: the band is for the owner's name, and too short for both. */
 .ttk-owner > b {
-  flex: none;
-  margin-left: auto;
+  position: absolute;
+  right: 6px;
+  bottom: calc(100% + 5px);
   padding: 4px 8px 3px;
   border-radius: 5px;
   background: #fff;
@@ -286,6 +288,7 @@
 .ttk-body {
   display: grid;
   flex: 0 1 auto;
+  grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: max-content;
   align-content: start;
   gap: 8px;
@@ -304,6 +307,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   height: 23px;
   /* Bahnschrift sits high in its line. */
   padding: 2px 11px 0 9px;
@@ -316,6 +320,7 @@
 .ttk-rent dt {
   display: flex;
   align-items: center;
+  white-space: nowrap;
 }
 
 .ttk-rent dt > i {
@@ -337,8 +342,7 @@
   opacity: 0.22;
 }
 
-.ttk-rent small,
-.ttk-dice small {
+.ttk-rent small {
   margin-left: 7px;
   color: var(--tt-ink-2);
   font-size: 13px;
@@ -354,7 +358,7 @@
   font-weight: 700;
 }
 
-:is(.ttk-rent, .ttk-dice) > [data-now] small {
+.ttk-rent > [data-now] small {
   color: inherit;
 }
 
@@ -423,6 +427,7 @@
 
 .ttk-region ul {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 3px 12px;
   padding-top: 7px;
@@ -441,11 +446,9 @@
   font-weight: 700;
 }
 
-.ttk-region li > i {
-  width: 12px;
-  height: 12px;
-  border: 1.5px solid var(--tt-ink-2);
-  border-radius: 3px;
+/* Nobody's: no face, and the name steps back. */
+.ttk-region li[data-free] {
+  color: var(--tt-ink-2);
 }
 
 .ttk-region p,
@@ -497,6 +500,10 @@
 }
 
 @container (max-width: 292px) {
+  .ttk-head h2[data-long] {
+    font-size: 23px;
+  }
+
   .ttk-region ul {
     gap: 3px 9px;
   }
@@ -506,13 +513,32 @@
   }
 }
 
-@container (max-width: 262px) {
-  .ttk-head h2 {
-    font-size: 23px;
+@container (max-width: 274px) {
+  /* The marked row says it here; read aloud it stays. */
+  .ttk-now {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
 
-  .ttk-owner > b > span {
-    display: none;
+  .ttk-region ul {
+    column-gap: 7px;
+    font-stretch: 85%;
+  }
+
+  .ttk-region li {
+    gap: 4px;
+  }
+
+  .ttk-head h2 {
+    font-size: 23px;
+    font-stretch: 80%;
+  }
+
+  .ttk-head h2[data-long] {
+    font-size: 19px;
   }
 
   .ttk-arrival {
@@ -533,8 +559,51 @@
     font-size: 17px;
   }
 
+  .ttk-dice {
+    grid-template-columns: none;
+  }
+
   .ttk-dice > div {
-    padding-inline: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+  }
+
+  .ttk-dice dt {
+    flex: none;
+  }
+
+  .ttk-dice dd {
+    justify-content: flex-end;
+    margin-top: 0;
+  }
+
+  .ttk-dice dd > span {
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+
+@container (max-width: 236px) {
+  .ttk-head h2,
+  .ttk-head h2[data-long] {
+    font-size: 19px;
+  }
+
+  .ttk-dice dt {
+    flex: initial;
+  }
+
+  .ttk-rent dt > i,
+  .ttk-arrival > .tth-badge {
+    display: none;
+  }
+
+  .ttk-owner {
+    gap: 5px;
+    font-size: 17px;
   }
 }
 
