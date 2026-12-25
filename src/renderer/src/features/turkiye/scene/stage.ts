@@ -125,7 +125,7 @@ export class TurkiyeStage implements TurkiyeScene {
     this.map = new MapView(this.shared);
     this.board = new BoardView(this.shared);
     this.landmarks = new LandmarksView(this.shared);
-    this.pawns = new PawnsView(this.shared, options.reducedMotion);
+    this.pawns = new PawnsView(this.shared, options.reducedMotion, (tile) => this.board.height(tile));
     this.dice = new DiceView(this.shared);
     this.decks = new DecksView(this.shared);
     const coins = new CoinsView(this.shared);
@@ -176,6 +176,7 @@ export class TurkiyeStage implements TurkiyeScene {
 
   public seat(pawns: readonly number[], mine: number): void {
     pawns.forEach((pawn, seat) => this.shared.seats[seat].color.set(TURKIYE_PAWNS[pawn].color));
+    void this.board.seat(pawns, mine).then(() => this.look());
     const fresh = this.pawns.fill(pawns, mine);
     if (this.picking && fresh.includes(0) && !this.options.reducedMotion) {
       void this.timeline.run(360, this.pawns.enter(0));
@@ -391,10 +392,10 @@ export class TurkiyeStage implements TurkiyeScene {
     sun.shadow.normalBias = 0.015;
     sun.shadow.radius = 2.5;
     const { camera } = sun.shadow;
-    camera.left = -8;
-    camera.right = 8;
-    camera.top = 7;
-    camera.bottom = -7;
+    camera.left = -9;
+    camera.right = 9;
+    camera.top = 8;
+    camera.bottom = -8;
     camera.near = 2;
     camera.far = 24;
     const floor = new Mesh(
