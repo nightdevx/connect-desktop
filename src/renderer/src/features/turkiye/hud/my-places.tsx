@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import type { TurkiyePanelProps } from "../contract";
 
-import { canBuild, fitPlaces, pilesOf, placesOf, propertyMoves } from "./helpers";
+import { canBuild, layPlaces, placesOf, propertyMoves } from "./helpers";
 import { Icon } from "./icons";
 import { MiniDeed } from "./mini-deed";
 
@@ -18,7 +18,7 @@ export function MyPlaces({ table, board, mySeat, settled, shown, onOpen }: Props
   const building = settled && propertyMoves(table, board, mySeat).build;
   const box = useRef<HTMLDivElement>(null);
   const [sizes, setSizes] = useState({ room: { w: 0, h: 0 }, card: { w: 0, h: 0 } });
-  const piles = pilesOf(placesOf(board, mySeat), sizes.card.w, sizes.room.w);
+  const { piles, rack, step, gap, scale } = layPlaces(placesOf(board, mySeat), sizes.card, sizes.room);
   const empty = piles.length === 0;
   const first = piles[0] && `${piles[0].id}:${piles[0].tiles[0]}`;
 
@@ -53,25 +53,25 @@ export function MyPlaces({ table, board, mySeat, settled, shown, onOpen }: Props
       </div>
     );
   }
-  const fit = fitPlaces(piles.map(({ tiles }) => tiles.length), sizes.card, sizes.room);
   return (
     <div
       ref={box}
       className="tth-mine"
+      data-rack={rack || undefined}
       role="group"
       aria-label="Yerlerin"
       onWheel={(event) => {
         event.currentTarget.scrollLeft += event.deltaY;
       }}
     >
-      <ul style={{ zoom: fit.scale, gap: fit.gap }}>
+      <ul style={{ zoom: scale, columnGap: gap, height: rack ? sizes.room.h / scale : undefined }}>
         {piles.map(({ id, name, tiles, full }) => (
           <li
             key={id}
             className="tth-pile"
             data-full={full || undefined}
             aria-label={full ? `${name}, tamam` : name}
-            style={{ gridAutoRows: fit.step, paddingBottom: Math.max(0, sizes.card.h - fit.step) }}
+            style={{ gridAutoRows: step, paddingBottom: rack ? 0 : Math.max(0, sizes.card.h - step) }}
           >
             {full && (
               <span className="tth-pile-full" title={`${name} tamam`} aria-hidden="true">
