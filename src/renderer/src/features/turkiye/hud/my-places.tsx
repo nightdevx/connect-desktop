@@ -20,14 +20,17 @@ export function MyPlaces({ table, board, mySeat, settled, shown, onOpen }: Props
   const [sizes, setSizes] = useState({ room: { w: 0, h: 0 }, card: { w: 0, h: 0 } });
   const piles = pilesOf(placesOf(board, mySeat), sizes.card.w, sizes.room.w);
   const empty = piles.length === 0;
+  const first = piles[0] && `${piles[0].id}:${piles[0].tiles[0]}`;
 
   // The cards say how large they are and the window how much room there is; both
-  // change with the window's size only.
+  // change with the window's size only. The card that is watched can go, though:
+  // sold, or drawn anew in another pile.
   useLayoutEffect(() => {
     const strip = box.current;
     const card = strip?.querySelector<HTMLElement>("button");
     if (!strip || !card) return;
     const watcher = new ResizeObserver(() => {
+      if (card.offsetWidth === 0) return;
       const { paddingLeft, paddingRight, paddingTop, paddingBottom } = getComputedStyle(strip);
       const next = {
         room: {
@@ -41,7 +44,7 @@ export function MyPlaces({ table, board, mySeat, settled, shown, onOpen }: Props
     watcher.observe(strip);
     watcher.observe(card);
     return () => watcher.disconnect();
-  }, [empty]);
+  }, [first]);
 
   if (empty) {
     return (
