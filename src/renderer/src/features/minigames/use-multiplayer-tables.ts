@@ -47,6 +47,8 @@ export interface MultiplayerTablesController {
   configure: (settings: TableSettings) => void;
   /** Changes the figure to play with, before the start. */
   pick: (pawn: number) => void;
+  /** Changes sides at a table with teams, before the start. */
+  team: (team: number) => void;
   restart: () => void;
   leave: () => void;
 }
@@ -299,6 +301,11 @@ export function useMultiplayerTables(
     [withMyTable],
   );
 
+  const team = useCallback(
+    (side: number) => withMyTable((tableId) => multiplayerService.team(tableId, side)),
+    [withMyTable],
+  );
+
   const restart = useCallback(
     () => withMyTable((tableId) => multiplayerService.restart(tableId)),
     [withMyTable],
@@ -324,6 +331,7 @@ export function useMultiplayerTables(
     start,
     configure,
     pick,
+    team,
     move,
     sendMove,
     restart,

@@ -7,6 +7,7 @@ const NAMES = ["Sen", "Ece", "Mert", "Deniz", "Asya", "Kerem"];
 
 const seat = (pawn: number, pos: number, money: number, more: Partial<TurkiyeSeat> = {}): TurkiyeSeat => ({
   pawn,
+  team: 0,
   pos,
   money,
   stuck: false,

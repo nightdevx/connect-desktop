@@ -106,6 +106,8 @@ export interface MinigameTableOptions {
   maxSeats: number;
   /** Türkiye Turu only. */
   mode?: TurkiyeMode;
+  /** Türkiye Turu only: two teams instead of everybody alone. */
+  teams?: boolean;
 }
 
 export interface MinigamePlayer {
@@ -120,6 +122,8 @@ export interface MinigamePlayer {
    * rather than false on a seat somebody is still in.
    */
   left?: boolean;
+  /** Türkiye Turu with teams: an id of TURKIYE_TEAMS. */
+  team?: number;
 }
 
 /** Drop a mark on a grid: XOX, Connect Four, Gomoku and the two bigger boards. */

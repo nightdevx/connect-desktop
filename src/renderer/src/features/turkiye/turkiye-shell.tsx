@@ -428,6 +428,7 @@ export function TurkiyeShell({
             busy={busy}
             isHost={table.hostUserId === currentUserId}
             onConfigure={game.configure}
+            onTeam={game.team}
             onStart={game.start}
             onChange={() => choose(false)}
           />

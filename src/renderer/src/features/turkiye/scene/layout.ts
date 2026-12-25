@@ -1,12 +1,18 @@
 // Where the 36 tiles lie: a frame of tiles around the map, in board units.
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 
-export const INNER_W = 10;
-export const INNER_D = 6.3;
-export const TILE_DEPTH = 1.6;
+/** Every place is the same square: 12 of them along the front and the back row,
+ *  8 down each side, the corners counted in both. */
+export const CELL = 1.2;
+export const INNER_W = 10 * CELL;
+export const INNER_D = 6 * CELL;
+export const TILE_DEPTH = CELL;
 export const TILE_TOP = 0.12;
 export const TILE_COUNT = TURKIYE_RULES.tiles.length;
-const SIDE = INNER_D / 6;
+/** The map is modelled in its own units and scaled up to fill the frame. */
+export const MAP_W = 10.5;
+export const MAP_D = 6.3;
+export const MAP_SCALE = INNER_W / MAP_W;
 
 export type TileSide = "front" | "right" | "back" | "left" | "corner";
 
@@ -19,32 +25,19 @@ export interface TileRect {
 }
 
 export function tileRect(tile: number): TileRect {
-  const ex = (INNER_W + TILE_DEPTH) / 2;
-  const ez = (INNER_D + TILE_DEPTH) / 2;
-  const corner = (x: number, z: number): TileRect =>
-    ({ x, z, w: TILE_DEPTH, d: TILE_DEPTH, side: "corner" });
-  if (tile === 0) {
-    return corner(-ex, ez);
+  const ex = (INNER_W + CELL) / 2;
+  const ez = (INNER_D + CELL) / 2;
+  const at = (x: number, z: number, side: TileSide): TileRect => ({ x, z, w: CELL, d: CELL, side });
+  if (tile <= 11) {
+    return at(-ex + tile * CELL, ez, tile === 0 || tile === 11 ? "corner" : "front");
   }
-  if (tile <= 10) {
-    return { x: -INNER_W / 2 + tile - 0.5, z: ez, w: 1, d: TILE_DEPTH, side: "front" };
+  if (tile <= 18) {
+    return at(ex, ez - (tile - 11) * CELL, tile === 18 ? "corner" : "right");
   }
-  if (tile === 11) {
-    return corner(ex, ez);
+  if (tile <= 29) {
+    return at(ex - (tile - 18) * CELL, -ez, tile === 29 ? "corner" : "back");
   }
-  if (tile <= 17) {
-    return { x: ex, z: INNER_D / 2 - (tile - 11.5) * SIDE, w: TILE_DEPTH, d: SIDE, side: "right" };
-  }
-  if (tile === 18) {
-    return corner(ex, -ez);
-  }
-  if (tile <= 28) {
-    return { x: INNER_W / 2 - (tile - 18.5), z: -ez, w: 1, d: TILE_DEPTH, side: "back" };
-  }
-  if (tile === 29) {
-    return corner(-ex, -ez);
-  }
-  return { x: -ex, z: -INNER_D / 2 + (tile - 29.5) * SIDE, w: TILE_DEPTH, d: SIDE, side: "left" };
+  return at(-ex, -ez + (tile - 29) * CELL, "left");
 }
 
 /** Unit vector from a tile towards the map; [0, 0] for corners. */

@@ -35,6 +35,9 @@ interface Props {
   onClose?: () => void;
   /** Present when the card was opened from a list of places. */
   onBack?: () => void;
+  /** The seat that has just come here. The card then shows by itself, and says
+   *  who came and what that costs them. */
+  arrival?: number;
 }
 
 function plainText(board: TurkiyeBoard, tile: number): string {

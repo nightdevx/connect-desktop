@@ -3,12 +3,15 @@
 // imports this file and never another part's internals.
 
 import type { MinigameTable } from "@shared/minigames";
-import type { TurkiyeBoard, TurkiyeDeck, TurkiyeEvent } from "@shared/turkiye";
+import type { TurkiyeBoard, TurkiyeDeck, TurkiyeEvent, TurkiyeMode } from "@shared/turkiye";
 
 export type SceneQuality = "auto" | "high" | "low";
 
 export type SceneFocus =
   | { kind: "overview" }
+  /** The picture behind the start screen: the board from low down, the players
+   *  on the first corner, the camera drifting slowly. The menu lies on the left. */
+  | { kind: "menu" }
   /** Straight down: the plainest view of the map and every tile name. */
   | { kind: "top" }
   /** Low over the first corner, where everybody lines up before the start. */
@@ -118,7 +121,9 @@ export interface TurkiyeLobbyProps {
   mySeat: number;
   busy: boolean;
   isHost: boolean;
-  onConfigure: (settings: { mode?: "hizli" | "klasik"; maxSeats?: number }) => void;
+  onConfigure: (settings: { mode?: TurkiyeMode; teams?: boolean; maxSeats?: number }) => void;
+  /** Changes the viewer's own side, at a table with teams. */
+  onTeam: (team: number) => void;
   onStart: () => void;
   /** Back to the character screen. */
   onChange: () => void;

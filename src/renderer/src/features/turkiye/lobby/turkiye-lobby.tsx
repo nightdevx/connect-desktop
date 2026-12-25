@@ -22,6 +22,7 @@ const MODES: { id: TurkiyeMode; name: string; text: string }[] = [
         ? `Son kalan kazanır, en çok ${R.classicRoundCap} tur`
         : "Son kalan kazanır, uzun sürer",
   },
+  { id: "sinirsiz", name: "Sınırsız", text: "Tur sınırı yok, son kalan kazanır" },
 ];
 
 export function TurkiyeLobby(props: TurkiyeLobbyProps) {

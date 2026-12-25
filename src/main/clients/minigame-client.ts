@@ -4,6 +4,7 @@ import type {
   MinigameScoreMap,
   MinigameTable,
 } from "../../shared/minigames";
+import type { TurkiyeMode } from "../../shared/turkiye";
 
 /**
  * The two-player games, and the records the solo ones keep.
@@ -39,6 +40,7 @@ export class MinigameClient {
         | "configure"
         | "join"
         | "pick"
+        | "team"
         | "start"
         | "move"
         | "restart"
@@ -49,8 +51,10 @@ export class MinigameClient {
       tableId?: string;
       handSize?: number;
       maxSeats?: number;
-      mode?: "hizli" | "klasik";
+      mode?: TurkiyeMode;
+      teams?: boolean;
       pawn?: number;
+      team?: number;
       cell?: number;
       move?: string;
     },

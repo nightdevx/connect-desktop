@@ -1,7 +1,7 @@
 // What grows and lies on the land: its colours as one picture, and where trees stand.
 import { Color } from "three";
 import { LAKES, RIVERS, type Point, project } from "./geography";
-import { INNER_D, INNER_W } from "./layout";
+import { MAP_D, MAP_W } from "./layout";
 import { lerp, steady } from "./motion";
 import { canvas2d } from "./palette";
 import { COLUMNS, ROWS, blend, noise, smooth, type Terrain } from "./terrain";
@@ -145,7 +145,7 @@ function fields(g: CanvasRenderingContext2D, terrain: Terrain): void {
 }
 
 export function paintLand(terrain: Terrain): HTMLCanvasElement {
-  const [canvas, g] = canvas2d(INNER_W * PX, INNER_D * PX);
+  const [canvas, g] = canvas2d(MAP_W * PX, MAP_D * PX);
   const base = colors(terrain);
   g.imageSmoothingQuality = "high";
   // The grid points are pixel centres, so the picture sits half a cell over.

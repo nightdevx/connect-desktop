@@ -148,6 +148,7 @@ function Preview() {
           busy={false}
           isHost={lobby === "host"}
           onConfigure={(settings) => say(JSON.stringify(settings))}
+          onTeam={(team) => say(`team:${team}`)}
           onStart={() => say("start")}
           onChange={() => say("change")}
         />

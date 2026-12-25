@@ -30,6 +30,7 @@ import { CameraRig, START_TURN } from "./camera";
 import { Director } from "./director";
 import { loadFigures, loadOwnFigure } from "./figures";
 import type { LoadFigures } from "./figures/types";
+import { LandmarksView } from "./landmarks";
 import { TILE_COUNT, TILE_TOP, tileRect } from "./layout";
 import { MapView } from "./map";
 import { Timeline } from "./motion";
@@ -69,6 +70,7 @@ export class TurkiyeStage implements TurkiyeScene {
   private readonly shared: Shared;
   private readonly map: MapView;
   private readonly board: BoardView;
+  private readonly landmarks: LandmarksView;
   private readonly pawns: PawnsView;
   private readonly dice: DiceView;
   private readonly decks: DecksView;
@@ -116,6 +118,7 @@ export class TurkiyeStage implements TurkiyeScene {
     this.rig = new CameraRig(options.reducedMotion);
     this.map = new MapView(this.shared);
     this.board = new BoardView(this.shared);
+    this.landmarks = new LandmarksView(this.shared);
     this.pawns = new PawnsView(this.shared, options.reducedMotion);
     this.dice = new DiceView(this.shared);
     this.decks = new DecksView(this.shared);
@@ -124,7 +127,7 @@ export class TurkiyeStage implements TurkiyeScene {
 
     this.light();
     this.scene.add(
-      this.map.group, this.board.group, this.pawns.group,
+      this.map.group, this.board.group, this.landmarks.group, this.pawns.group,
       this.dice.group, this.decks.group, coins.mesh, confetti.mesh,
     );
     this.addTargets();
@@ -220,13 +223,15 @@ export class TurkiyeStage implements TurkiyeScene {
       return;
     }
     this.picking = target.kind === "pick";
-    const waiting = this.picking || target.kind === "start";
+    const waiting = this.picking || target.kind === "start" || target.kind === "menu";
     this.pawns.lineUp(waiting ? START_TURN : null);
     if (this.board.arrow.visible === waiting) {
       this.board.arrow.visible = !waiting;
       this.changed();
     }
-    if (target.kind === "overview" || target.kind === "top" || target.kind === "start" || target.kind === "pick") {
+    if (target.kind === "menu") {
+      this.rig.rested("start");
+    } else if (target.kind === "overview" || target.kind === "top" || target.kind === "start" || target.kind === "pick") {
       this.rig.rested(target.kind);
     } else if (target.kind === "seat") {
       const at = this.pawns.position(target.seat);
@@ -580,6 +585,7 @@ export class TurkiyeStage implements TurkiyeScene {
     const alive = !this.options.reducedMotion;
     if (alive) {
       this.map.move(this.seconds);
+      this.landmarks.move(this.seconds);
       if (!this.timeline.busy) {
         this.pawns.breathe(this.seconds);
       }
