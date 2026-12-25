@@ -1,6 +1,8 @@
+import type { CSSProperties } from "react";
+
 import type { MinigameTable } from "@shared/minigames";
 import type { TurkiyeBoard } from "@shared/turkiye";
-import { sameSide, turkiyeMove } from "@shared/turkiye";
+import { TURKIYE_REGION_COLORS, sameSide, turkiyeMove } from "@shared/turkiye";
 import { press } from "../press";
 
 import {
@@ -17,7 +19,7 @@ import {
   tileRule,
 } from "./helpers";
 import { Houses, Icon, SeatBadge } from "./icons";
-import { Plate, RegionDot, useAdoptFocus } from "./parts";
+import { Plate, useAdoptFocus } from "./parts";
 import { TeamMark, teamName } from "./team-mark";
 
 interface Props {
@@ -74,11 +76,19 @@ export function Places(props: Props) {
           </p>
         )}
         {groups.map((group) => (
-          <section key={group.id} className="tth-group">
+          <section
+            key={group.id}
+            className="tth-group"
+            style={
+              group.id === "transport" || group.id === "utility"
+                ? undefined
+                : ({ "--place": TURKIYE_REGION_COLORS[group.id] } as CSSProperties)
+            }
+          >
             <h3>
-              {group.id !== "transport" && group.id !== "utility" && <RegionDot region={group.id} />}
               {group.name}
               <span>
+                {group.full && <Icon name="check" size={13} />}
                 {group.full ? "Tamam" : `${group.tiles.length} / ${group.size}`}
               </span>
             </h3>

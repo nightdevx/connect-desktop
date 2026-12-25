@@ -354,7 +354,7 @@ const main = async () => {
           const most = Math.max(...piles.map(({ tiles }) => tiles.length));
           const tall = (card.h + (most - 1) * fit.step) * fit.scale;
           assert.ok(tall <= room.h + 0.01, `${count} places are ${tall} tall`);
-          assert.ok(fit.scale >= 0.7 && fit.gap >= 4 && fit.step > 0);
+          assert.ok(fit.scale >= 0.7 && fit.gap >= 10 && fit.step > 0);
         }
       }
     }

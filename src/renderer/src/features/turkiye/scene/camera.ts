@@ -34,6 +34,9 @@ const SMOOTH = 0.26;
 /** CSS pixels the player bar and the usual dock take from the canvas. */
 const BAR = 94;
 const DOCK = 130;
+/** The view buttons hang on the left edge beside the far half of the board, which
+ *  leans in: this much more keeps the two apart. */
+const EDGE = 34;
 
 /** The board's outermost points: everything that has to fit. */
 const EXTENT = [-6.88, 6.88].flatMap((x) =>
@@ -70,6 +73,8 @@ export class CameraRig {
   /** CSS pixels a side panel takes (less than 0: on the left), and their share of the canvas. */
   private covered = 0;
   private aside = 0;
+  /** Share of the canvas's width that is left for the board. */
+  private free = 1;
   private dock = 0;
 
   public constructor(private readonly still: boolean) {}
@@ -104,7 +109,9 @@ export class CameraRig {
   }
 
   private refit(): void {
-    this.aside = Math.min(0.6, this.covered / this.width);
+    const edge = this.covered > 0 ? EDGE : 0;
+    this.aside = Math.min(0.6, (this.covered - edge) / this.width);
+    this.free = 1 - Math.min(0.6, (Math.abs(this.covered) + edge) / this.width);
     this.far = this.fit(OVERVIEW_EL).dist * 1.12;
     this.rest = this.fitted === null ? { ...this.rest, aside: this.aside } : this.view(this.fitted);
   }
@@ -147,7 +154,7 @@ export class CameraRig {
         wide = Math.max(wide, Math.abs(point.x));
       }
       view.z -= (((high + low) / 2 - (top + bottom) / 2) * view.dist * tan) / Math.sin(el);
-      view.dist *= Math.max((high - low) / (top - bottom), wide / (0.985 * (1 - Math.abs(this.aside))));
+      view.dist *= Math.max((high - low) / (top - bottom), wide / (0.985 * this.free));
     }
     return { ...view, aside: this.aside };
   }

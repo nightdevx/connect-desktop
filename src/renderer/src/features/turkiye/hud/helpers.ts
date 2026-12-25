@@ -10,7 +10,7 @@ import { TURKIYE_RULES } from "@shared/turkiye-rules";
 const RULES = TURKIYE_RULES;
 
 /** Shares of a card's height that show when another lies over it, and pixels between piles. */
-const PILE = { loose: 0.42, tight: 0.3, gap: 10, gapTight: 4, smallest: 0.7, shared: 3 };
+const PILE = { loose: 0.42, tight: 0.36, gap: 14, gapTight: 10, smallest: 0.7, shared: 3 };
 
 export const money = (amount: number): string => `₺${amount.toLocaleString("tr-TR")}`;
 
