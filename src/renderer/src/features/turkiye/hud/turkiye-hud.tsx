@@ -15,10 +15,12 @@ import { TradeButton } from "./trade-button";
 
 /** Air between the board and the column it makes room for. */
 const AIR = 10;
+/** Where the lowest tag under the player bar ends, with some air. */
+const BAR = 104;
 
 interface Props extends TurkiyeHudProps {
-  /** How many pixels the panels take from the board: on the right, and at the bottom. */
-  cover: (right: number, bottom: number) => void;
+  /** How many pixels the panels take from the board: on the right, at the bottom and at the top. */
+  cover: (right: number, bottom: number, top?: number) => void;
   /** The rules are open, in the place of the side panels. */
   rules: boolean;
 }
@@ -103,9 +105,12 @@ export function TurkiyeHud(props: Props) {
   // that moves aside for every card never comes to rest.
   const measure = useCallback((): void => {
     if (!hud.current || !column.current || !foot.current) return;
+    // The HUD is zoomed in big windows, the canvas is not.
+    const room = hud.current.getBoundingClientRect();
     cover(
-      hud.current.clientWidth - column.current.offsetLeft + AIR,
-      hud.current.clientHeight - foot.current.offsetTop + AIR,
+      room.right - column.current.getBoundingClientRect().left + AIR,
+      room.bottom - foot.current.getBoundingClientRect().top + AIR,
+      (BAR * room.width) / hud.current.clientWidth,
     );
   }, [cover]);
   useEffect(() => {

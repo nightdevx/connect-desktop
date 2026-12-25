@@ -136,8 +136,8 @@ const throwDouble = (): void => {
   void scene?.play(event(100, "roll", table.turn, { dice: [row + 2, row + 2] }));
 };
 Object.assign(window, { throwDouble, look: (tile: number) => scene?.focus({ kind: "tile", tile }) });
-let covered: [number, number] = [0, 0];
-const cover = (...room: [number, number]): void => {
+let covered: Parameters<TurkiyeScene["cover"]> = [0, 0];
+const cover = (...room: typeof covered): void => {
   covered = room;
   scene?.cover(...room);
 };

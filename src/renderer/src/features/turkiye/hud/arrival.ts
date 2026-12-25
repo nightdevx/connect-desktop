@@ -48,7 +48,8 @@ export function arrivalCost(
     return { big: me ? "Kart çekersin" : "Kart çeker", small: rule.name };
   }
   if (rule.kind === "corner") {
-    const pot = own("pot")?.amount ?? board.pot;
+    // Whoever comes takes it at once: what lies there a turn later came after them.
+    const pot = own("pot")?.amount ?? (past.some(({ kind }) => kind === "turn") ? 0 : board.pot);
     switch (rule.corner) {
       case "start":
         return { big: `+${money(R.startBonus)}`, small: me ? "Alırsın" : "Alır" };
@@ -63,9 +64,10 @@ export function arrivalCost(
     }
   }
 
-  const small = me ? "Kira ödersin" : owner === mySeat ? "Kira alırsın" : "Kira";
-  const paid = own("rent");
-  if (paid?.tile === tile) return { big: money(paid.amount), small };
+  const due = own("rent") ?? own("debt");
+  const paid = due?.tile === tile ? due : null;
+  const small = me ? "Kira ödersin" : (paid?.other ?? owner) === mySeat ? "Kira alırsın" : "Kira";
+  if (paid) return { big: money(paid.amount), small };
   const bought = own("buy");
   if (bought?.tile === tile) return { big: money(bought.amount), small: me ? "Satın aldın" : "Satın aldı" };
   if (owner < 0) {
@@ -77,6 +79,11 @@ export function arrivalCost(
   if (sameSide(board.seats, owner, seat)) return { big: "Kira yok", small: "Takımın yeri" };
   if (mortgaged) return { big: "Kira yok", small: "İpotekli" };
   const rent = rentOf(board, tile);
+  // The rent falls due on arrival or not at all: the place found its owner later.
+  const over = past.some(
+    (event) => ["turn", "tradeOpen", "trade"].includes(event.kind) || (event.kind === "auctionEnd" && event.tile === tile),
+  );
+  if (over) return { big: "Kira yok", small: owner === mySeat ? "Senin yerin" : "Sahibi var" };
   if (rent !== null) return { big: money(rent), small };
   const factor = dieFactor(board, owner);
   const thrown = own("die")?.dice?.[0];

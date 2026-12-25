@@ -345,6 +345,8 @@
 
 /* A big window shows a big board: the panels beside it keep up. */
 .ttm > *,
+.ttm-views,
+.tt-shell-strip,
 .tth-lobby > :is(.tth-lobby-main, .tth-howto) {
   zoom: var(--ttm-size, 1);
 }

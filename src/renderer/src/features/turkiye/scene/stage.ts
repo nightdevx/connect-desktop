@@ -221,8 +221,8 @@ export class TurkiyeStage implements TurkiyeScene {
     this.changed();
   }
 
-  public cover(right: number, bottom: number): void {
-    if (!this.disposed && this.rig.cover(right, bottom)) {
+  public cover(right: number, bottom: number, top?: number): void {
+    if (!this.disposed && this.rig.cover(right, bottom, top)) {
       this.openOnMenu();
       this.look();
     }

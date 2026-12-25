@@ -10,6 +10,8 @@
   --tth-side: 296px;
   --tth-dock: 560px;
   --tth-foot: 148px;
+  /* A big window shows a big board: all that lies over it keeps up. */
+  zoom: var(--ttm-size, 1);
 }
 
 .tth-hud,
@@ -298,11 +300,11 @@
   align-items: flex-start;
   gap: 8px;
   /* The window's own buttons sit top right, two more of them in a voice room. */
-  width: calc(100% - 324px);
+  width: calc(100% - 288px);
 }
 
-.tt-root:has(.tt-shell-strip > .is-icon:nth-child(2)) .tth-bar {
-  width: calc(100% - 444px);
+.tt-root:has(.tt-shell-strip > .is-icon:first-child) .tth-bar {
+  width: calc(100% - 384px);
 }
 
 .tth-round {
@@ -339,7 +341,7 @@
 .tth-seats li {
   position: relative;
   container-type: inline-size;
-  flex: 0 1 164px;
+  flex: 0 1 220px;
   min-width: 0;
   transition: transform 0.35s var(--tt-ease);
 }
@@ -593,7 +595,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
 .tth-team {
   container-type: inline-size;
   flex: var(--tt-size) 1 0;
-  max-width: calc(var(--tt-size) * 168px + 4px);
+  max-width: calc(var(--tt-size) * 224px + 4px);
   min-width: 0;
   margin-top: -4px;
   padding: 0 4px 4px;
@@ -643,8 +645,8 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
 }
 
 .tth-team .tth-seats li {
-  flex: 1 1 164px;
-  max-width: 164px;
+  flex: 1 1 220px;
+  max-width: 220px;
   color: var(--tt-ink);
 }
 
@@ -1096,12 +1098,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
 
 .tth-place > span:not(.tth-plate, .tth-houses) {
   flex: 1;
-  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
-  overflow: hidden;
-  margin-top: -3px;
-  padding-top: 3px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.1;
 }
 
 .tth-place .tth-plate {
@@ -1723,6 +1720,32 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
     --tth-side: 252px;
     --tth-dock: 470px;
   }
+
+  /* A place's whole name fits beside its button. */
+  .tth-group {
+    margin-inline: 6px;
+  }
+
+  .tth-group li {
+    gap: 4px;
+  }
+
+  .tth-place {
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0 6px;
+    padding: 0 4px;
+  }
+
+  .tth-place .tth-plate {
+    width: 40px;
+    padding-right: 4px;
+    gap: 3px;
+  }
+
+  .tth-quick {
+    width: 78px;
+  }
 }
 
 /* The dock moves off the middle: the column on the right needs its room, and what
@@ -1742,7 +1765,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
     width: calc(100% - 240px);
   }
 
-  .tt-root:has(.tt-shell-strip > .is-icon:nth-child(2)) .tth-bar {
+  .tt-root:has(.tt-shell-strip > .is-icon:first-child) .tth-bar {
     width: calc(100% - 268px);
   }
 

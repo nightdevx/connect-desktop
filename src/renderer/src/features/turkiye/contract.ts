@@ -47,8 +47,9 @@ export interface TurkiyeScene {
   skip(): void;
   focus(target: SceneFocus): void;
   /** CSS pixels covered by a side panel on the right (less than 0: on the left)
-   *  and by the dock at the bottom: the board moves into the room that is left. */
-  cover(right: number, bottom: number): void;
+   *  by the dock at the bottom and by the player bar at the top: the board moves
+   *  into the room that is left. */
+  cover(right: number, bottom: number, top?: number): void;
   /** The deck that waits for a click glows and lifts a little; null for none. */
   invite(deck: TurkiyeDeck | null): void;
   /** The winner dances until this says -1. */
