@@ -155,7 +155,14 @@
   }
 }
 
-@container (max-width: 780px) {
+/* Beside the longest thing the button says. */
+@container (max-width: 950px) {
+  .tt-entry-faces img:nth-child(-n + 5) {
+    display: none;
+  }
+}
+
+@container (max-width: 840px) {
   .tt-entry-faces {
     display: none;
   }

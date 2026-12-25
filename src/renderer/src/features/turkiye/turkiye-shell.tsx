@@ -122,6 +122,7 @@ export function TurkiyeShell({
     leaving.current = false;
     return () => {
       setClosed(!leaving.current);
+      if (leaving.current) setTurkiyeDressed("");
       setConfirming(false);
       setMenu(false);
     };
@@ -154,7 +155,6 @@ export function TurkiyeShell({
       setHome(true);
       game.stopWatching();
     } else {
-      setTurkiyeDressed("");
       game.leave();
     }
   };
@@ -435,7 +435,8 @@ export function TurkiyeShell({
     cover();
     const watcher = new MutationObserver(cover);
     watcher.observe(parent, { childList: true });
-    root.focus();
+    // The start screen has already given it to its first button.
+    if (!root.contains(document.activeElement)) root.focus();
     return () => {
       watcher.disconnect();
       covered.forEach((element) => element.removeAttribute("inert"));

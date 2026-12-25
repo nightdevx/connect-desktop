@@ -155,7 +155,7 @@
 }
 
 /* The page has the title and the way back in its own sign. */
-.ttm-rules {
+.tth-lobby .ttm-rules {
   padding: 14px 0 6px;
   box-shadow: none;
 }
@@ -336,14 +336,39 @@
 
 /* What the server refused is said beside the panel it was asked from. */
 .tt-shell:has(.ttm) .tt-shell-notes {
-  top: 16px;
-  right: 10px;
-  left: auto;
+  top: 50%;
+  right: auto;
+  left: calc(clamp(16px, 4vw, 72px) + var(--ttm-size, 1) * 476px);
+  max-width: min(440px, 42%);
+  transform: translateY(-50%);
+}
+
+/* A big window shows a big board: the panels beside it keep up. */
+.ttm > *,
+.tth-lobby > :is(.tth-lobby-main, .tth-howto) {
+  zoom: var(--ttm-size, 1);
+}
+
+@media (min-width: 1880px) and (min-height: 980px) {
+  .tt-shell {
+    --ttm-size: 1.2;
+  }
+}
+
+@media (min-width: 2400px) and (min-height: 1250px) {
+  .tt-shell {
+    --ttm-size: 1.5;
+  }
 }
 
 @media (max-width: 860px) {
   .ttm {
     --ttm-width: 400px;
+  }
+
+  .tt-shell:has(.ttm) .tt-shell-notes {
+    left: calc(100% - 252px);
+    max-width: 240px;
   }
 }
 

@@ -137,7 +137,7 @@ export function TurkiyeLobby(props: TurkiyeLobbyProps) {
             <Setting
               label="Takım"
               value={isHost ? "" : FORMS[Number(teams)]!.name}
-              note={teams ? "Takım arkadaşları birbirine kira ödemez. Eksik takım daha çok parayla başlar." : ""}
+              note={teams ? "Takım arkadaşları birbirine kira ödemez. Az kişili takım daha çok parayla başlar." : ""}
             >
               {FORMS.map(({ id, name }) => (
                 <Choice key={name} on={teams === id} off={busy} onPick={() => onConfigure({ teams: id })}>

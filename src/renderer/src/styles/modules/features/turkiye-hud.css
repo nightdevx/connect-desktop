@@ -1811,6 +1811,37 @@ li[data-out] > .tth-seat > i {
   }
 }
 
+/* The host's settings with teams on fill a low window. */
+@media (max-height: 760px) {
+  .tth-lobby-main > header {
+    padding: 11px 22px;
+  }
+
+  .tth-lobby-main h1 {
+    font-size: 34px;
+  }
+
+  .tth-lobby-main > header p {
+    display: none;
+  }
+
+  .tth-lobby-main h2 {
+    margin-top: 12px;
+  }
+
+  .tth-lobby-seats li {
+    height: 48px;
+  }
+
+  .tth-settings {
+    gap: 6px;
+  }
+
+  .tth-lobby-main > footer {
+    padding: 10px 12px 4px;
+  }
+}
+
 @media (max-height: 640px) {
   .tth-panel {
     top: 66px;

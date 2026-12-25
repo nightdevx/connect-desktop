@@ -4,8 +4,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "../../../styles/global.css";
-import { MinigamesHome } from "@/features/minigames/components/minigames-home";
-import { useGameActivitySync } from "@/features/minigames";
+import { MinigamesMainPanel, useGameActivitySync } from "@/features/minigames";
 import { closeTurkiye, openTurkiye } from "@/store/turkiye-view";
 import { TurkiyeHost } from "../turkiye-host";
 import { ME, installFakeServer } from "./fake-server";
@@ -24,7 +23,7 @@ function Preview() {
     <div id="app" style={{ position: "fixed", inset: 0, background: "#0d0e10" }}>
       {games ? (
         <div style={{ position: "absolute", inset: "24px 24px 24px 116px" }}>
-          <MinigamesHome currentUserId={ME} />
+          <MinigamesMainPanel currentUserId={ME} />
         </div>
       ) : null}
       <TurkiyeHost
