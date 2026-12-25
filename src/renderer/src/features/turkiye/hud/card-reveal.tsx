@@ -12,7 +12,7 @@ import { CardScene, deckName, PlaceIcon, type TurkiyeCard } from "./scenes";
 const READ_MS = { mine: 15_000, other: 5000 };
 
 /** What the card does, readable before the sentence is. */
-function Outcome({ card }: { card: TurkiyeCard }) {
+function Outcome({ card, teamed }: { card: TurkiyeCard; teamed: boolean }) {
   switch (card.action) {
     case "go": {
       const { plate, name } = tileRule(card.tile);
@@ -41,7 +41,7 @@ function Outcome({ card }: { card: TurkiyeCard }) {
       return (
         <div className="ttk-outcome" data-tone="good">
           <b>+{money(card.amount)}</b>
-          {card.action === "collectEach" && <small>her oyuncudan</small>}
+          {card.action === "collectEach" && <small>{teamed ? "her rakipten" : "her oyuncudan"}</small>}
         </div>
       );
     case "pay":
@@ -97,6 +97,9 @@ export function CardReveal({
   const card = TURKIYE_RULES.cards.find((entry) => entry.id === reveal.card);
   if (!card) return null;
   const deck = deckName(card.deck);
+  // Team-mates are not asked to pay, which the shared sentence cannot know.
+  const teamed = (table.turkiye?.seats[reveal.seat]?.team ?? 0) > 0;
+  const text = teamed ? card.text.replace("Her oyuncudan", "Her rakipten") : card.text;
   return (
     <div className="tth-reveal">
       <div
@@ -117,8 +120,8 @@ export function CardReveal({
             {deck}
           </h2>
           <CardScene card={card} />
-          <p role="status">{card.text}</p>
-          <Outcome card={card} />
+          <p role="status">{text}</p>
+          <Outcome card={card} teamed={teamed} />
           {mine ? (
             <Button tone="main" onPress={finish}>
               Tamam

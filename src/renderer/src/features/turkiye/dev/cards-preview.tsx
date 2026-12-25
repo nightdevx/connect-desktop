@@ -127,10 +127,12 @@ function selfCheck(): string[] {
   };
   const cost = (tile: number, seat: number) => arrivalCost(b, 0, tile, seat);
   expect("two houses in Kars", rentOf(b, 1) === 90);
+  const each = TURKIYE_RULES.cards.filter(({ action }) => action === "collectEach");
+  expect("the words the reveal swaps for a team", each.every(({ text }) => text.includes("Her oyuncudan")));
   expect("two transport places", rentOf(b, 5) === 25);
   expect("own place", cost(1, 0).big === "Kira yok" && cost(1, 0).small === "Kendi yerin");
   expect("rent for me", cost(1, 1).big === "₺90" && cost(1, 1).small === "Kira alırsın");
-  expect("mortgaged", cost(9, 0).small === "Burası ipotekli");
+  expect("mortgaged", cost(9, 0).small === "İpotekli");
   expect("for sale", cost(3 + 21, 0).big === "₺260");
   expect("die still to be thrown", cost(10, 1).big === "Zar × 4");
   b.events = [

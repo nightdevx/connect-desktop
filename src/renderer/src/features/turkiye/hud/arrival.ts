@@ -74,8 +74,8 @@ export function arrivalCost(
       : { big: money(rule.price), small: "Satılık" };
   }
   if (owner === seat) return { big: "Kira yok", small: me ? "Kendi yerin" : "Kendi yeri" };
-  if (sameSide(board.seats, owner, seat)) return { big: "Kira yok", small: "Takım arkadaşının yeri" };
-  if (mortgaged) return { big: "Kira yok", small: "Burası ipotekli" };
+  if (sameSide(board.seats, owner, seat)) return { big: "Kira yok", small: "Takımın yeri" };
+  if (mortgaged) return { big: "Kira yok", small: "İpotekli" };
   const rent = rentOf(board, tile);
   if (rent !== null) return { big: money(rent), small };
   const factor = dieFactor(board, owner);

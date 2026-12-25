@@ -94,9 +94,7 @@ function Owner({ table, board, mySeat, tile }: Pick<Props, "table" | "board" | "
         </>
       )}
       {mortgaged && (
-        <b>
-          İpotekli<span>, kira yok</span>
-        </b>
+        <b>İpotekli, kira yok</b>
       )}
     </p>
   );
@@ -141,7 +139,6 @@ function Rents({ board, tile }: { board: TurkiyeBoard; tile: number }) {
   const { owner, level, mortgaged } = board.tiles[tile]!;
   const paid = owner >= 0 && !mortgaged;
   const held = owner >= 0 ? heldOfKind(board, rule.kind, owner) : 0;
-  const now = <small>şimdi</small>;
 
   if (rule.kind === "utility") {
     return (
@@ -150,7 +147,7 @@ function Rents({ board, tile }: { board: TurkiyeBoard; tile: number }) {
           <div key={factor} data-now={(paid && held === index + 1) || undefined}>
             <dt>
               {index === 0 ? "Biri varsa" : "İkisi de varsa"}
-              {paid && held === index + 1 && now}
+              {paid && held === index + 1 && <span className="tth-sr"> şimdi</span>}
             </dt>
             <dd>
               <Die />
@@ -171,7 +168,7 @@ function Rents({ board, tile }: { board: TurkiyeBoard; tile: number }) {
         <i aria-hidden="true">{icon}</i>
         {name}
         {extra && <small>{extra}</small>}
-        {on && now}
+        {on && <small className="ttk-now">şimdi</small>}
       </dt>
       <dd>{money(rent)}</dd>
     </div>
@@ -209,10 +206,9 @@ function Rents({ board, tile }: { board: TurkiyeBoard; tile: number }) {
   );
 }
 
-/** The three cities of the region, each with the colour of who holds it, and
+/** The three cities of the region, each with the face of who holds it, and
  *  what holding all of them does; `brief` leaves that out. */
 function Region({ board, tile, brief }: { board: TurkiyeBoard; tile: number; brief: boolean }) {
-  const look = usePawnOf();
   const cities = regionTiles(tileRule(tile).region);
   const pledged = cities.some((id) => board.tiles[id]!.mortgaged);
   return (
@@ -221,8 +217,8 @@ function Region({ board, tile, brief }: { board: TurkiyeBoard; tile: number; bri
         {cities.map((id) => {
           const { owner } = board.tiles[id]!;
           return (
-            <li key={id} data-here={id === tile || undefined}>
-              <i style={owner >= 0 ? { background: look(owner).color, borderColor: "transparent" } : undefined} />
+            <li key={id} data-here={id === tile || undefined} data-free={owner < 0 || undefined}>
+              {owner >= 0 && <SeatBadge seat={owner} size={18} />}
               {tileRule(id).name}
             </li>
           );
