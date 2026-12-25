@@ -10,7 +10,7 @@ import { TURKIYE_RULES } from "@shared/turkiye-rules";
 const RULES = TURKIYE_RULES;
 
 /** Shares of a card's height that show when another lies over it, and pixels between piles. */
-const PILE = { loose: 0.42, tight: 0.36, gap: 14, gapTight: 10, smallest: 0.7, shared: 3 };
+const PILE = { loose: 0.42, tight: 0.36, gap: 14, gapTight: 10, smallest: 0.75, shared: 3, rackGap: 16, rackSmallest: 0.6 };
 
 export const money = (amount: number): string => `₺${amount.toLocaleString("tr-TR")}`;
 
@@ -69,7 +69,7 @@ export function placesOf(board: TurkiyeBoard, seat: number) {
 
 /** A pile for every region; where they do not fit side by side, neighbours that
  *  are not complete share one. */
-export function pilesOf(groups: ReturnType<typeof placesOf>, card: number, room: number) {
+function pilesOf(groups: ReturnType<typeof placesOf>, card: number, room: number) {
   if (groups.length * (card + PILE.gapTight) <= room + PILE.gapTight) return groups;
   return groups.reduce<typeof groups>((piles, group) => {
     const last = piles.at(-1);
@@ -81,10 +81,9 @@ export function pilesOf(groups: ReturnType<typeof placesOf>, card: number, room:
   }, []);
 }
 
-/** How the piles of my own places fit into their corner: first the cards overlap
- *  more, then everything gets smaller, and what is left over scrolls sideways.
- *  `step` is how much of a covered card shows. */
-export function fitPlaces(
+/** How the piles fit into their corner: first the cards overlap more, then
+ *  everything gets smaller. `step` is how much of a covered card shows. */
+function fitPlaces(
   piles: readonly number[],
   card: { w: number; h: number },
   room: { w: number; h: number },
@@ -106,6 +105,34 @@ export function fitPlaces(
       Math.max(PILE.gapTight, (room.w / scale - piles.length * card.w) / Math.max(1, piles.length - 1)),
     ),
   };
+}
+
+/** My own places in their corner: piles side by side as long as they fit, and
+ *  after that a rack, the heads alone with one region under the other. Only what
+ *  the smallest rack has no room for scrolls sideways. */
+export function layPlaces(
+  groups: ReturnType<typeof placesOf>,
+  card: { w: number; h: number },
+  room: { w: number; h: number },
+): { piles: typeof groups; rack: boolean; step: number; gap: number; scale: number } {
+  const piles = pilesOf(groups, card.w, room.w);
+  const fit = fitPlaces(piles.map(({ tiles }) => tiles.length), card, room);
+  const across = (columns: number, gap: number): number => columns * card.w + (columns - 1) * gap;
+  if (card.w === 0 || across(piles.length, fit.gap) * fit.scale <= room.w + 0.5) return { piles, rack: false, ...fit };
+
+  const head = card.h * PILE.tight;
+  const columns = (tall: number): number => {
+    let [count, used] = [0, Infinity];
+    for (const { tiles } of groups) {
+      const more = tiles.length * head;
+      if (used + PILE.rackGap + more > tall) [count, used] = [count + 1, more];
+      else used += PILE.rackGap + more;
+    }
+    return count;
+  };
+  let scale = 1;
+  while (scale > PILE.rackSmallest && across(columns(room.h / scale), PILE.gap) > room.w / scale) scale -= 0.02;
+  return { piles: groups, rack: true, step: head, gap: PILE.gap, scale: Math.max(scale, PILE.rackSmallest) };
 }
 
 /** Where a piece has come to last, as far as the board is shown. A board that

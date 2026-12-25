@@ -697,6 +697,27 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
   pointer-events: auto;
 }
 
+/* What scrolls fades out at the right until its end is reached. */
+@property --tth-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes tth-fade {
+  0%,
+  92% {
+    --tth-fade: 36px;
+  }
+}
+
+.tth-hud .tth-mine {
+  mask-image: linear-gradient(to left, transparent, #000 var(--tth-fade));
+  /* It follows the scrolling and moves nothing, so reduced motion keeps it. */
+  animation: tth-fade linear !important;
+  animation-timeline: scroll(self inline) !important;
+}
+
 .tth-mine > p {
   padding: 6px 12px;
   border-radius: var(--tt-radius-s);
@@ -722,8 +743,26 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
   transition: transform 0.15s var(--tt-ease);
 }
 
-.tth-pile > button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+/* Lifted, but not over the next head: the pointer has to reach that one too. */
+.tth-pile > button:is(:hover, [aria-expanded="true"]) {
+  z-index: auto;
+}
+
+.tth-pile > button:focus-visible {
   z-index: 1;
+}
+
+/* So many that only the heads fit: one region under the other. */
+.tth-mine[data-rack] > ul {
+  flex-flow: column wrap;
+  place-content: flex-start flex-end;
+  align-items: flex-start;
+  row-gap: 16px;
+}
+
+.tth-mine[data-rack] .ttk-mini-card {
+  bottom: auto;
+  height: 1.88em;
 }
 
 /* The next card covers all but the head: the houses move up into it. */
@@ -1715,10 +1754,15 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
 
 /* ---- Narrow windows ---- */
 
+@media (max-width: 1399px) {
+  .tth-hud {
+    --tth-dock: 470px;
+  }
+}
+
 @media (max-width: 1199px) {
   .tth-hud {
     --tth-side: 252px;
-    --tth-dock: 470px;
   }
 
   /* A place's whole name fits beside its button. */

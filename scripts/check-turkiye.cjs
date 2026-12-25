@@ -93,7 +93,7 @@ const main = async () => {
     const { TURKIYE_RULES } = await bundle("src/shared/turkiye-rules.ts");
     const { TURKIYE_PAWNS, turkiyeMove } = await bundle("src/shared/turkiye.ts");
     const { createPlayback, applyEvent } = await bundle("src/renderer/src/features/turkiye/playback.ts");
-    const { arrivalOf, canBuild, canMortgage, canSell, cashAction, fitPlaces, heldOfKind, helpNeeded, ownsRegion, pilesOf, placesOf } =
+    const { arrivalOf, canBuild, canMortgage, canSell, cashAction, heldOfKind, helpNeeded, layPlaces, ownsRegion, placesOf } =
       await bundle("src/renderer/src/features/turkiye/hud/helpers.ts");
     const { arrivalCost } = await bundle("src/renderer/src/features/turkiye/hud/arrival.ts");
     const { listTablesInto, putTable } = await bundle("src/renderer/src/features/minigames/table-sync.ts");
@@ -401,19 +401,31 @@ const main = async () => {
 
     // --- my places fit into their corner ---------------------------------------
     {
-      const card = { w: 72, h: 84 };
       const held = board([]);
       const priced = TURKIYE_RULES.tiles.filter(({ price }) => price > 0);
-      for (const room of [{ w: 250, h: 130 }, { w: 350, h: 130 }, { w: 900, h: 130 }]) {
+      // The corner in windows of 1024, 1280 and 1624 pixels.
+      for (const [card, room] of [
+        [{ w: 52, h: 68 }, { w: 253, h: 132 }],
+        [{ w: 64, h: 84 }, { w: 381, h: 132 }],
+        [{ w: 64, h: 84 }, { w: 508, h: 132 }],
+      ]) {
         for (let count = 1; count <= priced.length; count += 1) {
           priced.forEach(({ id }, index) => (held.tiles[id] = { owner: index < count ? 0 : -1, level: 0, mortgaged: false }));
-          const piles = pilesOf(placesOf(held, 0), card.w, room.w);
+          const { piles, rack, step, gap, scale } = layPlaces(placesOf(held, 0), card, room);
           assert.equal(piles.flatMap(({ tiles }) => tiles).length, count, "a place is missing");
-          const fit = fitPlaces(piles.map(({ tiles }) => tiles.length), card, room);
-          const most = Math.max(...piles.map(({ tiles }) => tiles.length));
-          const tall = (card.h + (most - 1) * fit.step) * fit.scale;
+          assert.ok(scale >= 0.64 && gap >= 10 && step >= 0.35 * card.h, "too small to read");
+          // Laid out as the style sheet does it, a column of a rack fills up first.
+          const columns = [];
+          for (const { tiles } of piles) {
+            const tall = tiles.length * step + (rack ? 0 : card.h - step);
+            const last = columns.at(-1);
+            if (rack && last && last.tall + 16 + tall <= room.h / scale) last.tall += 16 + tall;
+            else columns.push({ tall });
+          }
+          const tall = Math.max(...columns.map((column) => column.tall)) * scale;
+          const wide = (columns.length * card.w + (columns.length - 1) * gap) * scale;
           assert.ok(tall <= room.h + 0.01, `${count} places are ${tall} tall`);
-          assert.ok(fit.scale >= 0.7 && fit.gap >= 10 && fit.step > 0);
+          assert.ok(wide <= room.w + 0.5, `${count} places are ${wide} wide, the corner ${room.w}`);
         }
       }
     }
