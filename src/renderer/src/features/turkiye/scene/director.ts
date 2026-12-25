@@ -203,6 +203,9 @@ export class Director {
           this.react(run, seat, event.kind === "left" ? "wave" : "lose");
           await this.run(run, event.kind === "left" ? 1300 : 2100, wait);
         }
+        if (other >= 0 && amount > 0) {
+          await this.transfer(run, seat, other, amount);
+        }
         await this.run(run, 500, pawns.leave(seat));
         return;
       case "over": {

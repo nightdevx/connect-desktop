@@ -248,6 +248,15 @@ const main = async () => {
       assert.equal(after.pot, 130);
     }
 
+    // --- what a bankrupt player still has goes to the creditor -----------------
+    {
+      const debtor = event(1, "bankrupt", { amount: 130 });
+      const owed = applyEvent(board([]), { ...debtor, other: 1 });
+      assert.deepEqual(owed.seats.map(({ money }) => money), [0, 1130]);
+      const bank = applyEvent(board([]), debtor);
+      assert.deepEqual(bank.seats.map(({ money }) => money), [0, 1000]);
+    }
+
     // --- a mortgaged place still counts, and offers only the way back ----------
     {
       const held = board([]);

@@ -123,6 +123,7 @@ export function applyEvent(board: TurkiyeBoard, event: TurkiyeEvent): TurkiyeBoa
         seat[event.kind] = true;
         seat.money = 0;
       }
+      money(other, event.amount);
       for (const held of tiles) {
         if (held.owner === event.seat) {
           held.owner = event.other;
