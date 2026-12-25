@@ -483,7 +483,7 @@
 
 .ttk-acts {
   display: grid;
-  grid-auto-columns: 1fr;
+  grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
   gap: 6px;
 }
@@ -493,6 +493,7 @@
   padding: 4px 6px;
   box-shadow: inset 0 0 0 1px var(--tt-line);
   font-size: 16px;
+  text-wrap: balance;
 }
 
 .ttk-acts .tth-button-label {
@@ -506,10 +507,6 @@
 
   .ttk-region ul {
     gap: 3px 9px;
-  }
-
-  .ttk-acts {
-    grid-auto-flow: row;
   }
 }
 
@@ -530,6 +527,11 @@
 
   .ttk-region li {
     gap: 4px;
+  }
+
+  .tth-hud .ttk-acts .tth-button {
+    font-size: 15px;
+    font-stretch: 85%;
   }
 
   .ttk-head h2 {
@@ -604,6 +606,10 @@
   .ttk-owner {
     gap: 5px;
     font-size: 17px;
+  }
+
+  .ttk-acts {
+    grid-auto-flow: row;
   }
 }
 
