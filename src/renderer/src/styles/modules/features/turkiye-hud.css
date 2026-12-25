@@ -564,8 +564,34 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
   }
 }
 
+@container (max-width: 72px) {
+  .tth-seat-money {
+    padding-left: 5px;
+    font-size: 13px;
+    letter-spacing: -0.04em;
+  }
+
+  .tth-seat-places {
+    padding-right: 4px;
+    font-size: 11px;
+  }
+}
+
+@container (max-width: 62px) {
+  .tth-seat-places,
+  .tth-seat-tag > svg {
+    display: none;
+  }
+
+  .tth-seat-tag {
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+}
+
 /* Team-mates lie on one sign, under the emblem, the name and what they have together. */
 .tth-team {
+  container-type: inline-size;
   flex: var(--tt-size) 1 0;
   max-width: calc(var(--tt-size) * 168px + 4px);
   min-width: 0;
@@ -600,6 +626,16 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
 .tth-team h3 svg {
   flex: none;
   color: var(--tt-go);
+}
+
+@container (max-width: 112px) {
+  .tth-team h3 > span {
+    display: none;
+  }
+
+  .tth-team h3 b {
+    margin-left: 0;
+  }
 }
 
 .tth-team .tth-seats {
@@ -1912,10 +1948,89 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
   }
 }
 
+/* The dock moves off the middle: the column on the right needs its room, and what
+   is left goes to my places. */
 @media (max-width: 1023px) {
   .tth-hud {
-    --tth-side: 224px;
-    --tth-dock: 380px;
+    --tth-side: 216px;
+    --tth-dock: 400px;
+  }
+
+  .tth-foot {
+    grid-template-columns: minmax(0, 1fr) minmax(0, var(--tth-dock)) var(--tth-side);
+  }
+
+  /* The window's own buttons are icons here: the column is what the bar ends at. */
+  .tth-bar {
+    width: calc(100% - 240px);
+  }
+
+  .tt-root:has(.tt-shell-strip > .is-icon:nth-child(2)) .tth-bar {
+    width: calc(100% - 268px);
+  }
+
+  .tth-dock,
+  .tth-auction {
+    padding-inline: 12px;
+  }
+
+  .tth-hud .tth-foot .tth-button {
+    padding-inline: 10px;
+    font-size: 15px;
+  }
+
+  .tth-hud .tth-foot .tth-big {
+    min-width: 150px;
+    font-size: 20px;
+  }
+
+  .tth-hud .tth-corner .tth-button {
+    padding-inline: 8px;
+    font-size: 15px;
+  }
+
+  .tth-corner .tth-button-label {
+    gap: 6px;
+  }
+
+  .tth-folded {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .tth-hud {
+    --tth-side: 208px;
+    --tth-dock: 316px;
+  }
+
+  .tth-hud .tth-foot .tth-button {
+    padding-inline: 7px;
+    font-size: 13.5px;
+  }
+
+  .tth-dock-acts {
+    gap: 5px;
+  }
+
+  .tth-dock-line > p {
+    font-size: 14px;
+  }
+
+  .tth-hud .tth-corner .tth-button {
+    font-size: 13px;
+  }
+
+  .tth-corner .tth-button b {
+    font-size: 13px;
+  }
+
+  .tth-auction-place .tth-plate {
+    display: none;
+  }
+
+  .tth-auction-bid > span {
+    max-width: 100px;
   }
 }
 
@@ -1927,22 +2042,57 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
 
 @media (max-height: 640px) {
   .tth-hud {
-    --tth-foot: 124px;
+    --tth-foot: 134px;
   }
 
   .tth-column {
-    top: 66px;
+    top: 72px;
   }
 
   .tth-panel {
-    top: 66px;
-    max-height: calc(100% - 164px);
+    top: 72px;
+    max-height: calc(100% - 190px);
   }
 
   .tth-hud .tth-dock,
   .tth-hud .tth-auction {
+    gap: 4px;
+    padding-block: 7px;
+  }
+
+  .tth-dock > p {
+    font-size: 13px;
+  }
+
+  .tth-hud .tth-foot .tth-button {
+    min-height: 40px;
+  }
+
+  .tth-foot .tth-button small {
+    font-size: 12px;
+    line-height: 1;
+  }
+
+  .tth-hud .tth-auction-place h2 {
+    font-size: 18px;
+  }
+
+  .tth-auction-bid > b {
+    font-size: 21px;
+  }
+
+  .tth-hud .tth-foot .tth-bid {
+    flex-direction: row;
     gap: 5px;
-    padding-block: 9px;
+    min-height: 36px;
+  }
+
+  .tth-hud .tth-auction-acts > .tth-button {
+    min-height: 36px;
+  }
+
+  .tth-auction .tth-time {
+    font-size: 18px;
   }
 
   .tth-reveal {

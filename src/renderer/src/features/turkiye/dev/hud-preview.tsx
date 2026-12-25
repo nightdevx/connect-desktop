@@ -239,7 +239,7 @@ function Preview() {
           <HowTo className="tth-panel" onClose={() => say("close")} />
         </div>
       )}
-      {number("zones", 0) > 400 && (
+      {[246, 420].includes(number("zones", 0)) && (
         <div className="tt-shell-strip" hidden>
           <i className="is-icon" />
           <i className="is-icon" />

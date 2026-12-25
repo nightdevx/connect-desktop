@@ -128,7 +128,7 @@ export function PlayerBar({ table, board, mySeat, openSeat, onSeat }: Props) {
             >
               <h3 title="Takımın toplam serveti">
                 <TeamMark team={id} size={14} />
-                {name}
+                <span>{name}</span>
                 <b>{money(sideWorth(board, id))}</b>
               </h3>
               <ul className="tth-seats">{seats.map(card)}</ul>

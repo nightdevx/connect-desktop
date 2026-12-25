@@ -294,8 +294,8 @@
   box-shadow: var(--tt-shadow);
 }
 
-/* With a side panel open the board stands left of the middle. */
-.tt-shell:has(.tth-panel) .tt-shell-notes {
+/* Beside the right-hand column the board stands left of the middle. */
+.tt-shell:has(.tth-column) .tt-shell-notes {
   left: calc(50% - 150px);
 }
 
