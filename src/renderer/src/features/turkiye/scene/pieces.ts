@@ -66,6 +66,7 @@ export class PawnsView {
   private mover = -1;
   /** Turn of the camera the players line up for; null: they stand on their tiles. */
   private line: number | null = null;
+  private lined = lineSlot;
   /** Both in the order of TURKIYE_PAWNS; the simple ones until the figures are here. */
   private readonly simple: Mesh[];
   private figures: Figure[] = [];
@@ -265,17 +266,19 @@ export class PawnsView {
 
   private slot(seat: number): { at: Vector3; scale: number } {
     const { tile } = this.pawns[seat];
-    const here = this.pawns.flatMap((view, index) => (!view.out && view.tile === tile ? [index] : []));
+    const waiting = this.line !== null;
+    const here = this.pawns.flatMap((view, index) => (!view.out && (waiting || view.tile === tile) ? [index] : []));
     const [count, index] = [Math.max(1, here.length), Math.max(0, here.indexOf(seat))];
-    const slot = this.line === null ? pawnSlot(tile, count, index) : lineSlot(count, index, this.line);
+    const slot = this.line === null ? pawnSlot(tile, count, index) : this.lined(count, index, this.line);
     return { at: new Vector3(slot.x, TILE_TOP, slot.z), scale: slot.scale };
   }
 
   /** Before the start everybody stands in a line, facing a camera turned this
    *  far; null: on their tiles again. */
-  public lineUp(turn: number | null): void {
-    if (this.line !== turn) {
+  public lineUp(turn: number | null, lined = lineSlot): void {
+    if (this.line !== turn || this.lined !== lined) {
       this.line = turn;
+      this.lined = lined;
       this.arrange();
     }
   }

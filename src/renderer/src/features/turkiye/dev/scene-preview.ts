@@ -1,10 +1,11 @@
 // The scene alone, for headless screenshots:
-//   /turkiye-scene.html?view=overview|top|city|seat|pawns|map&tile=35&seats=6&play=roll
+//   /turkiye-scene.html?view=overview|top|city|seat|pawns|menu|map&tile=35&seats=6&play=roll
 //   &quality=high|low|auto&reduced=1&seat=2&figures=1|fail&late=1500
 // play=double|second|triple: that many doubles in a row, and where they lead.
 // "figures" puts simple stand-ins on the board in place of the real players;
 // they write down which clip runs.
 // "city" and "tile" both go to a tile; view=pawns lines all six up on Yola Çık;
+// view=menu is the picture behind the start screen;
 // view=map goes close to the landscape: &x=0&z=0&dist=18&el=0.75&az=0.
 // window.sahne has the scene, the events and check(), which returns what is wrong.
 import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
@@ -149,6 +150,12 @@ const open = (): TurkiyeStage => {
     onDeck: (deck) => clicks.push(`deck:${deck}`),
     onLost: (lost) => clicks.push(`lost:${lost}`),
   }, params.has("figures") ? loadStandIns : undefined);
+  if (params.get("view") === "menu") {
+    // As the start screen does it: no board yet, and its panel on the left.
+    stage.seat([0, 1, 2, 3, 4, 5], -1);
+    stage.cover(-0.42 * window.innerWidth, 0);
+    return stage;
+  }
   const board = sampleBoard("roll", seats);
   if (params.get("view") === "pawns") {
     board.seats = board.seats.map((seat) => ({ ...seat, pos: 0, bankrupt: false }));
@@ -162,6 +169,7 @@ const stage = open();
 const VIEWS: Record<string, SceneFocus> = {
   overview: { kind: "overview" },
   top: { kind: "top" },
+  menu: { kind: "menu" },
   city: { kind: "tile", tile },
   tile: { kind: "tile", tile },
   pawns: { kind: "tile", tile: 0 },
