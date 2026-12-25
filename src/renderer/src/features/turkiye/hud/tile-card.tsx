@@ -183,7 +183,8 @@ function Rents({ board, tile }: { board: TurkiyeBoard; tile: number }) {
         ? R.transportRent.map((rent, index) =>
             row(
               index,
-              PROPS.map((prop, place) => (
+              // The place itself stays lit in every row.
+              [...PROPS].sort((a, b) => Number(b === rule.prop) - Number(a === rule.prop)).map((prop, place) => (
                 <span key={prop} data-off={place > index || undefined}>
                   <PlaceIcon of={prop} size={18} />
                 </span>
