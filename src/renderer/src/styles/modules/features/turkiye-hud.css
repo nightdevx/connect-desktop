@@ -181,7 +181,7 @@
   background: var(--tt-go);
 }
 
-.tth-button[data-tone="main"]:hover {
+.tth-button[data-tone="main"]:hover:not([aria-disabled]) {
   background: var(--tt-go-hover);
 }
 
@@ -193,11 +193,11 @@
   color: #fff;
 }
 
-.tth-button[data-tone="quiet"]:hover {
+.tth-button[data-tone="quiet"]:hover:not([aria-disabled]) {
   background: rgb(29 43 54 / 0.1);
 }
 
-.tth-sign .tth-button[data-tone="quiet"]:hover {
+.tth-sign .tth-button[data-tone="quiet"]:hover:not([aria-disabled]) {
   background: var(--tt-sign-deep);
 }
 
@@ -775,7 +775,7 @@ li[data-out] > .tth-seat > i {
   box-shadow: none;
 }
 
-.tth-quick[data-tone="main"]:hover {
+.tth-quick[data-tone="main"]:hover:not([aria-disabled]) {
   background: var(--tt-go-hover);
 }
 
