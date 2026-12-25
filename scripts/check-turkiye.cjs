@@ -416,6 +416,7 @@ const main = async () => {
       const { BUILT, printEnd } = await bundle("src/renderer/src/features/turkiye/scene/tile-face.ts");
       const { CameraRig } = await bundle("src/renderer/src/features/turkiye/scene/camera.ts");
       const BASE = 0.215;
+      const houses = [1, 2, 3, 4, 5].map(buildings);
       const rects = Array.from({ length: TILE_COUNT }, (_, id) => tileRect(id));
       const tileAt = ({ x, z }) => rects.findIndex((one) => Math.abs(one.x - x) < CELL / 2 && Math.abs(one.z - z) < CELL / 2);
       const view = new LandmarksView({});
@@ -459,12 +460,26 @@ const main = async () => {
           const hides = parts.get(id).reduce((far, { y, z }) => Math.min(far, eye.z + ((z - eye.z) * (eye.y - TILE_TOP)) / (eye.y - y)), Infinity);
           assert.ok(hides > end, `${id} covers the print of ${behind} by ${(end - hides).toFixed(3)} at ${width}x${height}`);
         }
+        // Buildings may touch the hook of a "Ş", but no letter and no price.
+        for (const { id, kind } of TURKIYE_RULES.tiles) {
+          const behind = rects.findIndex(({ x, z }) => x === rects[id].x && Math.abs(z + CELL - rects[id].z) < 1e-9);
+          if (kind !== "city" || behind < 0) continue;
+          for (const geometry of houses) {
+            const at = geometry.getAttribute("position");
+            for (let i = 0; i < at.count; i += 1) {
+              const z = rects[id].z + BUILT + at.getZ(i);
+              const hides = eye.z + ((z - eye.z) * (eye.y - TILE_TOP)) / (eye.y - TILE_TOP - at.getY(i));
+              assert.ok(hides > rects[behind].z + 0.52, `the buildings on ${id} cover ${behind} by ${(rects[behind].z + 0.52 - hides).toFixed(3)}`);
+            }
+          }
+        }
       }
 
       // The ground each square's solid parts take, with a hair of tolerance.
       const spans = (points) => ["x", "z"].flatMap((axis) => points.reduce(([low, high], at) => [Math.min(low, at[axis]), Math.max(high, at[axis])], [Infinity, -Infinity]));
-      const built = [4, 5].map((level) => {
-        const { min, max } = (() => { const geometry = buildings(level); geometry.computeBoundingBox(); return geometry.boundingBox; })();
+      const built = houses.slice(3).map((geometry) => {
+        geometry.computeBoundingBox();
+        const { min, max } = geometry.boundingBox;
         return [min.x, max.x, min.z + BUILT, max.z + BUILT];
       });
       const solids = TURKIYE_RULES.tiles.map(({ kind, id }) => {
@@ -505,6 +520,55 @@ const main = async () => {
           }
         });
       });
+    }
+
+    // --- a sold square reads like the free one ---------------------------------
+    {
+      const { COIN, FACE, PLATE, drawPlate, drawTile } = await bundle("src/renderer/src/features/turkiye/scene/tile-face.ts");
+      // What is written, in board units: how big, and where from the middle.
+      const written = (draw) => {
+        const lines = [];
+        const canvas = { width: 0, height: 0 };
+        const at = { x: 0, y: 0, across: 1, down: 1 };
+        const kept = [];
+        const known = {
+          save: () => kept.push({ ...at }),
+          restore: () => Object.assign(at, kept.pop()),
+          translate: (x, y) => Object.assign(at, { x: at.x + x * at.across, y: at.y + y * at.down }),
+          scale: (x, y) => Object.assign(at, { across: at.across * x, down: at.down * y }),
+          measureText: (text) => ({ width: text.length * 0.45 * parseFloat(known.font.match(/([\d.]+)px/)[1]) }),
+          fillText: (text, x, y) => {
+            const unit = canvas.width / FACE;
+            const px = parseFloat(known.font.match(/([\d.]+)px/)[1]);
+            lines.push({
+              text, wide: (px * at.across) / unit, high: (px * at.down) / unit,
+              x: (at.x + x * at.across - canvas.width / 2) / unit, y: (at.y + y * at.down - canvas.height / 2) / unit,
+            });
+          },
+        };
+        canvas.getContext = () => new Proxy(known, { get: (all, key) => all[key] ?? (() => undefined) });
+        globalThis.document = { createElement: () => canvas };
+        try {
+          draw();
+        } finally {
+          delete globalThis.document;
+        }
+        return lines;
+      };
+      const near = (one, other, room) => Math.abs(one - other) <= room;
+      for (const tile of TURKIYE_RULES.tiles.filter(({ price }) => price > 0)) {
+        const free = written(() => drawTile(tile, { owner: -1, level: 0, mortgaged: false }));
+        const price = free.pop();
+        assert.equal(price.text, `₺${tile.price}`);
+        for (const mortgaged of [false, true]) {
+          assert.deepEqual(written(() => drawTile(tile, { owner: 2, level: 0, mortgaged })), free, `${tile.name} reads differently when sold`);
+        }
+        const [sold] = written(() => drawPlate("#123456", null, price.text));
+        assert.ok(near(sold.wide, price.wide, 1e-3) && near(sold.high, price.high, 1e-3), `the price of ${tile.name} changes its size`);
+        // Raised a little, it seems to lie further back.
+        assert.ok(near(sold.y + PLATE.z - PLATE.h / 1.3, price.y, 0.005), `the price of ${tile.name} moves`);
+        assert.ok(sold.x > price.x && sold.x - (price.text.length * 0.45 * price.wide) / 2 > COIN.x + COIN.r, "the price lies under the coin");
+      }
     }
 
     // --- waiting for the start: every face shows, nobody stands off the board --
@@ -619,7 +683,7 @@ const main = async () => {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 
-  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, line-up, character screen, picture quality, table list)");
+  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, sold squares, line-up, character screen, picture quality, table list)");
 };
 
 main().catch((error) => {

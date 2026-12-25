@@ -10,13 +10,14 @@ import { CORNER_COLORS, INK, PALETTE, canvas2d, mix, setFont, writeLine } from "
 const PX = 256;
 /** The printed part of a square; its middle is the middle of the square. */
 export const FACE = CELL - 0.06;
-/** The owner's frame: its bars, and the broad one on the viewer's side. */
-export const BAR = 0.115;
-export const FOOT = 0.19;
 /** From the far edge of a city down to the end of its region's colour. */
 export const STRIP = 0.38;
-/** Where the middle of a city's houses is. */
-export const BUILT = (BAR + STRIP - CELL) / 2;
+/** Where the middle of a city's houses is: in the middle of that colour. */
+export const BUILT = (STRIP - (CELL + FACE) / 2) / 2;
+/** The owner's plate over the foot of a square: its middle, depth and height. */
+export const PLATE = { z: 0.4, d: 0.34, h: 0.02 };
+/** The coin at its left end, from the middle of the plate. */
+export const COIN = { x: -0.4, r: 0.155 };
 /** The camera looks down at a slant, which squashes what lies flat; taller
  *  letters come out right again. */
 const STRETCH = 1.16;
@@ -32,12 +33,14 @@ export function tileColor(tile: TurkiyeTileRule): string {
 }
 
 /** The lowest line on a free square: its middle, how big it is, and what share of
- *  that lies below the middle: half a figure, or down to the hook of a "Ş". */
-const LOW = { city: { y: 0.34, size: 0.3, below: 0.36 }, card: { y: 0.34, size: 0.34, below: 0.56 } };
+ *  that lies below the middle: half a figure, or down to the hook of a "Ş". The
+ *  price is where it also seems to be on the owner's plate, which is higher. */
+const PRICE = { y: 0.385, size: 0.3, below: 0.36 };
+const CARD = { y: 0.34, size: 0.34, below: 0.56 };
 
 /** Where that line ends on the viewer's side; on cities and card squares only. */
 export function printEnd(id: number): number {
-  const { y, size, below } = TURKIYE_RULES.tiles[id].kind === "card" ? LOW.card : LOW.city;
+  const { y, size, below } = TURKIYE_RULES.tiles[id].kind === "card" ? CARD : PRICE;
   return y + size * STRETCH * below;
 }
 
@@ -96,14 +99,6 @@ function plateTag(g: CanvasRenderingContext2D, y: number, h: number, code: strin
   writeLine(g, code, w * 0.085, y, w * 0.8, h * 1.04);
 }
 
-/** Just inside the owner's frame: keeps it apart from a face of nearly the same colour. */
-function innerLine(g: CanvasRenderingContext2D, color: string): void {
-  const inside = CELL / 2 - 0.015 - BAR - 0.012;
-  g.strokeStyle = color;
-  g.lineWidth = 0.03;
-  g.strokeRect(-inside, -inside, inside * 2, inside * 2);
-}
-
 /** Transport and energy: light on dark, below the model that stands there. */
 function drawPlace(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, { owner, mortgaged }: TurkiyeTile): void {
   const accent = tile.kind === "transport" ? "#9fd6f7" : "#c6e26a";
@@ -111,51 +106,45 @@ function drawPlace(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, { owner, 
     g.fillStyle = "#5b646a";
     g.fillRect(-0.6, -0.6, 1.2, 1.2);
   }
-  // A long name on one line would be much smaller than a city's.
-  const lines = tile.name.length > 12 ? tile.name.split(" ") : [tile.name];
-  const two = lines.length > 1;
-  g.fillStyle = "#ffffff";
-  if (owner >= 0) {
-    innerLine(g, mortgaged ? "#c9c5bc" : "#ffffff");
-    lines.forEach((line, i) => writeLine(g, line, 0, two ? -0.066 + i * 0.192 : 0.075, 0.88, two ? 0.2 : 0.33, STRETCH));
-    return;
-  }
-  lines.forEach((line, i) => writeLine(g, line, 0, two ? -0.03 + i * 0.255 : 0.08, 1.02, two ? 0.25 : 0.33, STRETCH));
-  g.fillStyle = accent;
-  writeLine(g, `₺${tile.price}`, 0, two ? 0.455 : 0.39, 1, two ? 0.2 : 0.26, STRETCH);
   g.strokeStyle = accent;
   g.lineWidth = 0.02;
   g.beginPath();
   g.roundRect(-0.555, -0.555, 1.11, 1.11, 0.05);
   g.stroke();
+  // A long name on one line would be much smaller than a city's.
+  const lines = tile.name.length > 12 ? tile.name.split(" ") : [tile.name];
+  const two = lines.length > 1;
+  g.fillStyle = "#ffffff";
+  lines.forEach((line, i) => writeLine(g, line, 0, two ? -0.128 + i * 0.218 : 0.01, 1.02, two ? 0.25 : 0.33, STRETCH));
+  if (owner < 0) {
+    drawPrice(g, tile, accent);
+  }
 }
 
-function drawCity(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, state: TurkiyeTile): void {
-  const { mortgaged } = state;
+function drawPrice(g: CanvasRenderingContext2D, { price }: TurkiyeTileRule, color: string): void {
+  g.fillStyle = color;
+  writeLine(g, `₺${price}`, 0, PRICE.y, 1, PRICE.size, STRETCH);
+}
+
+function drawCity(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, { owner, level, mortgaged }: TurkiyeTile): void {
   const color = tileColor(tile);
-  const edge = STRIP - CELL / 2;
   g.fillStyle = mortgaged ? "#c9c5bc" : PALETTE.card;
   g.fillRect(-0.6, -0.6, 1.2, 1.2);
   g.fillStyle = mortgaged ? mix(color, "#8f9294", 0.72) : color;
   g.fillRect(-0.6, -0.6, 1.2, STRIP);
-  const taken = state.owner >= 0;
-  if (taken) {
-    innerLine(g, mortgaged ? "#c9c5bc" : "#ffffff");
-  }
-  if (state.level === 0) {
-    const far = taken ? BAR + 0.02 : 0;
+  if (level === 0) {
     g.globalAlpha = mortgaged ? 0.55 : 1;
-    plateTag(g, (edge - CELL / 2 + far) / 2, taken ? 0.18 : 0.21, tile.plate);
+    plateTag(g, (STRIP - CELL) / 2, 0.21, tile.plate);
     g.globalAlpha = 1;
   }
   g.fillStyle = mortgaged ? "#434c52" : INK;
-  writeLine(g, tile.name, 0, taken ? 0 : -0.01, taken ? 0.88 : 1.06, 0.33, STRETCH);
-  if (!taken) {
-    g.fillStyle = mix(color, INK, 0.62);
-    writeLine(g, `₺${tile.price}`, 0, LOW.city.y, 1, LOW.city.size, STRETCH);
+  writeLine(g, tile.name, 0, -0.01, 1.06, 0.33, STRETCH);
+  if (owner < 0) {
+    drawPrice(g, tile, mix(color, INK, 0.62));
   }
 }
 
+/** What is printed on a square; on a sold one the price is on the owner's plate. */
 export function drawTile(tile: TurkiyeTileRule, state: TurkiyeTile): HTMLCanvasElement {
   const [canvas, g] = canvas2d(FACE * PX, FACE * PX);
   // From here on in board units, with the middle of the square at 0, 0.
@@ -175,7 +164,7 @@ export function drawTile(tile: TurkiyeTileRule, state: TurkiyeTile): HTMLCanvasE
     case "card":
       drawSign(g, tile.deck === "fon" ? "fon" : "sans", 0, -0.2, 0.62);
       g.fillStyle = "#ffffff";
-      writeLine(g, tile.name, 0, LOW.card.y, 1.04, LOW.card.size, STRETCH);
+      writeLine(g, tile.name, 0, CARD.y, 1.04, CARD.size, STRETCH);
       break;
     case "corner":
       g.fillStyle = "#ffffff";
@@ -184,29 +173,37 @@ export function drawTile(tile: TurkiyeTileRule, state: TurkiyeTile): HTMLCanvasE
   return canvas;
 }
 
-/** The owner's portrait on a ground of their colour; without a picture, only that. */
-export function drawMedal(color: string, picture: ImageBitmap | null): HTMLCanvasElement {
-  const [canvas, g] = canvas2d(192, 192);
+/** White on these two is hard to read from afar. */
+const DEEPER: Record<string, string> = { "#e08a00": "#c96a00", "#0d8f83": "#08786e" };
+
+/** The plate of an owner: their coin, and what the place costs or that it is pledged. */
+export function drawPlate(color: string, picture: ImageBitmap | null, text: string): HTMLCanvasElement {
+  const px = 400;
+  const [canvas, g] = canvas2d(FACE * px, PLATE.d * px);
+  g.translate(canvas.width / 2, canvas.height / 2);
+  g.scale(px, px);
+  const [w, d] = [FACE / 2, PLATE.d / 2];
+  const deep = DEEPER[color] ?? color;
+  g.fillStyle = deep;
+  g.fillRect(-w, -d, w * 2, d * 2);
+  // The lit edge of the enamel: a dark plate also shows on a dark face.
+  g.fillStyle = mix(deep, "#ffffff", 0.5);
+  g.fillRect(-w, -d, w * 2, 0.014);
   g.fillStyle = "#ffffff";
-  g.fillRect(0, 0, 192, 192);
+  const left = COIN.x + COIN.r;
+  writeLine(g, text, (left + w) / 2, 0, w - left - 0.09, PRICE.size, STRETCH);
   g.beginPath();
-  g.arc(96, 96, 83, 0, Math.PI * 2);
+  g.arc(COIN.x, 0, COIN.r + 0.004, 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.arc(COIN.x, 0, COIN.r - 0.018, 0, Math.PI * 2);
   g.clip();
   g.fillStyle = mix(color, "#ffffff", 0.62);
-  g.fillRect(0, 0, 192, 192);
+  g.fillRect(-w, -d, w * 2, d * 2);
   if (picture !== null) {
-    g.drawImage(picture, -4, 6, 200, 200);
+    const size = COIN.r * 2.08;
+    g.drawImage(picture, COIN.x - size / 2, 0.01 - size / 2, size, size);
   }
-  return canvas;
-}
-
-/** The word on the frame of a mortgaged place. */
-export function drawPledge(): HTMLCanvasElement {
-  const [canvas, g] = canvas2d(248, 60);
-  g.fillStyle = "#ffffff";
-  g.fillRect(0, 0, 248, 60);
-  g.fillStyle = "#414b52";
-  writeLine(g, "İPOTEK", 124, 32, 230, 62);
   return canvas;
 }
 

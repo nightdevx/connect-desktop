@@ -74,7 +74,7 @@ const STEP = PAWN_BASE * WALKING;
 /** Along the front and the sides one walks on the rim. At the back the landmarks
  *  and the houses stand there, so the way runs along the shore. */
 const RIM = CELL / 2 + LIP - STEP;
-const SHORE = 0.55;
+const SHORE = 0.53;
 
 /** Moves a point onto the straight way that leads on from `tile`. */
 function along(tile: number, { x, z }: Point): Point {
@@ -101,7 +101,7 @@ export function route(from: number, tile: number, start: Point, end: Point): Poi
 
 /** Where a square's model ends, from its middle: the car on Trafik, the landmarks,
  *  and the buildings of a city, for which there is always room. */
-const SOLID = { corner: -0.08, transport: -0.08, utility: -0.08, city: -0.22, card: -0.59 };
+const SOLID = { corner: -0.1, transport: -0.1, utility: -0.1, city: -0.28, card: -0.59 };
 
 /** The part of a square one may stand on, from its middle. Whoever could still
  *  walk past needs the way; with all six there, nobody can. */
