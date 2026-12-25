@@ -93,7 +93,8 @@ const main = async () => {
     const { TURKIYE_RULES } = await bundle("src/shared/turkiye-rules.ts");
     const { TURKIYE_PAWNS, turkiyeMove } = await bundle("src/shared/turkiye.ts");
     const { createPlayback, applyEvent } = await bundle("src/renderer/src/features/turkiye/playback.ts");
-    const { cashAction, heldOfKind } = await bundle("src/renderer/src/features/turkiye/hud/helpers.ts");
+    const { arrivalOf, canBuild, canMortgage, canSell, cashAction, fitPlaces, heldOfKind, helpNeeded, ownsRegion, pilesOf, placesOf } =
+      await bundle("src/renderer/src/features/turkiye/hud/helpers.ts");
     const { listTablesInto, putTable } = await bundle("src/renderer/src/features/minigames/table-sync.ts");
 
     // --- the rules copy ------------------------------------------------------
@@ -121,12 +122,13 @@ const main = async () => {
         turkiyeMove.bid(24, 150),
         turkiyeMove.fold(24),
         turkiyeMove.back(),
+        turkiyeMove.help(),
         turkiyeMove.vote(true),
         turkiyeMove.ready(false),
         turkiyeMove.offer(2, [5, 6], 120, [], 0),
         turkiyeMove.accept(7),
       ],
-      ["roll", "freecard", "buy:3", "pass:3", "bid:24:150", "fold:24", "back", "vote:1", "ready:0", "offer:2:5,6:120::0", "accept:7"],
+      ["roll", "freecard", "buy:3", "pass:3", "bid:24:150", "fold:24", "back", "help", "vote:1", "ready:0", "offer:2:5,6:120::0", "accept:7"],
     );
 
     // --- order, and money that follows the piece ------------------------------
@@ -251,6 +253,12 @@ const main = async () => {
       assert.equal(after.pot, 130);
     }
 
+    // --- a team-mate's help goes from one purse to the other -------------------
+    {
+      const after = applyEvent(board([]), event(1, "help", { seat: 1, other: 0, amount: 120 }));
+      assert.deepEqual(after.seats.map(({ money }) => money), [1120, 880]);
+    }
+
     // --- what a bankrupt player still has goes to the creditor -----------------
     {
       const debtor = event(1, "bankrupt", { amount: 130 });
@@ -271,6 +279,84 @@ const main = async () => {
       assert.equal(cashAction(held, one.id, both).move, turkiyeMove.redeem(one.id));
       assert.equal(cashAction(held, two.id, both).move, turkiyeMove.mortgage(two.id));
       assert.equal(cashAction(held, two.id, { raise: false, redeem: true }), null);
+    }
+
+    // --- a side counts together, and everybody sells only their own ------------
+    {
+      const teams = board([]);
+      const seat = (team, money) => ({ ...teams.seats[0], team, money });
+      teams.seats = [seat(1, 1000), seat(2, 1000), seat(1, 40)];
+      const own = (owner, tile, level = 0) => (teams.tiles[tile] = { owner, level, mortgaged: false });
+      const [kars, van, erzurum] = TURKIYE_RULES.tiles.filter(({ region }) => region === "dogu").map(({ id }) => id);
+      own(0, kars, 1);
+      own(2, van, 1);
+      own(2, erzurum);
+      assert.ok(ownsRegion(teams, kars), "team-mates hold a region together");
+      assert.equal(canBuild(teams, erzurum, 0), "", "a team-mate's city may be built on");
+      assert.notEqual(canBuild(teams, erzurum, 2), "", "whoever builds pays");
+      assert.notEqual(canBuild(teams, erzurum, 1), "", "the other side may not");
+      assert.notEqual(canBuild(teams, kars, 0), "", "houses go up evenly over the whole region");
+      assert.equal(canSell(teams, van), "");
+      assert.equal(canMortgage(teams, erzurum), "Önce bölgedeki evleri sat");
+      own(2, van);
+      assert.equal(canMortgage(teams, erzurum), "", "a team-mate's houses do not stand in the way");
+      own(1, erzurum);
+      assert.ok(!ownsRegion(teams, kars));
+      const [one, two] = TURKIYE_RULES.tiles.filter((tile) => tile.kind === "utility");
+      own(0, one.id);
+      own(2, two.id);
+      assert.equal(heldOfKind(teams, "utility", 0), 2);
+      assert.equal(heldOfKind(teams, "utility", 1), 0);
+
+      const debt = { ...teams, phase: "debt", debt: { seat: 2, amount: 160, creditor: 1 } };
+      assert.deepEqual(helpNeeded(debt, 0), { seat: 2, amount: 120 });
+      assert.equal(helpNeeded(debt, 1), null, "the other side does not help");
+      assert.equal(helpNeeded(debt, 2), null, "nobody helps themselves");
+      assert.equal(helpNeeded(teams, 0), null);
+      debt.seats = debt.seats.map((one) => ({ ...one, team: 0 }));
+      assert.equal(helpNeeded(debt, 0), null, "nobody is a team-mate without teams");
+      assert.ok(!ownsRegion(debt, kars));
+    }
+
+    // --- whose place is shown: the last piece to arrive ------------------------
+    {
+      const walked = [
+        event(1, "turn"),
+        event(2, "move", { tile: 3 }),
+        event(3, "roll"),
+        event(4, "move", { tile: 9 }),
+      ];
+      assert.equal(arrivalOf(board([event(1, "turn")]), 0), null, "nobody has come to the first corner at the start");
+      assert.deepEqual(arrivalOf(board(walked), 0), { seat: 0, tile: 9 }, "after a double the piece moves again");
+      assert.deepEqual(
+        arrivalOf(board([...walked, event(5, "turn", { seat: 1 })]), 1),
+        { seat: 0, tile: 9 },
+        "it stays until the next piece arrives",
+      );
+      assert.deepEqual(arrivalOf(board([...walked, event(5, "jump", { seat: 0, tile: 29 })]), 0), { seat: 0, tile: 29 });
+      const late = board([], { round: 4 });
+      late.seats[1].pos = 12;
+      assert.deepEqual(arrivalOf(late, 1), { seat: 1, tile: 12 }, "a board without its events");
+      assert.equal(arrivalOf(late, 7), null);
+    }
+
+    // --- my places fit into their corner ---------------------------------------
+    {
+      const card = { w: 72, h: 84 };
+      const held = board([]);
+      const priced = TURKIYE_RULES.tiles.filter(({ price }) => price > 0);
+      for (const room of [{ w: 250, h: 130 }, { w: 350, h: 130 }, { w: 900, h: 130 }]) {
+        for (let count = 1; count <= priced.length; count += 1) {
+          priced.forEach(({ id }, index) => (held.tiles[id] = { owner: index < count ? 0 : -1, level: 0, mortgaged: false }));
+          const piles = pilesOf(placesOf(held, 0), card.w, room.w);
+          assert.equal(piles.flatMap(({ tiles }) => tiles).length, count, "a place is missing");
+          const fit = fitPlaces(piles.map(({ tiles }) => tiles.length), card, room);
+          const most = Math.max(...piles.map(({ tiles }) => tiles.length));
+          const tall = (card.h + (most - 1) * fit.step) * fit.scale;
+          assert.ok(tall <= room.h + 0.01, `${count} places are ${tall} tall`);
+          assert.ok(fit.scale >= 0.7 && fit.gap >= 4 && fit.step > 0);
+        }
+      }
     }
 
     // --- waiting for the start: every face shows, nobody stands off the board --
@@ -333,7 +419,7 @@ const main = async () => {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 
-  console.log("check-turkiye passed (rules copy, moves, playback, property, line-up, character screen, table list)");
+  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, line-up, character screen, table list)");
 };
 
 main().catch((error) => {

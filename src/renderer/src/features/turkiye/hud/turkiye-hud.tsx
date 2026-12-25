@@ -6,13 +6,14 @@ import { ActionDock } from "./action-dock";
 import { Auction } from "./auction";
 import { CardReveal } from "./card-reveal";
 import { EventFeed } from "./event-feed";
-import { Icon } from "./icons";
+import { arrivalOf } from "./helpers";
+import { MyPlaces } from "./my-places";
 import { Places } from "./places";
 import { PlayerBar } from "./player-bar";
 import { TileCard } from "./tile-card";
 import { TradeButton } from "./trade-button";
 
-/** Air between the board and the panel it makes room for. */
+/** Air between the board and the column it makes room for. */
 const AIR = 10;
 
 interface Props extends TurkiyeHudProps {
@@ -37,26 +38,38 @@ export function TurkiyeHud(props: Props) {
     if (trading && selectedTile !== null) selectTile(null);
   }, [trading, selectedTile, selectTile]);
 
+  // My own list is there to raise money with; what I own lies on the table.
+  if (openSeat === mySeat && phase !== "buy" && phase !== "debt") setOpenSeat(null);
+
   const toggleSeat = (seat: number) => {
     if (trading) return;
     selectTile(null);
     setOpenSeat(openSeat === seat && selectedTile === null ? null : seat);
   };
   const openTile = (tile: number) => {
+    if (trading) return;
     selectTile(tile);
     focus({ kind: "tile", tile });
   };
 
-  // The place being decided on shows its card without a click.
-  let decided: number | null = null;
-  if (phase === "auction") decided = board.auction?.tile ?? null;
-  else if (phase === "buy" && settled && table.turn === mySeat && me) decided = me.pos;
+  // Seat and place, not the event: a long auction pushes the walk off the list.
+  const arrival = arrivalOf(board, table.turn);
+  const came = arrival ? `${arrival.seat}:${arrival.tile}` : "";
+  const [closed, setClosed] = useState("");
+  if (closed !== "" && closed !== came) setClosed("");
 
+  const auctioned = phase === "auction" ? (board.auction?.tile ?? null) : null;
+  const tileProps = { table, board, mySeat, settled, busy, act };
   let side = null;
-  if (selectedTile !== null && !trading) {
+  let shown: number | null = null;
+  if (trading || rules) {
+    // Nothing: the sheet or the rules lie there.
+  } else if (selectedTile !== null) {
+    shown = selectedTile;
     side = (
       <TileCard
-        {...{ table, board, mySeat, settled, busy, act }}
+        key={selectedTile}
+        {...tileProps}
         tile={selectedTile}
         onBack={openSeat === null ? undefined : () => selectTile(null)}
         onClose={() => {
@@ -66,33 +79,37 @@ export function TurkiyeHud(props: Props) {
       />
     );
   } else if (openSeat !== null && board.seats[openSeat]) {
+    side = <Places {...tileProps} seat={openSeat} onTile={openTile} onClose={() => setOpenSeat(null)} />;
+  } else if (auctioned !== null) {
+    shown = auctioned;
+    side = <TileCard key={auctioned} {...tileProps} tile={auctioned} />;
+  } else if (arrival && closed !== came) {
+    shown = arrival.tile;
     side = (
-      <Places
-        {...{ table, board, mySeat, settled, busy, act }}
-        seat={openSeat}
-        onTile={openTile}
-        onClose={() => setOpenSeat(null)}
+      <TileCard
+        key={came}
+        {...tileProps}
+        tile={arrival.tile}
+        arrival={arrival.seat}
+        onClose={() => setClosed(came)}
       />
     );
-  } else if (decided !== null) {
-    side = <TileCard {...{ table, board, mySeat, settled, busy, act }} tile={decided} />;
   }
 
   const hud = useRef<HTMLDivElement>(null);
+  const column = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
+  // The room is kept for the whole game, whether a card is up or not: a board
+  // that moves aside for every card never comes to rest.
   const measure = useCallback((): void => {
-    const box = hud.current;
-    if (!box) return;
-    // The rules belong to the window around this.
-    const panel = box.parentElement?.querySelector<HTMLElement>(".tth-panel");
-    const dock = box.querySelector<HTMLElement>(".tth-dock, .tth-auction");
+    if (!hud.current || !column.current || !foot.current) return;
     cover(
-      panel ? box.clientWidth - panel.offsetLeft + AIR : 0,
-      dock ? box.clientHeight - dock.offsetTop : 0,
+      hud.current.clientWidth - column.current.offsetLeft + AIR,
+      hud.current.clientHeight - foot.current.offsetTop,
     );
   }, [cover]);
-  // After every drawing: the dock grows with what it asks.
-  useEffect(measure);
   useEffect(() => {
+    measure();
     window.addEventListener("resize", measure);
     return () => {
       window.removeEventListener("resize", measure);
@@ -100,7 +117,6 @@ export function TurkiyeHud(props: Props) {
     };
   }, [measure, cover]);
 
-  const placesOpen = openSeat === mySeat && selectedTile === null;
   return (
     <div
       ref={hud}
@@ -116,41 +132,35 @@ export function TurkiyeHud(props: Props) {
         {...{ table, board, mySeat }}
         openSeat={openSeat}
         onSeat={(seat) => {
-          toggleSeat(seat);
+          // My own places lie on the table already.
+          if (seat !== mySeat) toggleSeat(seat);
           focus({ kind: "seat", seat });
         }}
       />
-      {phase === "auction" ? (
-        <Auction {...props} settled={settled} />
-      ) : (
-        <ActionDock
-          {...props}
-          settled={settled}
-          placesOpen={placesOpen}
-          onPlaces={() => toggleSeat(mySeat)}
-        />
-      )}
-      {side}
-      {me && phase !== "over" && phase !== "trade" && (
-        <div className="tth-corner">
-          <button
-            type="button"
-            className="tth-button"
-            aria-expanded={placesOpen}
-            onClick={() => toggleSeat(mySeat)}
-          >
-            <span className="tth-button-label">
-              <Icon name="list" />
-              Yerlerim
-              <b>{board.tiles.filter((tile) => tile.owner === mySeat).length}</b>
-            </span>
-          </button>
-          <TradeButton {...props} />
-        </div>
-      )}
-      {board.phase === "trade" ? null : (
-        <EventFeed table={table} events={board.events} mySeat={mySeat} brief={side !== null || rules} />
-      )}
+      <div ref={foot} className="tth-foot">
+        {me && !me.bankrupt && !trading && phase !== "over" && (
+          <MyPlaces {...props} settled={settled} shown={shown} onOpen={openTile} />
+        )}
+        {phase === "auction" ? (
+          <Auction {...props} settled={settled} />
+        ) : (
+          <ActionDock
+            {...props}
+            settled={settled}
+            placesOpen={openSeat === mySeat && selectedTile === null}
+            onPlaces={() => toggleSeat(mySeat)}
+            onTile={openTile}
+          />
+        )}
+      </div>
+      <div ref={column} className="tth-column">
+        {side}
+        {!trading && (
+          <EventFeed table={table} events={board.events} mySeat={mySeat} brief={rules}>
+            <TradeButton {...props} />
+          </EventFeed>
+        )}
+      </div>
       {reveal && (
         <CardReveal
           key={`${reveal.seat}:${reveal.card}`}

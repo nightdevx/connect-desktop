@@ -82,6 +82,10 @@ export function applyEvent(board: TurkiyeBoard, event: TurkiyeEvent): TurkiyeBoa
       money(seat, -event.amount);
       money(other, event.amount);
       break;
+    case "help":
+      money(seat, -event.amount);
+      money(other, event.amount);
+      break;
     case "collect":
       money(seat, event.amount);
       money(other, -event.amount);

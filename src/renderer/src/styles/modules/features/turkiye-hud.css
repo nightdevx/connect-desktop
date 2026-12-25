@@ -6,6 +6,12 @@
   pointer-events: none;
 }
 
+.tth-hud {
+  --tth-side: 296px;
+  --tth-dock: 560px;
+  --tth-foot: 148px;
+}
+
 .tth-hud,
 .tth-lobby {
   color: var(--tt-ink);
@@ -291,8 +297,12 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  /* The strip of view buttons sits top right. */
-  max-width: calc(100% - 392px);
+  /* The window's own buttons sit top right, two more of them in a voice room. */
+  width: calc(100% - 324px);
+}
+
+.tt-root:has(.tt-shell-strip > .is-icon:nth-child(2)) .tth-bar {
+  width: calc(100% - 444px);
 }
 
 .tth-round {
@@ -310,37 +320,49 @@
   font: 700 18px/1.15 var(--tt-display);
 }
 
+.tth-round > b small {
+  font: 400 13px/1 var(--tt-text);
+}
+
 .tth-round span b {
   font-weight: 600;
 }
 
 .tth-seats {
   display: flex;
+  flex: 1;
   min-width: 0;
-  gap: 6px;
+  gap: 8px;
 }
 
+/* A card asks how wide it is itself: two players leave it more than six do. */
 .tth-seats li {
-  display: grid;
-  width: 148px;
-  justify-items: center;
+  position: relative;
+  container-type: inline-size;
+  flex: 0 1 164px;
   min-width: 0;
   transition: transform 0.35s var(--tt-ease);
 }
 
 .tth-seats li[data-turn] {
+  z-index: 1;
   transform: translateY(6px);
 }
 
+/* The colour of a player is the colour of all they own: a frame around the card. */
 .tth-seat {
-  position: relative;
-  display: flex;
+  display: grid;
+  grid-template: "face name name" 1fr "face money places" 1fr / 46px minmax(0, 1fr) auto;
+  align-items: center;
+  overflow: hidden;
   width: 100%;
   height: 52px;
   padding: 0;
-  border-radius: 9px;
+  border-radius: 10px;
   background: #fff;
-  box-shadow: 0 5px 14px -7px rgb(60 30 10 / 0.6);
+  box-shadow:
+    inset 0 0 0 3px var(--tt-seat),
+    0 5px 14px -7px rgb(60 30 10 / 0.6);
   text-align: left;
   pointer-events: auto;
   transition: background-color 0.15s;
@@ -352,41 +374,60 @@
 
 li[data-turn] > .tth-seat {
   box-shadow:
+    inset 0 0 0 3px var(--tt-seat),
     0 0 0 4px var(--tt-go),
     var(--tt-shadow);
 }
 
 .tth-seat > i {
+  grid-area: face;
   overflow: hidden;
   display: grid;
-  flex: none;
   place-items: end center;
-  width: 44px;
-  border-radius: 9px 0 0 9px;
+  align-self: stretch;
+  background: var(--tt-seat);
 }
 
-.tth-seat-text {
-  display: grid;
-  flex: 1;
-  align-content: center;
-  min-width: 0;
-  padding: 0 6px 0 8px;
-  line-height: 1.15;
-}
-
-.tth-seat-text > span {
+.tth-seat-name {
   /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  grid-area: name;
   overflow: hidden;
-  margin-top: -3px;
-  padding-top: 3px;
+  align-self: end;
+  padding: 3px 8px 0;
   font-size: 14px;
+  line-height: 1.15;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.tth-seat-text > b {
+.tth-seat-money {
+  grid-area: money;
+  align-self: start;
+  padding-left: 8px;
   font: 700 19px/1.1 var(--tt-display);
   white-space: nowrap;
+}
+
+/* A small deed in the player's colour, and how many of them they hold. */
+.tth-seat-places {
+  grid-area: places;
+  display: inline-flex;
+  align-self: start;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.tth-seat-places::before {
+  content: "";
+  width: 9px;
+  height: 12px;
+  border-radius: 2px;
+  background: linear-gradient(var(--tt-seat) 45%, #fff 45%);
+  box-shadow: 0 0 0 1.5px var(--tt-seat);
 }
 
 li[data-out] > .tth-seat {
@@ -394,27 +435,17 @@ li[data-out] > .tth-seat {
   color: var(--tt-ink-2);
 }
 
-li[data-out] > .tth-seat > i {
+li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
   filter: grayscale(1);
 }
 
-.tth-seat > em {
-  position: absolute;
-  top: -8px;
-  right: 6px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
-  background: var(--tt-sign);
-  color: #fff;
-  box-shadow: 0 0 0 1.5px #fff;
-}
-
 .tth-seat-tag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
   max-width: 100%;
-  margin-top: 3px;
+  margin: 3px auto 0;
   padding: 2px 8px;
   border-radius: 6px;
   overflow: hidden;
@@ -422,11 +453,14 @@ li[data-out] > .tth-seat > i {
   color: #fff;
   font-size: 12px;
   line-height: 1.25;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* The short word is for the narrowest windows. */
+.tth-seat-tag > svg {
+  flex: none;
+}
+
+/* The short word is for the narrowest cards. */
 .tth-seat-tag > :last-child {
   display: none;
 }
@@ -439,24 +473,261 @@ li[data-out] > .tth-seat > i {
   font-weight: 600;
 }
 
+@container (max-width: 158px) {
+  .tth-seat {
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+  }
+
+  .tth-seat-name {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+
+  .tth-seat-money {
+    padding-left: 6px;
+    font-size: 17px;
+  }
+
+  .tth-seat-places {
+    padding: 1px 6px 0 2px;
+    font-size: 13px;
+  }
+
+  .tth-seat-tag {
+    padding-inline: 6px;
+  }
+
+}
+
+/* The face beside the name, the money and the places under both. */
+@container (max-width: 132px) {
+  .tth-seat {
+    grid-template: "face name name" 25px "money money places" 1fr / 25px minmax(0, 1fr) auto;
+  }
+
+  .tth-seat-tag > span:not(:last-child) {
+    display: none;
+  }
+
+  .tth-seat-tag > :last-child {
+    display: inline;
+  }
+
+  .tth-seat > i {
+    border-radius: 0 0 7px 0;
+  }
+
+  .tth-seat .tth-pawn {
+    width: 30px;
+    height: 30px;
+  }
+
+  .tth-seat-name {
+    align-self: center;
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+
+  .tth-seat-money {
+    align-self: center;
+    padding-left: 7px;
+    font-size: 15px;
+  }
+
+  .tth-seat-places {
+    align-self: center;
+    gap: 3px;
+    padding: 0 6px 0 0;
+    font-size: 12px;
+  }
+
+  .tth-seat-places::before {
+    width: 7px;
+    height: 10px;
+  }
+}
+
+/* The frame says whose it is: the number stands alone beside five digits. */
+@container (max-width: 90px) {
+  .tth-seat-money {
+    padding-left: 5px;
+    font-size: 14px;
+    letter-spacing: -0.02em;
+  }
+
+  .tth-seat-places {
+    padding-right: 5px;
+  }
+
+  .tth-seat-places::before {
+    display: none;
+  }
+}
+
+/* Team-mates lie on one sign, under the emblem, the name and what they have together. */
+.tth-team {
+  flex: var(--tt-size) 1 0;
+  max-width: calc(var(--tt-size) * 168px + 4px);
+  min-width: 0;
+  margin-top: -4px;
+  padding: 0 4px 4px;
+  border-radius: 13px;
+  background: var(--tt-sign);
+  color: #fff;
+  box-shadow: 0 5px 14px -7px rgb(60 30 10 / 0.6);
+}
+
+.tth-team[data-out] {
+  background: var(--tt-ink-2);
+}
+
+.tth-team h3 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 1px 6px 0;
+  overflow: hidden;
+  font: 600 13px/1.2 var(--tt-text);
+  white-space: nowrap;
+}
+
+.tth-team h3 b {
+  margin-left: 4px;
+  font-weight: 700;
+}
+
+.tth-team h3 svg {
+  flex: none;
+  color: var(--tt-go);
+}
+
+.tth-team .tth-seats {
+  gap: 4px;
+}
+
+.tth-team .tth-seats li {
+  flex: 1 1 164px;
+  max-width: 164px;
+  color: var(--tt-ink);
+}
+
+.tth-team .tth-seats li[data-turn] {
+  transform: none;
+}
+
+.tth-team li[data-turn] > .tth-seat {
+  box-shadow:
+    inset 0 0 0 3px var(--tt-seat),
+    0 0 0 3px var(--tt-go);
+}
+
+.tth-team .tth-seat {
+  height: 46px;
+  box-shadow: inset 0 0 0 3px var(--tt-seat);
+}
+
+.tth-team .tth-seat-tag {
+  position: absolute;
+  inset: auto 0 -22px;
+}
+
+/* ---- Bottom: my places, and the dock in the middle ---- */
+
+/* Of one height whatever lies in it, so that the board over it rests. */
+.tth-foot {
+  position: absolute;
+  inset: auto 12px 12px;
+  display: grid;
+  grid-template: 100% / minmax(0, 1fr) minmax(0, var(--tth-dock)) minmax(0, 1fr);
+  align-items: end;
+  gap: 12px;
+  height: var(--tth-foot);
+}
+
+.tth-mine {
+  align-self: stretch;
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  /* Room for the sign under a whole region and its tick. */
+  margin: 0 -8px -6px;
+  padding: 13px 8px 6px;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+
+.tth-mine > p {
+  padding: 6px 12px;
+  border-radius: var(--tt-radius-s);
+  background: rgb(255 250 240 / 0.92);
+  color: var(--tt-ink-2);
+  font-size: 14px;
+}
+
+.tth-mine > ul {
+  display: flex;
+  align-items: flex-end;
+}
+
+.tth-pile {
+  position: relative;
+  display: grid;
+  flex: none;
+}
+
+.tth-pile > button {
+  position: relative;
+  align-self: start;
+  transition: transform 0.15s var(--tt-ease);
+}
+
+.tth-pile > button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  z-index: 1;
+}
+
+/* A whole region lies on a sign of its own. */
+.tth-pile[data-full]::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 9px;
+  background: var(--tt-sign);
+  box-shadow: inset 0 0 0 1.5px var(--tt-sign), inset 0 0 0 3px #fff;
+}
+
+.tth-pile-full {
+  position: absolute;
+  top: -11px;
+  right: -9px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--tt-good);
+  color: #fff;
+  box-shadow: 0 0 0 2px #fff;
+}
+
 /* ---- Dock ---- */
 
 .tth-dock,
 .tth-auction {
-  position: absolute;
-  bottom: 12px;
-  left: 50%;
-  width: max-content;
-  max-width: min(560px, calc(100% - 536px));
+  grid-column: 2;
+  justify-self: center;
+  max-width: 100%;
   pointer-events: auto;
-  translate: -50% 0;
 }
 
 .tth-dock {
   display: grid;
   gap: 7px;
-  min-width: 340px;
-  padding: 12px 18px;
+  min-width: min(340px, 100%);
+  padding: 10px 18px;
 }
 
 .tth-dock > p {
@@ -507,9 +778,9 @@ li[data-out] > .tth-seat > i {
 
 .tth-auction {
   display: grid;
-  gap: 8px;
-  width: 560px;
-  padding: 14px 18px 12px;
+  gap: 6px;
+  width: 100%;
+  padding: 9px 18px 8px;
   animation: tth-lift 0.35s var(--tt-ease);
 }
 
@@ -534,7 +805,7 @@ li[data-out] > .tth-seat > i {
   display: flex;
   align-items: center;
   gap: 8px;
-  font: 700 25px/1.2 var(--tt-display);
+  font: 700 22px/1.2 var(--tt-display);
 }
 
 .tth-auction-place p {
@@ -552,7 +823,7 @@ li[data-out] > .tth-seat > i {
 }
 
 .tth-auction-bid > b {
-  font: 700 30px/1 var(--tt-display);
+  font: 700 26px/1 var(--tt-display);
   animation: tth-pop 0.25s var(--tt-ease);
 }
 
@@ -596,7 +867,7 @@ li[data-out] > .tth-seat > i {
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 24px;
+  min-height: 22px;
   font-size: 14px;
 }
 
@@ -622,7 +893,18 @@ li[data-out] > .tth-seat > i {
   opacity: 0.75;
 }
 
-/* ---- Right-hand panel: one at a time, a list or a card ---- */
+/* ---- Right-hand column: a list or a card, the feed, the trade button ---- */
+
+.tth-column {
+  position: absolute;
+  top: 80px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: var(--tth-side);
+}
 
 .tth-panel {
   position: absolute;
@@ -630,10 +912,19 @@ li[data-out] > .tth-seat > i {
   right: 12px;
   display: flex;
   flex-direction: column;
-  width: 296px;
-  max-height: calc(100% - 168px);
+  width: var(--tth-side);
+  max-height: calc(100% - 178px);
   pointer-events: auto;
   animation: tth-side 0.35s var(--tt-ease);
+}
+
+.tth-column > .tth-panel {
+  position: relative;
+  inset: auto;
+  flex: 0 1 auto;
+  width: auto;
+  min-height: 0;
+  max-height: none;
 }
 
 @keyframes tth-side {
@@ -914,18 +1205,23 @@ li[data-out] > .tth-seat > i {
 /* ---- Bottom right ---- */
 
 .tth-corner {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
   display: flex;
-  align-items: flex-end;
+  flex: none;
+  justify-content: flex-end;
   gap: 8px;
 }
 
 .tth-corner .tth-button {
-  padding: 4px 14px;
+  flex: 1;
+  padding: 4px 12px;
   background: var(--tt-paper);
   box-shadow: var(--tt-shadow);
+}
+
+.tth-corner .tth-button[aria-expanded] {
+  flex: none;
+  width: 48px;
+  padding: 0;
 }
 
 .tth-corner .tth-button:hover {
@@ -952,58 +1248,65 @@ li[data-out] > .tth-seat > i {
 
 .tth-ask-pending {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 8px;
   min-height: 48px;
-  padding: 0 14px;
+  padding: 4px 12px;
+  line-height: 1.2;
+}
+
+.tth-ask-pending svg {
+  flex: none;
 }
 
 /* ---- Feed ---- */
 
+/* It gives way first; what it has no room for lies in a column beside it that
+   nobody sees, so no line is ever cut in half. */
 .tth-feed {
-  position: absolute;
-  bottom: 12px;
-  left: 12px;
-  display: grid;
-  justify-items: start;
-  gap: 4px;
-  width: min(330px, calc(50% - 292px));
-}
-
-.tth-feed > button {
-  min-height: 36px;
-  padding: 0 10px;
-  border-radius: var(--tt-radius-s);
-  background: var(--tt-paper);
-  font-size: 13px;
-  pointer-events: auto;
-}
-
-.tth-feed > button:hover {
-  background: var(--tt-paper-2);
+  display: flex;
+  flex: 0 1000 auto;
+  min-height: 26px;
+  margin-top: auto;
 }
 
 .tth-feed ol {
-  display: grid;
-  justify-items: start;
+  display: flex;
+  flex: 1;
+  flex-flow: column-reverse wrap;
   gap: 3px;
+  overflow: hidden;
+  min-width: 0;
 }
 
 .tth-feed li {
   display: flex;
   gap: 6px;
+  width: fit-content;
+  max-width: 100%;
   padding: 3px 9px 3px 4px;
   border-radius: 7px;
   background: rgb(255 250 240 / 0.92);
   font-size: 13.5px;
   line-height: 20px;
+  overflow-wrap: anywhere;
   animation: tth-rise 0.3s var(--tt-ease);
 }
 
+.tth-feed[data-open] {
+  flex-shrink: 1;
+}
+
 .tth-feed[data-open] ol {
+  flex-flow: column;
   overflow-y: auto;
   max-height: min(320px, 45vh);
   pointer-events: auto;
+}
+
+.tth-feed[data-open] li {
+  flex: none;
 }
 
 /* ---- Card reveal ---- */
@@ -1561,197 +1864,38 @@ li[data-out] > .tth-seat > i {
 
 /* ---- Narrow windows ---- */
 
-/* Beside the wide auction panel there is no room for the two buttons in a row. */
-@media (max-width: 1439px) {
-  .tth-corner {
-    flex-direction: column;
-    align-items: stretch;
-    width: 212px;
-  }
-
-  .tth-panel {
-    max-height: calc(100% - 212px);
-  }
-
-  /* The wide auction panel reaches under this column. */
-  .tt-root:has(.tth-auction) .tth-panel {
-    max-height: calc(100% - 268px);
-  }
-}
-
-@media (max-width: 1279px) {
-  .tth-dock,
-  .tth-auction {
-    max-width: calc(100% - 472px);
-  }
-
-  .tth-feed {
-    width: 212px;
-  }
-
-  .tth-seats {
-    gap: 4px;
-  }
-
-  .tth-round {
-    padding: 0 10px;
-  }
-
-  .tth-round > b {
-    font-size: 16px;
-  }
-
-  .tth-seat > i {
-    width: 28px;
-  }
-
-  .tth-seat-text {
-    padding: 0 3px 0 5px;
-  }
-
-  .tth-seat-text > b {
-    font-size: 17px;
-  }
-
-  .tth-seat-tag {
-    padding: 2px 5px;
-    font-size: 11.5px;
+@media (max-width: 1199px) {
+  .tth-hud {
+    --tth-side: 252px;
+    --tth-dock: 470px;
   }
 }
 
 @media (max-width: 1023px) {
-  .tth-bar {
-    max-width: calc(100% - 276px);
-  }
-
-  .tth-dock,
-  .tth-auction {
-    min-width: 0;
-    max-width: calc(100% - 320px);
-  }
-
-  .tth-corner {
-    width: 136px;
-  }
-
-  .tth-corner .tth-button {
-    gap: 6px;
-    padding: 4px 8px;
-    font-size: 14px;
-    line-height: 1.15;
-    text-align: left;
-  }
-
-  .tth-corner .tth-button-label {
-    gap: 6px;
-    white-space: normal;
-  }
-
-  .tth-corner .tth-button-label > :is(svg, b) {
-    flex: none;
-    white-space: nowrap;
-  }
-
-  /* What the widest dock leaves on its left. */
-  .tth-feed {
-    width: 142px;
-  }
-
-  .tth-feed:not([data-open]) li:nth-last-child(n + 3) {
-    display: none;
-  }
-
-  .tth-ask-pending {
-    padding: 4px 8px;
-    font-size: 13px;
-    line-height: 1.2;
-  }
-
-  .tth-ask-pending svg {
-    flex: none;
-  }
-
-  .tth-auction-bid > span {
-    max-width: 110px;
+  .tth-hud {
+    --tth-side: 224px;
+    --tth-dock: 380px;
   }
 }
 
-/* The figure above its name and money. */
 @media (max-width: 860px) {
-  /* The bar ends where the side panel begins. */
-  .tth-bar {
-    max-width: calc(100% - 288px);
-  }
-
-  .tth-panel {
-    width: 260px;
-  }
-
-  .tth-seat {
-    flex-direction: column;
-    height: 64px;
-  }
-
-  .tth-seat > i {
-    width: 100%;
-    height: 28px;
-    border-radius: 9px 9px 0 0;
-  }
-
-  .tth-place {
-    gap: 6px;
-    padding: 0 4px;
-  }
-
-  .tth-place .tth-plate {
-    width: 40px;
-    padding-right: 3px;
-    gap: 3px;
-  }
-
-  .tth-quick {
-    width: 70px;
-  }
-
-  .tth-seat .tth-pawn {
-    width: 32px;
-    height: 32px;
-  }
-
-  .tth-seat-text {
-    padding: 0 3px;
-    text-align: center;
-  }
-
-  .tth-seat-text > span {
-    font-size: 12px;
-  }
-
-  .tth-seat-text > b {
-    font-size: 14px;
-  }
-
-  .tth-seat-tag {
-    padding-inline: 3px;
-  }
-
-  .tth-seat-tag > :first-child {
-    display: none;
-  }
-
-  .tth-seat-tag > :last-child {
-    display: inline;
-  }
-
   .tth-lobby-main {
     width: 400px;
   }
 }
 
 @media (max-height: 640px) {
+  .tth-hud {
+    --tth-foot: 124px;
+  }
+
+  .tth-column {
+    top: 66px;
+  }
+
   .tth-panel {
     top: 66px;
-    max-height: calc(100% - 192px);
+    max-height: calc(100% - 164px);
   }
 
   .tth-hud .tth-dock,
@@ -1847,15 +1991,6 @@ li[data-out] > .tth-seat > i {
     font-size: 16px;
   }
 
-  .tt-root:has(.tth-auction) .tth-panel {
-    max-height: calc(100% - 246px);
-  }
-
-  /* The debt's dock is one line taller. */
-  .tth-hud:has(.tth-quick[data-tone="main"]) .tth-panel {
-    max-height: calc(100% - 218px);
-  }
-
   .tth-card-head {
     min-height: 36px;
   }
@@ -1880,16 +2015,6 @@ li[data-out] > .tth-seat > i {
 
   .tth-rent dd {
     font-size: 16px;
-  }
-
-  /* Nothing to decide on a card that shows by itself but the rents. */
-  .tth-dock ~ .tth-card .tth-rent ~ .tth-card-note:last-child {
-    display: none;
-  }
-
-  /* The auction panel names the place already. */
-  .tth-auction ~ .tth-card :is(.tth-card-head, .tth-card-region, .tth-card-note) {
-    display: none;
   }
 }
 

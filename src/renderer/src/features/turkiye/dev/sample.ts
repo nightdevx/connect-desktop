@@ -29,6 +29,21 @@ const HELD: Record<number, [number, number, boolean?]> = {
   23: [0, 0], 27: [1, 0], 33: [3, 0], 35: [2, 0],
 };
 
+/** Sides for the seats of a sample with teams, in the order of their turns. */
+export const seatTeams = (board: TurkiyeBoard): void =>
+  board.seats.forEach((player, index) => {
+    player.team = 1 + (index % 2);
+  });
+
+/** Gives a seat the first `count` places of the board. */
+export function deal(board: TurkiyeBoard, owner: number, count: number): void {
+  const places = TURKIYE_RULES.tiles.filter((tile) => tile.price > 0).map((tile) => tile.id);
+  board.tiles.forEach((tile) => tile.owner === owner && Object.assign(tile, { owner: -1, level: 0, mortgaged: false }));
+  places.slice(0, count).forEach((id, index) => {
+    board.tiles[id] = { owner, level: 0, mortgaged: index % 7 === 6 };
+  });
+}
+
 export function sampleBoard(phase: TurkiyePhase = "roll", seats = 4): TurkiyeBoard {
   const all = [
     seat(0, 14, 1240, { freeCards: 1, vote: true, worth: 2410 }),
