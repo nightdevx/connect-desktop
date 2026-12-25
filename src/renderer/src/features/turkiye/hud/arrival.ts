@@ -78,12 +78,12 @@ export function arrivalCost(
   if (owner === seat) return { big: "Kira yok", small: me ? "Kendi yerin" : "Kendi yeri" };
   if (sameSide(board.seats, owner, seat)) return { big: "Kira yok", small: "Takım arkadaşının yeri" };
   if (mortgaged) return { big: "Kira yok", small: "Burası ipotekli" };
+  const rent = rentOf(board, tile);
   // The rent falls due on arrival or not at all: the place found its owner later.
   const over = past.some(
     (event) => ["turn", "tradeOpen", "trade"].includes(event.kind) || (event.kind === "auctionEnd" && event.tile === tile),
   );
   if (over) return { big: "Kira yok", small: owner === mySeat ? "Senin yerin" : "Sahibi var" };
-  const rent = rentOf(board, tile);
   if (rent !== null) return { big: money(rent), small };
   const factor = dieFactor(board, owner);
   const thrown = own("die")?.dice?.[0];
