@@ -113,6 +113,19 @@ const main = async () => {
       console.log("check-turkiye: connect-backend not found, the rules cross-check was SKIPPED");
     }
 
+    // --- every class the screens name has a rule: a merge once lost some -------
+    {
+      const read = (dir, wanted) => fs.readdirSync(path.join(projectRoot, dir), { recursive: true })
+        .filter(wanted).map((name) => [name, fs.readFileSync(path.join(projectRoot, dir, name), "utf8")]);
+      const css = read("src/renderer/src/styles/modules/features", (name) => name.startsWith("turkiye"))
+        .map(([, text]) => text).join("\n");
+      const missing = read("src/renderer/src/features/turkiye", (name) => name.endsWith(".tsx") && !name.startsWith("dev"))
+        .flatMap(([name, text]) => [...text.matchAll(/className="([^"]+)"/g)]
+          .flatMap(([, names]) => names.split(/\s+/).filter((one) => /^tt[a-z]?-/.test(one) && !css.includes(`.${one}`)))
+          .map((one) => `${name}: ${one}`));
+      assert.deepEqual(missing, []);
+    }
+
     // --- moves -----------------------------------------------------------------
     assert.deepEqual(
       [
