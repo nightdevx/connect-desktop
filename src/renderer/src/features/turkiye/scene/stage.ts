@@ -219,7 +219,12 @@ export class TurkiyeStage implements TurkiyeScene {
       return;
     }
     this.picking = target.kind === "pick";
-    this.pawns.lineUp(this.picking || target.kind === "start" ? START_TURN : null);
+    const waiting = this.picking || target.kind === "start";
+    this.pawns.lineUp(waiting ? START_TURN : null);
+    if (this.board.arrow.visible === waiting) {
+      this.board.arrow.visible = !waiting;
+      this.changed();
+    }
     if (target.kind === "overview" || target.kind === "top" || target.kind === "start" || target.kind === "pick") {
       this.rig.rested(target.kind);
     } else if (target.kind === "seat") {

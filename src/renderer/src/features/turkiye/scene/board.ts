@@ -72,6 +72,8 @@ function outline(rect: TileRect): BufferGeometry {
 
 export class BoardView {
   public readonly group = new Group();
+  /** The arrow on the first corner. Whoever waits there for the start hides half of it. */
+  public readonly arrow: Mesh;
   private readonly tiles: TileView[] = [];
   private readonly rowHouses: BufferGeometry[];
   private readonly columnHouses: BufferGeometry[];
@@ -101,6 +103,7 @@ export class BoardView {
     this.group.add(base, rim, this.title());
 
     const solids = new Kit();
+    const arrow = new Kit();
     TURKIYE_RULES.tiles.forEach((rule, id) => {
       const rect = tileRect(id);
       solids.add(
@@ -111,7 +114,7 @@ export class BoardView {
         { x: rect.x, y: TILE_TOP / 2, z: rect.z },
       );
       if (rule.corner !== "") {
-        CORNER_PIECES[rule.corner](solids, { x: rect.x, y: TILE_TOP, z: rect.z - 0.42 });
+        CORNER_PIECES[rule.corner](rule.corner === "start" ? arrow : solids, { x: rect.x, y: TILE_TOP, z: rect.z - 0.42 });
       }
       const face = new Mesh(
         new PlaneGeometry(rect.w - GAP - 0.03, rect.d - GAP - 0.03).rotateX(-Math.PI / 2),
@@ -132,9 +135,12 @@ export class BoardView {
       this.group.add(frame);
     });
     const solid = new Mesh(solids.build(), shared.paint);
-    solid.castShadow = true;
-    solid.receiveShadow = true;
-    this.group.add(solid);
+    this.arrow = new Mesh(arrow.build(), shared.paint);
+    for (const mesh of [solid, this.arrow]) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
   }
 
   private title(): Mesh {

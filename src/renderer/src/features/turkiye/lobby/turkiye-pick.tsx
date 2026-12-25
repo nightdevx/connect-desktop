@@ -70,8 +70,8 @@ export function TurkiyePick(props: TurkiyePickProps) {
       <p className="tth-sr" role="status">
         {labelOf(shown)}
       </p>
-      <section className="tth-pick-row tth-paper" aria-label="Karakterler">
-        <div role="group" aria-label="Bütün karakterler">
+      <section className="tth-pick-row tth-paper">
+        <div role="group" aria-label="Karakterler">
           {choices.map((pawn) => {
             const look = lookOf(pawn);
             const who = takenBy(pawn);
