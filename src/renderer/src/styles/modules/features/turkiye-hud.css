@@ -1,4 +1,4 @@
-/* Türkiye Turu: lobby, player bar, action dock, tile card, auction, card reveal. */
+/* Türkiye Turu: lobby, player bar, action dock, auction. */
 .tth-hud {
   position: absolute;
   inset: 0;
@@ -788,129 +788,6 @@ li[data-out] > .tth-seat > i {
   font-size: 15px;
 }
 
-/* ---- Tile card ---- */
-
-.tth-card {
-  padding: 9px;
-}
-
-.tth-card-head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  min-height: 48px;
-  padding-left: 9px;
-}
-
-.tth-card-head:has(> button:first-child) {
-  padding-left: 0;
-}
-
-.tth-card-head h2 {
-  flex: 1;
-  font: 700 29px/1.1 var(--tt-display);
-}
-
-.tth-card > .tth-scroll {
-  padding: 2px 9px 9px;
-}
-
-.tth-card-region,
-.tth-card-owner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.tth-card-region > span:not(.tth-plate) {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.tth-card-region .tth-plate {
-  font-size: 20px;
-}
-
-.tth-card-region > b {
-  margin-left: auto;
-  font: 700 21px/1 var(--tt-display);
-}
-
-.tth-card-owner {
-  min-height: 28px;
-  margin-top: 10px;
-}
-
-.tth-card-owner > span:not(.tth-badge) {
-  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
-  overflow: hidden;
-  margin-top: -3px;
-  padding-top: 3px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tth-card-owner > b {
-  margin-left: auto;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.tth-rent {
-  overflow: hidden;
-  margin-top: 8px;
-  padding: 4px 0;
-  border-radius: var(--tt-radius-s);
-  background: #fff;
-  color: var(--tt-ink);
-}
-
-.tth-rent > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 27px;
-  padding: 0 11px;
-}
-
-.tth-rent > div[data-now] {
-  background: var(--tt-go);
-  font-weight: 700;
-}
-
-.tth-rent small {
-  margin-left: 7px;
-  font-size: 13px;
-  font-weight: 400;
-}
-
-.tth-rent dd {
-  font: 600 18px/1 var(--tt-display);
-}
-
-.tth-card-text {
-  margin-top: 10px;
-  font-size: 16px;
-  text-wrap: pretty;
-}
-
-.tth-card-note {
-  margin-top: 9px;
-  font-size: 14px;
-  text-wrap: pretty;
-}
-
-.tth-card-acts {
-  display: grid;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.tth-card-acts .tth-button {
-  min-height: 46px;
-}
-
 /* ---- Bottom right ---- */
 
 .tth-corner {
@@ -1004,169 +881,6 @@ li[data-out] > .tth-seat > i {
   overflow-y: auto;
   max-height: min(320px, 45vh);
   pointer-events: auto;
-}
-
-/* ---- Card reveal ---- */
-
-.tth-reveal {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  perspective: 1400px;
-  animation: tth-fade 0.2s;
-}
-
-/* Kept off the card itself: opacity there would flatten it and show the face
-   mirrored where the back should be. */
-@keyframes tth-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-.tth-flip {
-  /* The two decks as the scene paints them on the board. */
-  --deck: #2c7f7a;
-  position: relative;
-  width: 300px;
-  height: 410px;
-  transform-style: preserve-3d;
-  animation: tth-flip 1.1s var(--tt-ease) backwards;
-}
-
-.tth-flip[data-deck="sans"] {
-  --deck: #e0533a;
-}
-
-@keyframes tth-flip {
-  from {
-    transform: translateY(160px) rotateX(24deg) rotateY(180deg) scale(0.55);
-  }
-  /* The back is held up for a moment, or the turn is too quick to read as one. */
-  45% {
-    transform: rotateY(180deg);
-  }
-}
-
-.tth-flip-back,
-.tth-flip-face {
-  position: absolute;
-  inset: 0;
-  border-radius: 20px;
-  backface-visibility: hidden;
-  box-shadow: 0 34px 60px -22px rgb(60 30 10 / 0.7);
-}
-
-.tth-flip-back {
-  display: grid;
-  place-items: center;
-  background: var(--deck);
-  color: #fff;
-  box-shadow:
-    inset 0 0 0 10px var(--deck),
-    inset 0 0 0 13px #fff;
-  font: 700 46px/1 var(--tt-display);
-  transform: rotateY(180deg);
-}
-
-.tth-flip-face {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  overflow: hidden;
-  padding: 0 24px 24px;
-  background: var(--tt-paper);
-  text-align: center;
-  pointer-events: auto;
-}
-
-.tth-flip-face h2 {
-  align-self: stretch;
-  margin: 0 -24px;
-  padding: 20px 0 16px;
-  background: var(--deck);
-  color: #fff;
-  font: 700 34px/1.1 var(--tt-display);
-}
-
-.tth-flip-face p {
-  display: grid;
-  flex: 1;
-  align-content: center;
-  font-size: 23px;
-  line-height: 1.3;
-  text-wrap: balance;
-}
-
-.tth-outcome {
-  display: flex;
-  align-items: center;
-  align-self: stretch;
-  justify-content: center;
-  gap: 10px;
-  min-height: 76px;
-  margin-bottom: 16px;
-  border-radius: 12px;
-  background: var(--tt-paper-2);
-  font: 700 22px/1.1 var(--tt-display);
-}
-
-.tth-outcome > b {
-  font-size: 40px;
-  white-space: nowrap;
-}
-
-.tth-outcome .tth-houses svg {
-  width: 24px;
-  height: 24px;
-}
-
-.tth-outcome > small {
-  font: 400 17px/1.2 var(--tt-text);
-}
-
-.tth-outcome[data-tone="good"] > b {
-  color: var(--tt-good);
-}
-
-.tth-outcome[data-tone="bad"] > b {
-  color: var(--tt-bad);
-}
-
-.tth-outcome[data-tone="go"] {
-  border-radius: var(--tt-radius);
-  background: var(--tt-sign);
-  color: #fff;
-  box-shadow:
-    inset 0 0 0 3px var(--tt-sign),
-    inset 0 0 0 5px #fff;
-  font-size: 30px;
-}
-
-.tth-outcome .tth-plate {
-  font-size: 22px;
-}
-
-.tth-flip-face .tth-button {
-  align-self: stretch;
-}
-
-.tth-flip-who {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  min-height: 48px;
-}
-
-.tth-flip-who > span:last-child {
-  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
-  overflow: hidden;
-  margin-top: -3px;
-  padding-top: 3px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* ---- Lobby ---- */
@@ -1854,15 +1568,6 @@ li[data-out] > .tth-seat > i {
     padding-block: 9px;
   }
 
-  .tth-reveal {
-    place-items: end center;
-    padding-bottom: 8px;
-  }
-
-  .tth-flip {
-    height: 344px;
-  }
-
   .tth-lobby > .tth-howto {
     max-height: calc(100% - 56px);
     margin-top: 56px;
@@ -1928,18 +1633,6 @@ li[data-out] > .tth-seat > i {
     padding-block: 2px;
   }
 
-  .tth-card {
-    padding: 7px;
-  }
-
-  .tth-card > .tth-scroll {
-    padding-bottom: 5px;
-  }
-
-  .tth-card-region .tth-plate {
-    font-size: 16px;
-  }
-
   .tt-root:has(.tth-auction) .tth-panel {
     max-height: calc(100% - 246px);
   }
@@ -1947,42 +1640,6 @@ li[data-out] > .tth-seat > i {
   /* The debt's dock is one line taller. */
   .tth-hud:has(.tth-quick[data-tone="main"]) .tth-panel {
     max-height: calc(100% - 218px);
-  }
-
-  .tth-card-head {
-    min-height: 36px;
-  }
-
-  .tth-card-head h2 {
-    font-size: 24px;
-  }
-
-  .tth-card-owner {
-    min-height: 24px;
-    margin-top: 2px;
-  }
-
-  .tth-rent {
-    margin-top: 2px;
-    padding: 2px 0;
-  }
-
-  .tth-rent > div {
-    min-height: 20px;
-  }
-
-  .tth-rent dd {
-    font-size: 16px;
-  }
-
-  /* Nothing to decide on a card that shows by itself but the rents. */
-  .tth-dock ~ .tth-card .tth-rent ~ .tth-card-note:last-child {
-    display: none;
-  }
-
-  /* The auction panel names the place already. */
-  .tth-auction ~ .tth-card :is(.tth-card-head, .tth-card-region, .tth-card-note) {
-    display: none;
   }
 }
 
