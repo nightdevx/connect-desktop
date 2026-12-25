@@ -24,6 +24,7 @@ import {
   minigameLabel,
   useGameActivityByUser,
 } from "@/features/minigames";
+import { openTurkiye } from "@/store/turkiye-view";
 import { useUiStore } from "@/store/ui-store";
 import { useUserCard } from "../../hooks/user/use-user-cards";
 import { useUserPresence } from "../../hooks/user/use-user-presence";
@@ -156,6 +157,11 @@ export function UserProfileCard({
         }
         // The page opens on whatever game was last looked at, so the table
         // would otherwise be joined behind a board nobody asked for.
+        if (activity.game === "turkiye") {
+          useUiStore.getState().setWatchedTable(null);
+          openTurkiye();
+          return;
+        }
         setSelectedMinigame(activity.game);
         setWorkspaceSection("minigames");
       })

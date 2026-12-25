@@ -107,12 +107,13 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 8_000;
 // What this build understands beyond the original API. "guilds": it knows
 // about servers, so the backend shows every server the user is in; a client
 // that does not say so sees NIGHT only. "staff-view": platform staff get every
-// server's rooms, to open one without joining. Sockets say it as ?features=.
+// server's rooms, to open one without joining. "turkiye": it can draw the Türkiye
+// Turu board game. Sockets say it as ?features=.
 // "ekran-share" is not in the fixed list: the screen engine's probe decides it
 // at run time (ekran-engine/feature.ts), so every request asks getClientFeatures().
 export const FEATURES_HEADER = "X-Connect-Features";
 // The fixed part, a literal: scripts/check-staff-view.cjs reads it from source.
-export const CLIENT_FEATURES = "guilds,staff-view";
+export const CLIENT_FEATURES = "guilds,staff-view,turkiye";
 export const getClientFeatures = (): string => withScreenFeature(CLIENT_FEATURES);
 
 /** "?guildId=…" for the routes scoped to one server, "" for NIGHT. */

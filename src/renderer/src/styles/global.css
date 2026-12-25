@@ -20,6 +20,9 @@
 @import "./modules/features/minigame-materials.css";
 @import "./modules/features/minigame-boards.css";
 @import "./modules/features/gunline.css";
+@import "./modules/features/turkiye.css";
+@import "./modules/features/turkiye-hud.css";
+@import "./modules/features/turkiye-trade.css";
 @import "./modules/features/music.css";
 @import "./modules/features/release-notes.css";
 @import "./modules/features/odak.css";

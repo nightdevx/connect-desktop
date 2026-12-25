@@ -1,0 +1,203 @@
+// Headless look at the lobby and the in-game screens, on made-up tables.
+// ?phase= &seats= &seat= &tile= &reveal= &names=long &panel= &lobby=host|guest
+// &marks=1 (the six pawn marks at every size) &me=stuck|away|poor|rich &vote=closed|pending &moving=1
+import { StrictMode, useState } from "react";
+import { createRoot } from "react-dom/client";
+
+import "../../../styles/global.css";
+import type { TurkiyeEvent, TurkiyeEventKind, TurkiyePhase } from "@shared/turkiye";
+
+import { PawnMark, SeatBadge } from "../hud/icons";
+import { pawnLook } from "../hud/seat-pawns";
+import { canBuild, canMortgage, canSell, raisable, redeemCost } from "../hud/helpers";
+import { TurkiyeHud } from "../hud/turkiye-hud";
+import { TurkiyeLobby } from "../lobby/turkiye-lobby";
+import { sampleBoard, sampleTable } from "./sample";
+
+const query = new URLSearchParams(location.search);
+const number = (key: string, fallback: number) => Number(query.get(key) ?? fallback);
+
+const phase = (query.get("phase") ?? "roll") as TurkiyePhase;
+const table = sampleTable(phase, number("seats", 4));
+const board = table.turkiye!;
+const mySeat = number("seat", 0);
+const me = board.seats[mySeat];
+table.turn = number("turn", 0);
+const actor = board.seats[table.turn];
+
+if (query.get("names") === "long") {
+  ["Abdurrahman_Şıkoğlu", "xX_GeceKuşu_Xx", "Müzeyyen Çağlayan", "Muhammed-Emin", "ıIğĞüÜşŞiİ", "W"].forEach(
+    (username, index) => {
+      if (table.players[index]) table.players[index].username = username;
+    },
+  );
+}
+if (phase === "buy") actor!.pos = query.get("me") === "utility" ? 26 : 25;
+if (phase === "draw") actor!.pos = 31;
+if (phase === "die") {
+  actor!.pos = 26;
+  board.tiles[26]!.owner = 1;
+}
+if (me) {
+  if (query.get("me") === "stuck") Object.assign(me, { stuck: true, pos: 29 });
+  if (query.get("me") === "away") me.away = true;
+  if (query.get("me") === "poor") me.money = 45;
+  if (query.get("me") === "rich") me.money = 12480;
+}
+if (query.get("vote") === "closed") board.tradeVote.open = false;
+if (query.get("vote") === "pending") board.tradeVote.pending = true;
+if (query.get("bid") === "none") Object.assign(board.auction!, { bid: 0, bidder: -1, folded: [] });
+
+const event = (
+  id: number,
+  kind: TurkiyeEventKind,
+  seat: number,
+  more: Partial<TurkiyeEvent> = {},
+): TurkiyeEvent => ({ id, kind, seat, other: -1, tile: -1, from: -1, amount: 0, ...more });
+board.events = [
+  event(1, "start", 1, { amount: 200 }),
+  event(2, "buy", 0, { tile: 23, amount: 260 }),
+  event(3, "turn", 1, { amount: 7 }),
+  event(4, "auctionEnd", 1, { tile: 27, amount: 140 }),
+  event(5, "pay", 0, { amount: 80 }),
+  event(6, "rent", 1, { other: 0, tile: 10, amount: 40 }),
+  event(7, "build", 0, { tile: 4, amount: 50 }),
+  event(8, "rent", 0, { other: 1, tile: 5, amount: 100 }),
+];
+
+/** The even-building and mortgage rules, checked on every load of this page. */
+function selfCheck(): string[] {
+  const failed: string[] = [];
+  const expect = (what: string, ok: boolean) => {
+    if (!ok) failed.push(what);
+  };
+  const b = sampleBoard("end", 4);
+  expect("level 2 city beside a 3 may build", canBuild(b, 1) === "");
+  expect("the highest city may not", canBuild(b, 4) !== "");
+  expect("an incomplete region may not", canBuild(b, 23) !== "");
+  expect("the highest city sells first", canSell(b, 4) === "" && canSell(b, 1) !== "");
+  expect("no mortgage beside houses", canMortgage(b, 1) !== "" && canMortgage(b, 23) === "");
+  b.tiles[3]!.mortgaged = true;
+  expect("no house beside a mortgage", canBuild(b, 1) !== "");
+  b.tiles[3]!.mortgaged = false;
+  b.seats[0]!.money = 40;
+  expect("no house without cash", canBuild(b, 1) !== "");
+  // 7 houses x 25 + 45 + 45 + 55 + 75 (Baraj) + 130 (Adana)
+  expect("raisable", raisable(b, 0) === 525);
+  expect("redeem rounds up", redeemCost(23) === 143 && redeemCost(1) === 50);
+  return failed;
+}
+
+function Preview() {
+  const [selected, setSelected] = useState<number | null>(
+    query.has("tile") ? number("tile", 0) : null,
+  );
+  const [reveal, setReveal] = useState(
+    query.has("reveal") ? { card: query.get("reveal")!, seat: number("revealSeat", 0) } : null,
+  );
+  const [log, setLog] = useState<string[]>([]);
+  const [deadline] = useState(() => performance.now() + (phase === "auction" ? 5000 : 42_000));
+  const say = (what: string) => setLog((old) => [...old, what]);
+  const lobby = query.get("lobby");
+  const failed = selfCheck();
+
+  return (
+    <div className="tt-root" style={{ position: "fixed", inset: 0, overflow: "hidden" }}>
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: "linear-gradient(#ffdcb4, #e98a68)",
+          display: "grid",
+          placeItems: "center",
+        }}
+      >
+        <div
+          style={{
+            width: "min(78vw, 118vh)",
+            aspectRatio: "1.5",
+            background: "#d9c9a3",
+            border: "34px solid #f7efdd",
+            borderRadius: 10,
+          }}
+        />
+      </div>
+      {query.has("marks") ? (
+        <div style={{ position: "relative", display: "grid", gap: 12, padding: 24 }}>
+          {[20, 22, 28, 40, 120].map((size) => (
+            <div key={size} style={{ display: "flex", gap: 12 }}>
+              {[0, 1, 2, 3, 4, 5].map((seat) =>
+                size === 20 ? (
+                  <SeatBadge key={seat} seat={seat} size={size} />
+                ) : (
+                  <span
+                    key={seat}
+                    style={{ background: pawnLook(seat).color, padding: 4 }}
+                  >
+                    <PawnMark seat={seat} size={size} />
+                  </span>
+                ),
+              )}
+            </div>
+          ))}
+        </div>
+      ) : lobby ? (
+        <TurkiyeLobby
+          table={{ ...table, started: false }}
+          mySeat={mySeat}
+          busy={false}
+          isHost={lobby === "host"}
+          onConfigure={(settings) => say(JSON.stringify(settings))}
+          onStart={() => say("start")}
+          onChange={() => say("change")}
+        />
+      ) : (
+        <TurkiyeHud
+          table={table}
+          board={board}
+          settled={!query.has("moving")}
+          mySeat={mySeat}
+          deadline={deadline}
+          busy={query.has("busy")}
+          act={say}
+          selectedTile={selected}
+          selectTile={setSelected}
+          reveal={reveal}
+          onRevealDone={() => {
+            say("revealDone");
+            setReveal(null);
+          }}
+          focus={(target) => say(JSON.stringify(target))}
+          cover={() => undefined}
+          rules={false}
+        />
+      )}
+      <output id="log" hidden={!query.has("log")} style={{ position: "absolute", top: 120, left: 16 }}>
+        {log.join(" | ")}
+      </output>
+      {failed.length > 0 && (
+        <pre style={{ position: "absolute", inset: "40% 0 auto", background: "red", color: "white" }}>
+          {failed.join("\n")}
+        </pre>
+      )}
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <Preview />
+  </StrictMode>,
+);
+
+// A screenshot cannot press anything: ?press= clicks by accessible text first.
+query.getAll("press").forEach((text, index) => {
+  window.setTimeout(
+    () => {
+      [...document.querySelectorAll("button")]
+        .find((button) => (button.ariaLabel ?? button.textContent ?? "").includes(text))
+        ?.click();
+    },
+    400 + index * 300,
+  );
+});

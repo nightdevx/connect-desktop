@@ -1,0 +1,1903 @@
+/* Türkiye Turu: lobby, player bar, action dock, tile card, auction, card reveal. */
+.tth-hud {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tth-hud,
+.tth-lobby {
+  color: var(--tt-ink);
+  font: 400 15px/1.35 var(--tt-text);
+  font-variant-numeric: tabular-nums;
+}
+
+:where(.tth-hud, .tth-lobby) :is(h1, h2, h3, p, ul, ol, dl, dd) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:where(.tth-hud, .tth-lobby) button {
+  border: 0;
+  font: inherit;
+  font-variant-numeric: inherit;
+  cursor: pointer;
+}
+
+/* Double ring: the ink one shows on yellow and paper, the white one on blue. */
+.tth-hud :focus-visible:not([tabindex="-1"]),
+.tth-lobby :focus-visible:not([tabindex="-1"]) {
+  outline: 3px solid var(--tt-ink);
+  outline-offset: 0;
+  box-shadow: 0 0 0 6px #fff;
+}
+
+:is(.tth-hud, .tth-lobby) [tabindex="-1"]:focus {
+  outline: none;
+}
+
+.tth-hud ::selection,
+.tth-lobby ::selection {
+  background: var(--tt-go);
+  color: var(--tt-ink);
+}
+
+.tth-hud button:not(.tth-button, .tt-shell-button),
+.tth-lobby button:not(.tth-button, [aria-pressed="true"]) {
+  color: inherit;
+}
+
+.tth-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ---- Materials ---- */
+
+.tth-hud .tth-sign,
+.tth-lobby .tth-sign {
+  border-radius: var(--tt-radius);
+  background: var(--tt-sign);
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 3px var(--tt-sign),
+    inset 0 0 0 5px #fff,
+    var(--tt-shadow);
+}
+
+.tth-hud .tth-paper,
+.tth-lobby .tth-paper {
+  border-radius: var(--tt-radius);
+  background: var(--tt-paper);
+  box-shadow: var(--tt-shadow);
+}
+
+.tth-plate {
+  display: inline-flex;
+  flex: none;
+  align-items: stretch;
+  overflow: hidden;
+  height: 1.5em;
+  border-radius: 4px;
+  background: #fff;
+  color: var(--tt-ink);
+  box-shadow: 0 0 0 1px rgb(29 43 54 / 0.35);
+  font: 700 16px/1.5 var(--tt-display);
+  padding-right: 6px;
+  gap: 5px;
+}
+
+.tth-sign .tth-plate {
+  box-shadow: 0 0 0 1.5px #fff;
+}
+
+.tth-plate i {
+  display: flex;
+  align-items: flex-end;
+  padding: 0 3px 3px;
+  background: var(--tt-sign);
+  color: #fff;
+  font: 600 9px/1 var(--tt-display);
+}
+
+.tth-pawn {
+  display: block;
+  max-width: none;
+  user-select: none;
+}
+
+.tth-badge {
+  overflow: hidden;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: 6px;
+}
+
+.tth-region-dot {
+  flex: none;
+  width: 18px;
+  height: 12px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1.5px #fff;
+}
+
+.tth-houses {
+  display: inline-flex;
+  flex: none;
+  gap: 1px;
+  color: var(--tt-good);
+}
+
+/* ---- Buttons ---- */
+
+.tth-button {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 4px 18px;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--tt-ink);
+  line-height: 1.15;
+  pointer-events: auto;
+  transition:
+    background-color 0.15s,
+    transform 0.15s var(--tt-ease);
+}
+
+.tth-hud .tth-button,
+.tth-lobby .tth-button {
+  font: 600 18px/1.15 var(--tt-display);
+}
+
+.tth-button-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.tth-button small {
+  font: 400 13px/1.2 var(--tt-text);
+}
+
+.tth-button:hover {
+  background: var(--tt-paper-2);
+}
+
+.tth-button:active {
+  transform: translateY(1px);
+}
+
+.tth-button[data-tone="main"] {
+  background: var(--tt-go);
+}
+
+.tth-button[data-tone="main"]:hover:not([aria-disabled]) {
+  background: var(--tt-go-hover);
+}
+
+.tth-button[data-tone="quiet"] {
+  background: transparent;
+}
+
+.tth-sign .tth-button[data-tone="quiet"] {
+  color: #fff;
+}
+
+.tth-button[data-tone="quiet"]:hover:not([aria-disabled]) {
+  background: rgb(29 43 54 / 0.1);
+}
+
+.tth-sign .tth-button[data-tone="quiet"]:hover:not([aria-disabled]) {
+  background: var(--tt-sign-deep);
+}
+
+.tth-button[aria-disabled] {
+  background: var(--tt-paper-2);
+  color: var(--tt-ink-2);
+  cursor: default;
+  transform: none;
+}
+
+.tth-hud .tth-big,
+.tth-lobby .tth-big {
+  min-width: 200px;
+  font-size: 23px;
+}
+
+.tth-icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: transparent;
+  transition: background-color 0.15s;
+}
+
+.tth-icon-button:hover {
+  background: rgb(29 43 54 / 0.1);
+}
+
+.tth-sign .tth-icon-button:hover {
+  background: var(--tt-sign-deep);
+}
+
+/* ---- Time ---- */
+
+.tth-time {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.tth-time b {
+  min-width: 36px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.tth-time-track {
+  flex: 1;
+  overflow: hidden;
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(29 43 54 / 0.18);
+}
+
+.tth-sign .tth-time-track {
+  background: var(--tt-sign-deep);
+}
+
+.tth-time-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--tt-sign);
+  transform-origin: left;
+  transition: transform 0.2s linear;
+}
+
+.tth-sign .tth-time-track > span {
+  background: #fff;
+}
+
+.tth-time[data-low] .tth-time-track > span {
+  background: var(--tt-bad);
+}
+
+.tth-sign .tth-time[data-low] .tth-time-track > span {
+  background: var(--tt-go);
+}
+
+/* ---- Player bar ---- */
+
+.tth-bar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  /* The strip of view buttons sits top right. */
+  max-width: calc(100% - 392px);
+}
+
+.tth-round {
+  display: grid;
+  flex: none;
+  align-content: center;
+  height: 52px;
+  padding: 0 14px;
+  font-size: 13px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.tth-round > b {
+  font: 700 18px/1.15 var(--tt-display);
+}
+
+.tth-round span b {
+  font-weight: 600;
+}
+
+.tth-seats {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+}
+
+.tth-seats li {
+  display: grid;
+  width: 148px;
+  justify-items: center;
+  min-width: 0;
+  transition: transform 0.35s var(--tt-ease);
+}
+
+.tth-seats li[data-turn] {
+  transform: translateY(6px);
+}
+
+.tth-seat {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 52px;
+  padding: 0;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 5px 14px -7px rgb(60 30 10 / 0.6);
+  text-align: left;
+  pointer-events: auto;
+  transition: background-color 0.15s;
+}
+
+.tth-seat:hover {
+  background: var(--tt-paper-2);
+}
+
+li[data-turn] > .tth-seat {
+  box-shadow:
+    0 0 0 4px var(--tt-go),
+    var(--tt-shadow);
+}
+
+.tth-seat > i {
+  overflow: hidden;
+  display: grid;
+  flex: none;
+  place-items: end center;
+  width: 44px;
+  border-radius: 9px 0 0 9px;
+}
+
+.tth-seat-text {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  min-width: 0;
+  padding: 0 6px 0 8px;
+  line-height: 1.15;
+}
+
+.tth-seat-text > span {
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tth-seat-text > b {
+  font: 700 19px/1.1 var(--tt-display);
+  white-space: nowrap;
+}
+
+li[data-out] > .tth-seat {
+  background: var(--tt-paper-2);
+  color: var(--tt-ink-2);
+}
+
+li[data-out] > .tth-seat > i {
+  filter: grayscale(1);
+}
+
+.tth-seat > em {
+  position: absolute;
+  top: -8px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--tt-sign);
+  color: #fff;
+  box-shadow: 0 0 0 1.5px #fff;
+}
+
+.tth-seat-tag {
+  max-width: 100%;
+  margin-top: 3px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--tt-ink);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The short word is for the narrowest windows. */
+.tth-seat-tag > :last-child {
+  display: none;
+}
+
+.tth-seat-tag[data-turn] {
+  margin-top: 2px;
+  border-radius: 0 0 7px 7px;
+  background: var(--tt-go);
+  color: var(--tt-ink);
+  font-weight: 600;
+}
+
+/* ---- Dock ---- */
+
+.tth-dock,
+.tth-auction {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  width: max-content;
+  max-width: min(560px, calc(100% - 536px));
+  pointer-events: auto;
+  translate: -50% 0;
+}
+
+.tth-dock {
+  display: grid;
+  gap: 7px;
+  min-width: 340px;
+  padding: 12px 18px;
+}
+
+.tth-dock > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0 10px;
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.tth-dock > p > b {
+  font: 700 18px/1.15 var(--tt-display);
+}
+
+.tth-dock-acts {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  animation: tth-rise 0.3s var(--tt-ease);
+}
+
+.tth-dock .tth-button {
+  min-height: 44px;
+}
+
+.tth-dock-line {
+  min-width: 260px;
+  padding: 11px 16px;
+}
+
+.tth-dock-line > p {
+  flex-wrap: nowrap;
+  align-items: center;
+  font-size: 16px;
+}
+
+@keyframes tth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ---- Auction ---- */
+
+.tth-auction {
+  display: grid;
+  gap: 8px;
+  width: 560px;
+  padding: 14px 18px 12px;
+  animation: tth-lift 0.35s var(--tt-ease);
+}
+
+@keyframes tth-lift {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+}
+
+.tth-auction-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.tth-auction-place {
+  min-width: 0;
+}
+
+.tth-auction-place h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 25px/1.2 var(--tt-display);
+}
+
+.tth-auction-place p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+}
+
+.tth-auction-bid {
+  display: grid;
+  justify-items: end;
+  align-content: center;
+  min-width: 0;
+}
+
+.tth-auction-bid > b {
+  font: 700 30px/1 var(--tt-display);
+  animation: tth-pop 0.25s var(--tt-ease);
+}
+
+@keyframes tth-pop {
+  from {
+    transform: scale(1.25);
+  }
+}
+
+.tth-auction-bid > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 180px;
+}
+
+.tth-auction-bid > span > span:last-child {
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tth-auction .tth-time {
+  font-size: 22px;
+}
+
+.tth-auction .tth-time b {
+  min-width: 58px;
+}
+
+.tth-auction-acts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) auto;
+  gap: 8px;
+}
+
+.tth-auction-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 24px;
+  font-size: 14px;
+}
+
+.tth-auction-foot .tth-time {
+  flex: 1;
+}
+
+.tth-folded {
+  align-self: center;
+  margin-left: auto;
+  font-size: 13px;
+  text-align: center;
+}
+
+.tth-folded > span {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.tth-folded .tth-badge {
+  opacity: 0.75;
+}
+
+/* ---- Right-hand panel: one at a time, a list or a card ---- */
+
+.tth-panel {
+  position: absolute;
+  top: 80px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  width: 296px;
+  max-height: calc(100% - 168px);
+  pointer-events: auto;
+  animation: tth-side 0.35s var(--tt-ease);
+}
+
+@keyframes tth-side {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+}
+
+.tth-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tth-hud ::-webkit-scrollbar-thumb,
+.tth-lobby ::-webkit-scrollbar-thumb {
+  background-color: var(--tt-line);
+}
+
+.tth-panel-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 6px 14px;
+}
+
+.tth-panel-head > :not(button, .tth-badge) {
+  flex: 1;
+  min-width: 0;
+}
+
+.tth-panel-head p {
+  color: var(--tt-ink-2);
+  font-size: 13px;
+}
+
+.tth-panel-head h2 {
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
+  font: 700 22px/1.2 var(--tt-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tth-empty {
+  padding: 4px 16px 20px;
+}
+
+.tth-group {
+  padding: 0 8px 10px;
+}
+
+.tth-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 2px;
+  color: var(--tt-ink-2);
+  font: 600 14px/1.3 var(--tt-text);
+}
+
+.tth-group h3 > span {
+  margin-left: auto;
+}
+
+.tth-group li {
+  display: flex;
+  gap: 6px;
+}
+
+.tth-place {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 8px;
+  border-radius: var(--tt-radius-s);
+  background: transparent;
+  text-align: left;
+}
+
+.tth-place:hover {
+  background: var(--tt-paper-2);
+}
+
+.tth-hud .tth-place {
+  font-size: 16px;
+}
+
+.tth-place > span:not(.tth-plate, .tth-houses) {
+  flex: 1;
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tth-place .tth-plate {
+  width: 46px;
+  font-size: 14px;
+}
+
+.tth-place small {
+  color: var(--tt-ink-2);
+  font-size: 13px;
+}
+
+.tth-quick {
+  display: grid;
+  flex: none;
+  align-content: center;
+  justify-items: center;
+  width: 92px;
+  min-height: 44px;
+  margin-bottom: 4px;
+  border-radius: var(--tt-radius-s);
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--tt-line);
+  line-height: 1.15;
+}
+
+.tth-hud .tth-quick {
+  font-size: 13px;
+}
+
+.tth-quick:hover {
+  background: var(--tt-paper-2);
+}
+
+.tth-quick[data-tone="main"] {
+  background: var(--tt-go);
+  box-shadow: none;
+}
+
+.tth-quick[data-tone="main"]:hover:not([aria-disabled]) {
+  background: var(--tt-go-hover);
+}
+
+.tth-quick[aria-disabled] {
+  background: var(--tt-paper-2);
+  cursor: default;
+}
+
+.tth-quick b {
+  font-size: 15px;
+}
+
+/* ---- Tile card ---- */
+
+.tth-card {
+  padding: 9px;
+}
+
+.tth-card-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: 48px;
+  padding-left: 9px;
+}
+
+.tth-card-head:has(> button:first-child) {
+  padding-left: 0;
+}
+
+.tth-card-head h2 {
+  flex: 1;
+  font: 700 29px/1.1 var(--tt-display);
+}
+
+.tth-card > .tth-scroll {
+  padding: 2px 9px 9px;
+}
+
+.tth-card-region,
+.tth-card-owner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tth-card-region > span:not(.tth-plate) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.tth-card-region .tth-plate {
+  font-size: 20px;
+}
+
+.tth-card-region > b {
+  margin-left: auto;
+  font: 700 21px/1 var(--tt-display);
+}
+
+.tth-card-owner {
+  min-height: 28px;
+  margin-top: 10px;
+}
+
+.tth-card-owner > span:not(.tth-badge) {
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tth-card-owner > b {
+  margin-left: auto;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tth-rent {
+  overflow: hidden;
+  margin-top: 8px;
+  padding: 4px 0;
+  border-radius: var(--tt-radius-s);
+  background: #fff;
+  color: var(--tt-ink);
+}
+
+.tth-rent > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 27px;
+  padding: 0 11px;
+}
+
+.tth-rent > div[data-now] {
+  background: var(--tt-go);
+  font-weight: 700;
+}
+
+.tth-rent small {
+  margin-left: 7px;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.tth-rent dd {
+  font: 600 18px/1 var(--tt-display);
+}
+
+.tth-card-text {
+  margin-top: 10px;
+  font-size: 16px;
+  text-wrap: pretty;
+}
+
+.tth-card-note {
+  margin-top: 9px;
+  font-size: 14px;
+  text-wrap: pretty;
+}
+
+.tth-card-acts {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.tth-card-acts .tth-button {
+  min-height: 46px;
+}
+
+/* ---- Bottom right ---- */
+
+.tth-corner {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.tth-corner .tth-button {
+  padding: 4px 14px;
+  background: var(--tt-paper);
+  box-shadow: var(--tt-shadow);
+}
+
+.tth-corner .tth-button:hover {
+  background: var(--tt-paper-2);
+}
+
+.tth-corner .tth-button b {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--tt-ink);
+  color: #fff;
+  font-size: 15px;
+}
+
+.tth-corner .is-voted {
+  box-shadow:
+    inset 0 0 0 3px var(--tt-sign),
+    var(--tt-shadow);
+}
+
+.tth-corner .is-voted b {
+  background: var(--tt-sign);
+}
+
+.tth-ask-pending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 14px;
+}
+
+/* ---- Feed ---- */
+
+.tth-feed {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  width: min(330px, calc(50% - 292px));
+}
+
+.tth-feed > button {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: var(--tt-radius-s);
+  background: var(--tt-paper);
+  font-size: 13px;
+  pointer-events: auto;
+}
+
+.tth-feed > button:hover {
+  background: var(--tt-paper-2);
+}
+
+.tth-feed ol {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+}
+
+.tth-feed li {
+  display: flex;
+  gap: 6px;
+  padding: 3px 9px 3px 4px;
+  border-radius: 7px;
+  background: rgb(255 250 240 / 0.92);
+  font-size: 13.5px;
+  line-height: 20px;
+  animation: tth-rise 0.3s var(--tt-ease);
+}
+
+.tth-feed[data-open] ol {
+  overflow-y: auto;
+  max-height: min(320px, 45vh);
+  pointer-events: auto;
+}
+
+/* ---- Card reveal ---- */
+
+.tth-reveal {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  perspective: 1400px;
+  animation: tth-fade 0.2s;
+}
+
+/* Kept off the card itself: opacity there would flatten it and show the face
+   mirrored where the back should be. */
+@keyframes tth-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.tth-flip {
+  /* The two decks as the scene paints them on the board. */
+  --deck: #2c7f7a;
+  position: relative;
+  width: 300px;
+  height: 410px;
+  transform-style: preserve-3d;
+  animation: tth-flip 1.1s var(--tt-ease) backwards;
+}
+
+.tth-flip[data-deck="sans"] {
+  --deck: #e0533a;
+}
+
+@keyframes tth-flip {
+  from {
+    transform: translateY(160px) rotateX(24deg) rotateY(180deg) scale(0.55);
+  }
+  /* The back is held up for a moment, or the turn is too quick to read as one. */
+  45% {
+    transform: rotateY(180deg);
+  }
+}
+
+.tth-flip-back,
+.tth-flip-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+  backface-visibility: hidden;
+  box-shadow: 0 34px 60px -22px rgb(60 30 10 / 0.7);
+}
+
+.tth-flip-back {
+  display: grid;
+  place-items: center;
+  background: var(--deck);
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 10px var(--deck),
+    inset 0 0 0 13px #fff;
+  font: 700 46px/1 var(--tt-display);
+  transform: rotateY(180deg);
+}
+
+.tth-flip-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  padding: 0 24px 24px;
+  background: var(--tt-paper);
+  text-align: center;
+  pointer-events: auto;
+}
+
+.tth-flip-face h2 {
+  align-self: stretch;
+  margin: 0 -24px;
+  padding: 20px 0 16px;
+  background: var(--deck);
+  color: #fff;
+  font: 700 34px/1.1 var(--tt-display);
+}
+
+.tth-flip-face p {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  font-size: 23px;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.tth-outcome {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  justify-content: center;
+  gap: 10px;
+  min-height: 76px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: var(--tt-paper-2);
+  font: 700 22px/1.1 var(--tt-display);
+}
+
+.tth-outcome > b {
+  font-size: 40px;
+  white-space: nowrap;
+}
+
+.tth-outcome .tth-houses svg {
+  width: 24px;
+  height: 24px;
+}
+
+.tth-outcome > small {
+  font: 400 17px/1.2 var(--tt-text);
+}
+
+.tth-outcome[data-tone="good"] > b {
+  color: var(--tt-good);
+}
+
+.tth-outcome[data-tone="bad"] > b {
+  color: var(--tt-bad);
+}
+
+.tth-outcome[data-tone="go"] {
+  border-radius: var(--tt-radius);
+  background: var(--tt-sign);
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 3px var(--tt-sign),
+    inset 0 0 0 5px #fff;
+  font-size: 30px;
+}
+
+.tth-outcome .tth-plate {
+  font-size: 22px;
+}
+
+.tth-flip-face .tth-button {
+  align-self: stretch;
+}
+
+.tth-flip-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 48px;
+}
+
+.tth-flip-who > span:last-child {
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Lobby ---- */
+
+.tth-lobby {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px clamp(16px, 4vw, 72px);
+  pointer-events: none;
+}
+
+.tth-lobby > section {
+  max-height: 100%;
+  pointer-events: auto;
+}
+
+.tth-lobby-main {
+  display: flex;
+  flex-direction: column;
+  width: 460px;
+  padding: 8px;
+  animation: tth-lift 0.45s var(--tt-ease);
+}
+
+.tth-lobby-main > header {
+  flex: none;
+  padding: 18px 22px;
+}
+
+.tth-lobby-main h1 {
+  font: 700 42px/1 var(--tt-display);
+}
+
+.tth-lobby-main > header p {
+  margin-top: 5px;
+  font-size: 16px;
+}
+
+/* In a low window the settings scroll: a shadow at the lower edge says there is more. */
+.tth-lobby-main > .tth-scroll {
+  padding: 0 12px 4px;
+  background:
+    linear-gradient(transparent, var(--tt-paper) 60%) bottom / 100% 28px local,
+    linear-gradient(transparent, color-mix(in srgb, var(--tt-ink) 18%, transparent)) bottom / 100% 10px scroll;
+  background-repeat: no-repeat;
+}
+
+.tth-lobby-main h2 {
+  display: flex;
+  justify-content: space-between;
+  margin: 16px 0 7px;
+  font: 600 17px/1.2 var(--tt-text);
+}
+
+.tth-lobby-seats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.tth-lobby-seats li {
+  display: flex;
+  overflow: hidden;
+  height: 52px;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--tt-line);
+}
+
+.tth-lobby-seats li[data-free] {
+  background: transparent;
+  color: var(--tt-ink-2);
+}
+
+.tth-lobby-seats i {
+  flex: none;
+  width: 52px;
+}
+
+.tth-lobby-seats li[data-free] i {
+  background: var(--tt-paper-2);
+}
+
+.tth-lobby-seats button {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+  transition: background-color 0.15s;
+}
+
+.tth-lobby-seats button:hover {
+  background: var(--tt-paper-2);
+}
+
+/* The row cuts off what stands over its edge. */
+.tth-lobby .tth-lobby-seats button:focus-visible {
+  outline-offset: -3px;
+  box-shadow: none;
+}
+
+.tth-lobby-seats span {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  padding: 0 10px;
+  line-height: 1.2;
+}
+
+.tth-lobby-seats :is(b, small) {
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tth-lobby-seats b {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.tth-lobby-seats small {
+  color: var(--tt-ink-2);
+  font-size: 13px;
+}
+
+/* ---- Character screen ---- */
+
+.tth-pick {
+  flex-direction: column;
+  gap: 0;
+  padding: 10px 16px 16px;
+}
+
+/* In line with the window's own buttons on the right. */
+.tth-pick > h1 {
+  align-self: flex-start;
+  padding: 0 18px;
+  font: 700 23px/44px var(--tt-display);
+}
+
+.tth-pick-turn {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  /* The figure between them grows with the height of the window. */
+  gap: min(56vh, calc(100vw - 200px));
+}
+
+/* The round blue sign that says which way to go. */
+.tth-pick .tth-pick-turn > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--tt-sign);
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 3px var(--tt-sign),
+    inset 0 0 0 6px #fff,
+    var(--tt-shadow);
+  pointer-events: auto;
+  transition:
+    background-color 0.15s,
+    transform 0.15s var(--tt-ease);
+}
+
+.tth-pick .tth-pick-turn > button:hover {
+  background: var(--tt-sign-deep);
+}
+
+.tth-pick .tth-pick-turn > button:active {
+  transform: scale(0.93);
+}
+
+.tth-pick-turn > :last-child svg {
+  transform: scaleX(-1);
+}
+
+.tth-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 10px 10px 14px;
+  animation: tth-lift 0.45s var(--tt-ease);
+}
+
+.tth-pick-row > div {
+  display: flex;
+  gap: 12px;
+}
+
+.tth-pick-row > div > button {
+  overflow: hidden;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  border-radius: 9px;
+}
+
+.tth-pick-row > div > button[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 3px var(--tt-paper),
+    0 0 0 6px var(--tt-sign);
+}
+
+.tth-pick-row > div > [data-taken] {
+  background: var(--tt-line);
+}
+
+.tth-pick-row [data-taken] .tth-pawn {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+.tth-pick-row .tth-pawn {
+  width: 100%;
+}
+
+/* One width, whatever it says. */
+.tth-pick-row .tth-big {
+  flex: none;
+  width: 200px;
+}
+
+/* Then it says who has this one: news, not a dimmed label. */
+.tth-pick-row .tth-big[aria-disabled] {
+  padding-inline: 10px;
+  color: var(--tt-ink);
+  font-size: 20px;
+}
+
+.tth-pick-row .tth-button-label {
+  gap: 5px;
+  max-width: 100%;
+}
+
+.tth-pick-row .tth-button-label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A big window shows a big figure: what stands around it keeps up. */
+@media (min-width: 1600px) and (min-height: 900px) {
+  .tth-pick .tth-pick-turn > button {
+    width: 88px;
+    height: 88px;
+  }
+
+  .tth-pick-turn svg {
+    width: 46px;
+    height: 46px;
+  }
+
+  .tth-pick-row > div > button {
+    width: 68px;
+    height: 68px;
+    border-radius: 11px;
+  }
+
+  .tth-pick-row .tth-big {
+    width: 240px;
+    min-height: 60px;
+    font-size: 26px;
+  }
+
+  .tth-pick-row .tth-big[aria-disabled] {
+    font-size: 23px;
+  }
+}
+
+.tth-modes,
+.tth-counts {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 6px;
+}
+
+.tth-choice {
+  display: grid;
+  align-content: center;
+  min-height: 44px;
+  padding: 8px 13px;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--tt-line);
+  text-align: left;
+  transition: background-color 0.15s;
+}
+
+.tth-counts .tth-choice {
+  text-align: center;
+}
+
+.tth-choice b {
+  font: 700 19px/1.2 var(--tt-display);
+}
+
+.tth-choice span {
+  font-size: 14px;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.tth-choice:hover {
+  background: var(--tt-paper-2);
+}
+
+.tth-choice[aria-pressed="true"] {
+  background: var(--tt-sign);
+  color: #fff;
+  box-shadow: none;
+}
+
+.tth-choice[aria-disabled]:not([aria-pressed="true"]) {
+  background: var(--tt-paper-2);
+  color: var(--tt-ink-2);
+  cursor: default;
+}
+
+.tth-lobby-fact {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+
+.tth-lobby-fact b {
+  font: 700 19px/1.2 var(--tt-display);
+}
+
+.tth-lobby-main > footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 12px 8px;
+}
+
+.tth-lobby-main > footer > p {
+  flex: 1;
+  font-size: 16px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.tth-lobby-main > footer .tth-big {
+  flex: 1;
+}
+
+.tth-lobby-main > footer [data-tone="quiet"] {
+  padding: 4px 12px;
+  font-size: 16px;
+}
+
+.tth-rules {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 6px 14px;
+}
+
+.tth-howto {
+  width: 380px;
+  animation: tth-lift 0.35s var(--tt-ease);
+}
+
+.tth-rules ul {
+  display: grid;
+  gap: 11px;
+  padding: 2px 18px 0 34px;
+  font-size: 16px;
+}
+
+.tth-rules li {
+  list-style: disc;
+  text-wrap: pretty;
+}
+
+.tth-rules li::marker {
+  color: var(--tt-sign);
+}
+
+/* ---- Narrow windows ---- */
+
+/* Beside the wide auction panel there is no room for the two buttons in a row. */
+@media (max-width: 1439px) {
+  .tth-corner {
+    flex-direction: column;
+    align-items: stretch;
+    width: 212px;
+  }
+
+  .tth-panel {
+    max-height: calc(100% - 212px);
+  }
+
+  /* The wide auction panel reaches under this column. */
+  .tt-root:has(.tth-auction) .tth-panel {
+    max-height: calc(100% - 268px);
+  }
+}
+
+@media (max-width: 1279px) {
+  .tth-dock,
+  .tth-auction {
+    max-width: calc(100% - 472px);
+  }
+
+  .tth-feed {
+    width: 212px;
+  }
+
+  .tth-seats {
+    gap: 4px;
+  }
+
+  .tth-round {
+    padding: 0 10px;
+  }
+
+  .tth-round > b {
+    font-size: 16px;
+  }
+
+  .tth-seat > i {
+    width: 28px;
+  }
+
+  .tth-seat-text {
+    padding: 0 3px 0 5px;
+  }
+
+  .tth-seat-text > b {
+    font-size: 17px;
+  }
+
+  .tth-seat-tag {
+    padding: 2px 5px;
+    font-size: 11.5px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .tth-bar {
+    max-width: calc(100% - 276px);
+  }
+
+  .tth-dock,
+  .tth-auction {
+    min-width: 0;
+    max-width: calc(100% - 320px);
+  }
+
+  .tth-corner {
+    width: 136px;
+  }
+
+  .tth-corner .tth-button {
+    gap: 6px;
+    padding: 4px 8px;
+    font-size: 14px;
+    line-height: 1.15;
+    text-align: left;
+  }
+
+  .tth-corner .tth-button-label {
+    gap: 6px;
+    white-space: normal;
+  }
+
+  .tth-corner .tth-button-label > :is(svg, b) {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  /* What the widest dock leaves on its left. */
+  .tth-feed {
+    width: 142px;
+  }
+
+  .tth-feed:not([data-open]) li:nth-last-child(n + 3) {
+    display: none;
+  }
+
+  .tth-ask-pending {
+    padding: 4px 8px;
+    font-size: 13px;
+    line-height: 1.2;
+  }
+
+  .tth-ask-pending svg {
+    flex: none;
+  }
+
+  .tth-auction-bid > span {
+    max-width: 110px;
+  }
+}
+
+/* The figure above its name and money. */
+@media (max-width: 860px) {
+  /* The bar ends where the side panel begins. */
+  .tth-bar {
+    max-width: calc(100% - 288px);
+  }
+
+  .tth-panel {
+    width: 260px;
+  }
+
+  .tth-seat {
+    flex-direction: column;
+    height: 64px;
+  }
+
+  .tth-seat > i {
+    width: 100%;
+    height: 28px;
+    border-radius: 9px 9px 0 0;
+  }
+
+  .tth-place {
+    gap: 6px;
+    padding: 0 4px;
+  }
+
+  .tth-place .tth-plate {
+    width: 40px;
+    padding-right: 3px;
+    gap: 3px;
+  }
+
+  .tth-quick {
+    width: 70px;
+  }
+
+  .tth-seat .tth-pawn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .tth-seat-text {
+    padding: 0 3px;
+    text-align: center;
+  }
+
+  .tth-seat-text > span {
+    font-size: 12px;
+  }
+
+  .tth-seat-text > b {
+    font-size: 14px;
+  }
+
+  .tth-seat-tag {
+    padding-inline: 3px;
+  }
+
+  .tth-seat-tag > :first-child {
+    display: none;
+  }
+
+  .tth-seat-tag > :last-child {
+    display: inline;
+  }
+
+  .tth-lobby-main {
+    width: 400px;
+  }
+}
+
+@media (max-height: 640px) {
+  .tth-panel {
+    top: 66px;
+    max-height: calc(100% - 192px);
+  }
+
+  .tth-hud .tth-dock,
+  .tth-hud .tth-auction {
+    gap: 5px;
+    padding-block: 9px;
+  }
+
+  .tth-reveal {
+    place-items: end center;
+    padding-bottom: 8px;
+  }
+
+  .tth-flip {
+    height: 344px;
+  }
+
+  .tth-lobby > .tth-howto {
+    max-height: calc(100% - 56px);
+    margin-top: 56px;
+  }
+
+  .tth-lobby {
+    padding-block: 8px;
+  }
+
+  .tth-lobby-main > header {
+    padding: 10px 22px;
+  }
+
+  .tth-lobby-main h1 {
+    font-size: 28px;
+  }
+
+  .tth-lobby-main > header p {
+    display: none;
+  }
+
+  .tth-lobby-main > footer {
+    padding: 6px 12px 2px;
+  }
+
+  .tth-lobby-main h2 {
+    margin: 6px 0 3px;
+  }
+
+  .tth-pick {
+    padding-bottom: 10px;
+  }
+
+  .tth-pick .tth-pick-turn > button {
+    width: 58px;
+    height: 58px;
+  }
+
+  .tth-pick-row > div > button {
+    width: 46px;
+    height: 46px;
+  }
+
+  .tth-lobby-seats {
+    gap: 4px 6px;
+  }
+
+  .tth-lobby-seats li {
+    height: 37px;
+  }
+
+  .tth-choice {
+    padding-block: 4px;
+  }
+
+  .tth-lobby-size {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 6px;
+  }
+
+  .tth-lobby-size > .tth-counts {
+    flex: 1;
+  }
+
+  .tth-card {
+    padding: 7px;
+  }
+
+  .tth-card > .tth-scroll {
+    padding-bottom: 5px;
+  }
+
+  .tth-card-region .tth-plate {
+    font-size: 16px;
+  }
+
+  .tt-root:has(.tth-auction) .tth-panel {
+    max-height: calc(100% - 246px);
+  }
+
+  /* The debt's dock is one line taller. */
+  .tth-hud:has(.tth-quick[data-tone="main"]) .tth-panel {
+    max-height: calc(100% - 218px);
+  }
+
+  .tth-card-head {
+    min-height: 36px;
+  }
+
+  .tth-card-head h2 {
+    font-size: 24px;
+  }
+
+  .tth-card-owner {
+    min-height: 24px;
+    margin-top: 2px;
+  }
+
+  .tth-rent {
+    margin-top: 2px;
+    padding: 2px 0;
+  }
+
+  .tth-rent > div {
+    min-height: 20px;
+  }
+
+  .tth-rent dd {
+    font-size: 16px;
+  }
+
+  /* Nothing to decide on a card that shows by itself but the rents. */
+  .tth-dock ~ .tth-card .tth-rent ~ .tth-card-note:last-child {
+    display: none;
+  }
+
+  /* The auction panel names the place already. */
+  .tth-auction ~ .tth-card :is(.tth-card-head, .tth-card-region, .tth-card-note) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tth-hud *,
+  .tth-lobby,
+  .tth-lobby * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

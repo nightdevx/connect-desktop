@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react";
 import { create } from "zustand";
 import { isTableOpen, type MinigameTable, type MultiplayerGameId } from "@shared/minigames";
 import { multiplayerService } from "./multiplayer-service";
+import { listTablesInto, onTablesReconnect, putTable } from "./table-sync";
 
 export type GameActivityRole = "playing" | "watching";
 
@@ -23,7 +24,7 @@ interface GameActivityState {
   disabledGames: string[];
   ready: boolean;
   applyTable: (tableId: string, table: MinigameTable | null) => void;
-  reset: (tables: MinigameTable[], disabledGames: string[]) => void;
+  reset: (tables: MinigameTable[], disabledGames: string[], askedAt: number) => void;
 }
 
 const useGameActivityStore = create<GameActivityState>((set) => ({
@@ -31,21 +32,13 @@ const useGameActivityStore = create<GameActivityState>((set) => ({
   disabledGames: [],
   ready: false,
   applyTable: (tableId, table) =>
-    set((state) => {
-      const next = new Map(state.tables);
-      if (table) {
-        next.set(table.id, table);
-      } else {
-        next.delete(tableId);
-      }
-      return { tables: next };
-    }),
-  reset: (tables, disabledGames) =>
-    set({
-      tables: new Map(tables.map((table) => [table.id, table])),
+    set((state) => ({ tables: putTable(state.tables, tableId, table) })),
+  reset: (tables, disabledGames, askedAt) =>
+    set((state) => ({
+      tables: listTablesInto(state.tables, tables, askedAt),
       disabledGames,
       ready: true,
-    }),
+    })),
 }));
 
 export function useGameActivitySync(enabled: boolean): void {
@@ -59,12 +52,17 @@ export function useGameActivitySync(enabled: boolean): void {
 
     let cancelled = false;
 
-    void multiplayerService.listTables().then((result) => {
-      if (cancelled || !result.ok) {
-        return;
-      }
-      reset(result.data?.tables ?? [], result.data?.disabledGames ?? []);
-    });
+    const read = (): void => {
+      const askedAt = performance.now();
+      void multiplayerService.listTables().then((result) => {
+        if (cancelled || !result.ok) {
+          return;
+        }
+        reset(result.data?.tables ?? [], result.data?.disabledGames ?? [], askedAt);
+      });
+    };
+    read();
+    const unsubscribeReconnect = onTablesReconnect(read);
 
     const unsubscribe = multiplayerService.onLobbyStreamEvent((event) => {
       if (event.type !== "minigame-table") {
@@ -76,6 +74,7 @@ export function useGameActivitySync(enabled: boolean): void {
     return () => {
       cancelled = true;
       unsubscribe();
+      unsubscribeReconnect();
     };
   }, [enabled, applyTable, reset]);
 }
