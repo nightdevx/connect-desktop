@@ -95,6 +95,7 @@ const main = async () => {
     const { createPlayback, applyEvent } = await bundle("src/renderer/src/features/turkiye/playback.ts");
     const { arrivalOf, canBuild, canMortgage, canSell, cashAction, fitPlaces, heldOfKind, helpNeeded, ownsRegion, pilesOf, placesOf } =
       await bundle("src/renderer/src/features/turkiye/hud/helpers.ts");
+    const { arrivalCost } = await bundle("src/renderer/src/features/turkiye/hud/arrival.ts");
     const { listTablesInto, putTable } = await bundle("src/renderer/src/features/minigames/table-sync.ts");
 
     // --- the rules copy ------------------------------------------------------
@@ -346,6 +347,43 @@ const main = async () => {
       late.seats[1].pos = 12;
       assert.deepEqual(arrivalOf(late, 1), { seat: 1, tile: 12 }, "a board without its events");
       assert.equal(arrivalOf(late, 7), null);
+    }
+
+    // --- what the arrival cost, whatever happens to the place afterwards --------
+    {
+      const [kars, van] = TURKIYE_RULES.tiles.filter(({ region }) => region === "dogu").map(({ id }) => id);
+      const festival = TURKIYE_RULES.tiles.find(({ corner }) => corner === "festival").id;
+      const come = (tile) => [event(1, "turn"), event(2, "roll"), event(3, "move", { tile })];
+      const says = (after, { owner = 1, viewer = 0, tile = kars, ...more } = {}) => {
+        const now = board([...come(tile), ...after], more);
+        now.tiles[tile] = { owner, level: 0, mortgaged: false };
+        return arrivalCost(now, viewer, tile, 0);
+      };
+      const rent = TURKIYE_RULES.tiles[kars].rent[0];
+      const bare = { big: `₺${rent}`, small: "Kira ödersin" };
+      assert.deepEqual(says([]), bare, "the rent that is about to be paid");
+      assert.deepEqual(says([event(4, "rent", { other: 1, tile: kars, amount: rent }), event(5, "turn", { seat: 1 })]), bare);
+      assert.deepEqual(says([event(4, "debt", { other: 1, tile: kars, amount: rent }), event(5, "sell", { tile: van })]), bare);
+
+      const sold = [event(4, "auctionStart", { seat: -1, tile: kars }), event(5, "auctionEnd", { seat: 1, tile: kars, amount: 70 })];
+      for (const viewer of [-1, 0, 1, 2]) {
+        const { big, small } = says(sold, { viewer });
+        assert.equal(big, "Kira yok", "nobody pays rent for a place that was sold after they came");
+        assert.equal(small, viewer === 1 ? "Senin yerin" : "Sahibi var");
+      }
+      const elsewhere = [event(4, "auctionEnd", { seat: 1, tile: van, amount: 70 })];
+      assert.deepEqual(says(elsewhere), bare, "another place's auction changes nothing");
+      const given = [event(4, "tradeOpen", { seat: -1 }), event(5, "trade", { seat: 0, other: 1 })];
+      assert.equal(says(given).big, "Kira yok", "given away in a trade after coming to it");
+      assert.equal(says([event(4, "turn", { seat: 1 })]).big, "Kira yok", "redeemed on the next turn");
+      const paid = [event(4, "rent", { other: 1, tile: kars, amount: rent }), event(5, "tradeOpen", { seat: -1 })];
+      assert.equal(says(paid, { owner: 2, viewer: 2 }).small, "Kira", "the rent went to whoever owned it then");
+      assert.equal(says(paid, { owner: 2, viewer: 1 }).small, "Kira alırsın");
+
+      const pot = (after, amount) => says(after, { owner: -1, tile: festival, pot: amount }).big;
+      assert.equal(pot([], 80), "+₺80");
+      assert.equal(pot([event(4, "pot", { tile: festival, amount: 80 })], 0), "+₺80");
+      assert.equal(pot([event(4, "turn", { seat: 1 }), event(5, "free", { seat: 1, amount: 50 })], 50), "Kasa boş");
     }
 
     // --- my places fit into their corner ---------------------------------------
