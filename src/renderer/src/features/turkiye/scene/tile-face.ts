@@ -152,7 +152,7 @@ function drawPlace(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, state: Tu
   const accent = tile.kind === "transport" ? "#9fd6f7" : "#c6e26a";
   g.save();
   g.beginPath();
-  g.roundRect(-0.505, -0.505, 1.01, 0.535, 0.05);
+  g.roundRect(-0.505, -0.505, 1.01, 0.485, 0.05);
   g.clip();
   GROUNDS[tile.prop](g);
   if (state.mortgaged) {
@@ -162,20 +162,13 @@ function drawPlace(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, state: Tu
   g.strokeStyle = state.mortgaged ? "#8d9498" : accent;
   g.lineWidth = 0.018;
   g.beginPath();
-  g.roundRect(-0.505, -0.505, 1.01, 0.535, 0.05);
+  g.roundRect(-0.505, -0.505, 1.01, 0.485, 0.05);
   g.stroke();
-  const lines = tile.name.length > 10 ? tile.name.split(" ") : [tile.name];
-  const two = lines.length > 1;
-  const taken = state.owner >= 0;
   g.fillStyle = state.mortgaged ? "#d3d8da" : "#ffffff";
-  lines.forEach((line, i) => {
-    // The last line makes room for the owner's medal.
-    const beside = taken && i === 1;
-    writeLine(g, line, beside ? 0.13 : 0, (two ? 0.12 : taken ? 0.17 : 0.18) + i * 0.17, beside ? 0.72 : 1, two ? 0.215 : 0.27, STRETCH);
-  });
-  if (!taken) {
+  writeLine(g, tile.name, 0, state.owner < 0 ? 0.165 : 0.13, state.owner < 0 ? 1.06 : 0.95, state.owner < 0 ? 0.28 : 0.25, STRETCH);
+  if (state.owner < 0) {
     g.fillStyle = accent;
-    writeLine(g, `₺${tile.price}`, 0, two ? 0.47 : 0.425, 1, two ? 0.2 : 0.26, STRETCH);
+    writeLine(g, `₺${tile.price}`, 0, 0.42, 1, 0.26, STRETCH);
   }
 }
 
@@ -202,7 +195,7 @@ function drawCity(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, state: Tur
     g.globalAlpha = 1;
   }
   g.fillStyle = mortgaged ? "#515a60" : INK;
-  writeLine(g, tile.name, 0, taken ? 0 : -0.01, taken ? 0.98 : 1.08, 0.33, STRETCH);
+  writeLine(g, tile.name, 0, taken ? 0 : -0.01, taken ? 0.93 : 1.06, 0.33, STRETCH);
   if (!taken) {
     g.fillStyle = mix(color, INK, 0.45);
     writeLine(g, `₺${tile.price}`, 0, 0.34, 1, 0.3, STRETCH);
@@ -248,7 +241,7 @@ export function drawMedal(color: string, picture: ImageBitmap | null): HTMLCanva
   g.fillStyle = mix(color, "#ffffff", 0.62);
   g.fillRect(0, 0, 192, 192);
   if (picture !== null) {
-    g.drawImage(picture, 10, 14, 172, 172);
+    g.drawImage(picture, -4, 6, 200, 200);
   }
   return canvas;
 }

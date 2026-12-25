@@ -14,19 +14,20 @@ function house(kit: Kit, at: Place, size: number): void {
   kit.roof(0.19 * size, 0.114 * size, 0.15 * size, PALETTE.roof, { ...at, y: y - 0.002 });
 }
 
+/** Low, because on the sides of the board another place lies right behind it. */
 function hotel(kit: Kit, w: number): void {
-  kit.box(w, 0.25, 0.2, WALL);
+  kit.box(w, 0.18, 0.2, WALL);
   // Windows in rows, or the block reads as a pile of books from above.
   const windows = Math.round(w / 0.085);
   for (let floor = 0; floor < 2; floor += 1) {
     for (let i = 0; i < windows; i += 1) {
       const x = ((i + 0.5) / windows - 0.5) * (w - 0.03);
-      kit.box(0.045, 0.05, 0.206, "#5d93b3", { x, y: 0.055 + floor * 0.095 });
+      kit.box(0.045, 0.045, 0.206, "#5d93b3", { x, y: 0.03 + floor * 0.075 });
     }
   }
-  kit.box(w + 0.04, 0.03, 0.24, PALETTE.roof, { y: 0.25 });
-  kit.box(w * 0.55, 0.06, 0.12, WALL, { y: 0.28, z: -0.02 });
-  kit.roof(0.16, 0.08, w * 0.55 + 0.04, PALETTE.roof, { y: 0.34, z: -0.02, ry: Math.PI / 2 });
+  kit.box(w + 0.04, 0.025, 0.24, PALETTE.roof, { y: 0.18 });
+  kit.box(w * 0.55, 0.045, 0.12, WALL, { y: 0.205, z: -0.02 });
+  kit.roof(0.16, 0.065, w * 0.55 + 0.04, PALETTE.roof, { y: 0.25, z: -0.02, ry: Math.PI / 2 });
 }
 
 /** Buildings for a level: side by side along the strip. */

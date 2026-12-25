@@ -78,14 +78,14 @@ function frameOf(w: number, d: number, bar: number, height: number, foot = bar, 
   const shape = rounded(new Shape(), -w / 2, w / 2, -d / 2, d / 2, corner);
   shape.holes.push(rounded(new Path(), -w / 2 + bar, w / 2 - bar, -d / 2 + foot, d / 2 - bar, 0.03));
   return new ExtrudeGeometry(shape, {
-    depth: height - soft, bevelSize: soft, bevelOffset: -soft, bevelThickness: soft, bevelSegments: 3, curveSegments: 6,
+    depth: height - soft, bevelSize: soft, bevelOffset: -soft, bevelThickness: soft, bevelSegments: 3, curveSegments: 10,
   }).rotateX(-Math.PI / 2);
 }
 
 /** How far a medal leans towards the viewer, and where its middle is on the square. */
-const LEAN = 0.3;
-const MEDAL = { r: 0.175, y: 0.11, z: CELL / 2 - 0.15 };
-/** Beside the middle where a name needs the room, and to let in the word on a mortgaged place. */
+const LEAN = 0.2;
+const MEDAL = { r: 0.172, y: 0.09, z: CELL / 2 - 0.128 };
+/** On a mortgaged place it makes room for the word. */
 const ASIDE = -0.4;
 
 export class BoardView {
@@ -96,7 +96,7 @@ export class BoardView {
   private readonly houses = [1, 2, 3, 4, 5].map(buildings);
   private readonly frames = [0, ASIDE].map((x) => new Kit()
     .add(frameOf(SLAB, SLAB, BAR, 0.065, FOOT), "#ffffff")
-    .add(new CylinderGeometry(MEDAL.r, MEDAL.r, 0.16, 32).translate(0, -0.08, 0), "#ffffff", { x, y: MEDAL.y, z: MEDAL.z, rx: LEAN })
+    .add(new CylinderGeometry(MEDAL.r, MEDAL.r, 0.07, 32).translate(0, -0.035, 0), "#ffffff", { x, y: MEDAL.y, z: MEDAL.z, rx: LEAN })
     .build());
   private readonly disc = new CircleGeometry(MEDAL.r - 0.012, 32).rotateX(-Math.PI / 2);
   /** By seat: the portrait of whoever plays there. */
@@ -211,14 +211,13 @@ export class BoardView {
     }));
   }
 
-  private claim({ x, z }: TileView, { owner, mortgaged }: TurkiyeTile, city: boolean): Mesh {
-    const aside = mortgaged || !city;
-    const frame = new Mesh(this.frames[aside ? 1 : 0], this.shared.seats[owner]);
+  private claim({ x, z }: TileView, { owner, mortgaged }: TurkiyeTile): Mesh {
+    const frame = new Mesh(this.frames[mortgaged ? 1 : 0], this.shared.seats[owner]);
     frame.position.set(x, TILE_TOP, z);
     frame.castShadow = true;
     frame.receiveShadow = true;
     const medal = new Mesh(this.disc, this.medals[owner]);
-    medal.position.set(aside ? ASIDE : 0, MEDAL.y + 0.002, MEDAL.z + 0.001);
+    medal.position.set(mortgaged ? ASIDE : 0, MEDAL.y + 0.002, MEDAL.z + 0.001);
     medal.rotation.x = LEAN;
     frame.add(medal);
     if (mortgaged) {
@@ -246,7 +245,7 @@ export class BoardView {
       view.frame?.removeFromParent();
       view.frame = null;
       if (next.owner >= 0) {
-        view.frame = this.claim(view, next, TURKIYE_RULES.tiles[id].kind === "city");
+        view.frame = this.claim(view, next);
         this.group.add(view.frame);
         changed.push(view.frame);
       }
