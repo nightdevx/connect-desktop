@@ -384,7 +384,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                               {state.level === 5 ? "otel" : `${state.level} ev`}
                             </small>
                           )}
-                          {chosen.includes(tile) && <CheckOutlined className="tt-tick" aria-hidden />}
+                          {chosen.includes(tile) && <CheckOutlined aria-hidden />}
                         </button>
                         {cashIn && (
                           <button
