@@ -167,7 +167,11 @@ export function TurkiyeShell({
   // --- the characters --------------------------------------------------------
   const ownFigure = useOwnFigure();
   // One this version does not know plays as the first.
-  const pawnKey = table?.turkiye?.seats.map(({ pawn }) => (TURKIYE_PAWNS[pawn] ? pawn : 0)).join() ?? "";
+  // The board of a table that is only watched comes a moment after the table.
+  const pawnKey =
+    (table?.turkiye?.seats ?? table?.players)
+      ?.map(({ pawn = 0 }) => (TURKIYE_PAWNS[pawn] ? pawn : 0))
+      .join() ?? "";
   const pawns = useMemo(() => (pawnKey ? pawnKey.split(",").map(Number) : []), [pawnKey]);
   const held = pawns[mySeat] ?? 0;
   const waiting = table ? !table.started : false;

@@ -296,7 +296,7 @@
   background: var(--tt-paper);
   color: var(--tt-ink);
   box-shadow: var(--tt-shadow);
-  font: 600 12.500px/1.1 var(--tt-text);
+  font: 600 11px/1.1 var(--tt-text);
   cursor: pointer;
   transition: background-color 0.15s;
 }
