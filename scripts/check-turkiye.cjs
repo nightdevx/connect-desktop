@@ -439,6 +439,58 @@ const main = async () => {
       }
     }
 
+    // --- "auto" quality: down when frames are late, and up again ---------------
+    {
+      const { Pace } = await bundle("src/renderer/src/features/turkiye/scene/motion.ts");
+      /** Draws for `seconds`; `cost(step)` is what a frame takes. Returns [when, step] of every change. */
+      const draw = (pace, seconds, cost, moving = true) => {
+        const changes = [];
+        for (let ms = 0; ms < seconds * 1000; ) {
+          const gap = cost(pace.step, ms);
+          ms += gap;
+          if (pace.frame(gap, moving)) changes.push([ms / 1000, pace.step]);
+        }
+        return changes;
+      };
+      const slow = draw(new Pace("auto"), 60, () => 60);
+      assert.deepEqual(slow.map(([, step]) => step), [1, 2], "a slow computer gives up both steps and stays there");
+      assert.ok(slow[0][0] > 2 && slow[0][0] < 5, `helped after ${slow[0][0]} s`);
+
+      const busy = new Pace("auto");
+      assert.deepEqual(draw(busy, 1.9, () => 90), [], "the first moments do not count");
+      assert.deepEqual(draw(busy, 30, () => 17), []);
+      draw(busy, 6, () => 50);
+      assert.equal(busy.step, 2);
+      const back = draw(busy, 40, () => 17);
+      assert.deepEqual(back.map(([, step]) => step), [1, 0], "a passing load leaves nothing behind");
+      assert.ok(back[1][0] < 26, `sharp again after ${back[1][0]} s`);
+      draw(busy, 600, () => 17);
+      draw(busy, 2.2, () => 50);
+      assert.ok(draw(busy, 60, () => 17)[0][0] < 14, "an hour later the wait is short again");
+
+      // Too slow for full pixels, fine without them.
+      const tries = draw(new Pace("auto"), 3600, (step) => (step === 0 ? 40 : 17)).filter(([, step]) => step === 0);
+      assert.ok(tries.length >= 3 && tries.length <= 8, `${tries.length} tries in an hour`);
+      tries.slice(1, 4).forEach(([at], i) => assert.ok(at - tries[i][0] > 10 * 4 ** (i + 1), "each wait is longer"));
+      // The same computer at a table where something moves for 3 s in every 15.
+      const table = new Pace("auto");
+      let ups = 0;
+      for (let i = 0; i < 240; i += 1) {
+        ups += draw(table, 12, () => 34, false).filter(([, step]) => step === 0).length;
+        draw(table, 3, (step) => (step === 0 ? 40 : 17));
+      }
+      assert.ok(ups <= 8, `${ups} tries in an hour of play`);
+
+      for (const [quality, step] of [["high", 0], ["low", 2]]) {
+        const fixed = new Pace(quality);
+        assert.deepEqual([draw(fixed, 60, () => 90), draw(fixed, 60, () => 17), fixed.step], [[], [], step]);
+      }
+      const stalled = new Pace("auto");
+      draw(stalled, 5, () => 17);
+      assert.deepEqual(draw(stalled, 60, (_, ms) => (ms % 5 < 1 ? 900 : 17)), [], "a stalled app is no slow picture");
+      assert.deepEqual(draw(stalled, 60, () => 401), []);
+    }
+
     // --- the table list --------------------------------------------------------
     {
       const table = (rev) => ({ id: "t", rev });
@@ -459,7 +511,7 @@ const main = async () => {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 
-  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, line-up, character screen, table list)");
+  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, line-up, character screen, picture quality, table list)");
 };
 
 main().catch((error) => {

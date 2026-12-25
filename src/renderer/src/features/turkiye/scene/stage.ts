@@ -35,7 +35,7 @@ import { LandmarksView } from "./landmarks";
 import { TILE_COUNT, TILE_TOP, tileRect } from "./layout";
 import { MapView } from "./map";
 import { menuSlot } from "./menu";
-import { Timeline, steady } from "./motion";
+import { Pace, Timeline, steady } from "./motion";
 import { CARD_SIZE, CoinsView, ConfettiView, DecksView, DiceView, PawnsView } from "./pieces";
 import { canvas2d } from "./palette";
 
@@ -85,10 +85,7 @@ export class TurkiyeStage implements TurkiyeScene {
 
   /** What enamel, dice and water mirror: a plain studio. */
   private reflections: WebGLRenderTarget | null = null;
-  private quality: SceneQuality;
-  /** 0 full, 1 plain pixels, 2 no shadows either. */
-  private step = 0;
-  private slow = { ms: 0, budget: 0 };
+  private pace: Pace;
   private raf = 0;
   private last = 0;
   private seconds = 0;
@@ -108,7 +105,7 @@ export class TurkiyeStage implements TurkiyeScene {
   public constructor(private readonly options: TurkiyeSceneOptions, load: LoadFigures | null = loadFigures) {
     const { canvas, quality } = options;
     window.clearTimeout(closing.get(canvas));
-    this.quality = quality;
+    this.pace = new Pace(quality);
     this.renderer = new WebGLRenderer({
       canvas,
       antialias: quality !== "low",
@@ -145,9 +142,12 @@ export class TurkiyeStage implements TurkiyeScene {
     });
 
     canvas.style.touchAction = "none";
-    this.observer = new ResizeObserver(() => this.resize());
+    this.observer = new ResizeObserver(() => {
+      this.resize();
+      this.redraw();
+    });
     this.observer.observe(canvas.parentElement ?? canvas);
-    this.applyQuality();
+    this.applyPace();
     this.rig.cut();
     this.listen();
     this.wake();
@@ -293,8 +293,9 @@ export class TurkiyeStage implements TurkiyeScene {
   }
 
   public setQuality(quality: SceneQuality): void {
-    this.quality = quality;
-    this.applyQuality();
+    this.pace = new Pace(quality);
+    this.applyPace();
+    this.redraw();
   }
 
   public setActive(active: boolean): void {
@@ -544,19 +545,21 @@ export class TurkiyeStage implements TurkiyeScene {
     this.last = 0;
   }
 
-  private applyQuality(): void {
-    this.step = this.quality === "low" ? 2 : 0;
-    this.applyStep();
-  }
-
   private get sharpness(): number {
-    return this.step === 0 ? Math.min(window.devicePixelRatio, 2) : 1;
+    return this.pace.step === 0 ? Math.min(window.devicePixelRatio, 2) : 1;
   }
 
-  private applyStep(): void {
-    this.sun.castShadow = this.step < 2;
-    this.slow = { ms: 0, budget: 0 };
+  private applyPace(): void {
+    this.sun.castShadow = this.pace.step < 2;
     this.resize();
+  }
+
+  /** A canvas is empty after its size was set: outside of `frame` the picture has
+   *  to come back at once, or the background shows through until the next frame. */
+  private redraw(): void {
+    if (this.frames > 0 && !this.disposed) {
+      this.renderer.render(this.scene, this.rig.camera);
+    }
   }
 
   private resize(): void {
@@ -604,7 +607,9 @@ export class TurkiyeStage implements TurkiyeScene {
     if (this.renderer.getPixelRatio() !== this.sharpness) {
       this.resize();
     }
-    this.measure(gap, moving);
+    if (this.pace.frame(gap, moving)) {
+      this.applyPace();
+    }
     const dt = Math.min(0.1, gap / 1000);
     this.seconds += dt;
 
@@ -636,25 +641,6 @@ export class TurkiyeStage implements TurkiyeScene {
       this.wake();
     } else {
       this.last = 0;
-    }
-  }
-
-  /** "auto" gives up detail when frames have been late for two seconds. */
-  private measure(gap: number, moving: boolean): void {
-    // A gap this long is a stall of the whole app, not the cost of a frame.
-    if (this.quality !== "auto" || this.step === 2 || gap > 400) {
-      return;
-    }
-    this.slow.ms += gap;
-    this.slow.budget += moving ? 17 : 34;
-    if (this.slow.ms < 2000) {
-      return;
-    }
-    const late = this.slow.ms > this.slow.budget * 1.5;
-    this.slow = { ms: 0, budget: 0 };
-    if (late) {
-      this.step += 1;
-      this.applyStep();
     }
   }
 }
