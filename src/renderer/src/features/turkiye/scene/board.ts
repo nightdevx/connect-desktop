@@ -1,27 +1,34 @@
-// The board itself: its enamel base, 36 tiles, owner bands and buildings.
+// The board itself: its enamel base, 36 squares, whose they are, and what is built.
 import {
   type BufferGeometry,
   CanvasTexture,
-  Color,
+  CircleGeometry,
+  CylinderGeometry,
+  ExtrudeGeometry,
   Group,
   type Material,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  Path,
   PlaneGeometry,
   SRGBColorSpace,
+  Shape,
   type Texture,
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { TURKIYE_PAWNS, type TurkiyeTile } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
+import { asText } from "../as-text";
+import { pawnLook } from "../hud/seat-pawns";
 import { Kit } from "./kit";
-import { TILE_COUNT, TILE_DEPTH, TILE_TOP, inward, tileRect, type TileRect } from "./layout";
+import { BASE_D, BASE_W, CELL, LIP, TILE_COUNT, TILE_TOP, tileRect } from "./layout";
 import { CORNER_PIECES, buildings } from "./models";
 import { PALETTE, canvas2d, writeLine } from "./palette";
-import { BAND, STRIP, drawTile, tileColor } from "./tile-face";
+import { BAR, FACE, FOOT, STRIP, drawMedal, drawPledge, drawTile, tileColor } from "./tile-face";
 
-const GAP = 0.03;
+/** A square with the joint around it left out. */
+const SLAB = CELL - 0.03;
 
 export function canvasTexture(canvas: HTMLCanvasElement, anisotropy = 1): Texture {
   const texture = new CanvasTexture(canvas);
@@ -47,92 +54,109 @@ export function sharedMaterials(anisotropy: number): Shared {
 }
 
 interface TileView {
-  rect: TileRect;
+  x: number;
+  z: number;
   face: Mesh<PlaneGeometry, MeshStandardMaterial>;
-  band: Mesh | null;
+  /** The owner's frame with their medal on it. */
+  frame: Mesh | null;
   houses: Mesh | null;
   state: TurkiyeTile;
 }
 
 const FREE: TurkiyeTile = { owner: -1, level: 0, mortgaged: false };
 
-/** A frame that lies on a tile: hover, highlight. */
-function outline(rect: TileRect): BufferGeometry {
-  const bar = 0.075;
-  const y = TILE_TOP - 0.02;
-  const w = rect.w + 0.02;
-  const d = rect.d + 0.02;
-  return new Kit()
-    .box(w, 0.06, bar, "#ffffff", { y, z: (d - bar) / 2 })
-    .box(w, 0.06, bar, "#ffffff", { y, z: -(d - bar) / 2 })
-    .box(bar, 0.06, d, "#ffffff", { y, x: (w - bar) / 2 })
-    .box(bar, 0.06, d, "#ffffff", { y, x: -(w - bar) / 2 })
-    .build();
+function rounded<T extends Path>(path: T, left: number, right: number, near: number, far: number, r: number): T {
+  path.absarc(right - r, far - r, r, 0, Math.PI / 2);
+  path.absarc(left + r, far - r, r, Math.PI / 2, Math.PI);
+  path.absarc(left + r, near + r, r, Math.PI, Math.PI * 1.5);
+  path.absarc(right - r, near + r, r, Math.PI * 1.5, Math.PI * 2);
+  return path;
 }
+
+/** A frame that lies flat; `foot` is its bar on the viewer's side. */
+function frameOf(w: number, d: number, bar: number, height: number, foot = bar, corner = 0.05, soft = 0.012): BufferGeometry {
+  const shape = rounded(new Shape(), -w / 2, w / 2, -d / 2, d / 2, corner);
+  shape.holes.push(rounded(new Path(), -w / 2 + bar, w / 2 - bar, -d / 2 + foot, d / 2 - bar, 0.03));
+  return new ExtrudeGeometry(shape, {
+    depth: height - soft, bevelSize: soft, bevelOffset: -soft, bevelThickness: soft, bevelSegments: 3, curveSegments: 6,
+  }).rotateX(-Math.PI / 2);
+}
+
+/** How far a medal leans towards the viewer, and where its middle is on the square. */
+const LEAN = 0.3;
+const MEDAL = { r: 0.175, y: 0.11, z: CELL / 2 - 0.15 };
+/** Beside the middle where a name needs the room, and to let in the word on a mortgaged place. */
+const ASIDE = -0.4;
 
 export class BoardView {
   public readonly group = new Group();
   /** The arrow on the first corner. Whoever waits there for the start hides half of it. */
   public readonly arrow: Mesh;
   private readonly tiles: TileView[] = [];
-  private readonly rowHouses: BufferGeometry[];
-  private readonly columnHouses: BufferGeometry[];
-  private readonly bandAcross = new RoundedBoxGeometry(0.94, 0.09, BAND - 0.03, 2, 0.025);
-  private readonly bandAlong = new RoundedBoxGeometry(BAND - 0.03, 0.09, 0.98, 2, 0.025);
+  private readonly houses = [1, 2, 3, 4, 5].map(buildings);
+  private readonly frames = [0, ASIDE].map((x) => new Kit()
+    .add(frameOf(SLAB, SLAB, BAR, 0.065, FOOT), "#ffffff")
+    .add(new CylinderGeometry(MEDAL.r, MEDAL.r, 0.16, 32).translate(0, -0.08, 0), "#ffffff", { x, y: MEDAL.y, z: MEDAL.z, rx: LEAN })
+    .build());
+  private readonly disc = new CircleGeometry(MEDAL.r - 0.012, 32).rotateX(-Math.PI / 2);
+  /** By seat: the portrait of whoever plays there. */
+  private readonly medals = TURKIYE_PAWNS.map(() => new MeshStandardMaterial({ roughness: 0.6 }));
+  private readonly plate = new PlaneGeometry(0.62, 0.15).rotateX(-Math.PI / 2);
+  private readonly pledge: MeshStandardMaterial;
   private readonly outlines: Mesh<BufferGeometry, MeshBasicMaterial>[] = [];
   private hovered = -1;
   private marked = new Set<number>();
 
   public constructor(private readonly shared: Shared) {
-    this.rowHouses = [1, 2, 3, 4, 5].map((level) => buildings(level, "row"));
-    this.columnHouses = [1, 2, 3, 4, 5].map((level) => buildings(level, "column"));
-
-    const base = new Mesh(
-      new RoundedBoxGeometry(13.76, 0.5, 10.06, 4, 0.18),
+    this.pledge = new MeshStandardMaterial({ map: canvasTexture(drawPledge(), shared.anisotropy), roughness: 0.6 });
+    const tray = new Mesh(
+      frameOf(BASE_W, BASE_D, LIP - 0.02, TILE_TOP + 0.5, LIP - 0.02, 0.2, 0.05),
       new MeshStandardMaterial({ color: PALETTE.frame, roughness: 0.4 }),
     );
-    base.position.y = -0.25;
-    const rim = new Mesh(
-      new RoundedBoxGeometry(13.34, 0.05, 9.64, 2, 0.02),
+    tray.position.y = -0.5;
+    // Shows as a fine line of brass between the squares.
+    const floor = new Mesh(
+      new PlaneGeometry(BASE_W - LIP, BASE_D - LIP).rotateX(-Math.PI / 2),
       new MeshStandardMaterial({ color: PALETTE.rim, roughness: 0.4 }),
     );
-    rim.position.y = -0.005;
-    base.castShadow = true;
-    base.receiveShadow = true;
-    rim.receiveShadow = true;
-    this.group.add(base, rim, this.title());
+    floor.position.y = 0.02;
+    tray.castShadow = true;
+    tray.receiveShadow = true;
+    floor.receiveShadow = true;
+    this.group.add(tray, floor, this.title());
 
     const solids = new Kit();
     const arrow = new Kit();
+    const halo = frameOf(CELL + 0.1, CELL + 0.1, 0.075, 0.1);
     TURKIYE_RULES.tiles.forEach((rule, id) => {
-      const rect = tileRect(id);
+      const { x, z } = tileRect(id);
       solids.add(
-        new RoundedBoxGeometry(rect.w - GAP, TILE_TOP, rect.d - GAP, 2, 0.025),
-        rule.kind === "city" || rule.kind === "transport" || rule.kind === "utility"
-          ? PALETTE.card
-          : tileColor(rule),
-        { x: rect.x, y: TILE_TOP / 2, z: rect.z },
+        new RoundedBoxGeometry(SLAB, TILE_TOP, SLAB, 2, 0.025),
+        rule.kind === "city" ? PALETTE.card : tileColor(rule),
+        { x, y: TILE_TOP / 2, z },
       );
       if (rule.corner !== "") {
-        CORNER_PIECES[rule.corner](rule.corner === "start" ? arrow : solids, { x: rect.x, y: TILE_TOP, z: rect.z - 0.42 });
+        const piece = new Kit();
+        CORNER_PIECES[rule.corner](piece, {});
+        (rule.corner === "start" ? arrow : solids).join(piece, { x, y: TILE_TOP, z: z - 0.2, size: 0.84 });
       }
       const face = new Mesh(
-        new PlaneGeometry(rect.w - GAP - 0.03, rect.d - GAP - 0.03).rotateX(-Math.PI / 2),
+        new PlaneGeometry(FACE, FACE).rotateX(-Math.PI / 2),
         new MeshStandardMaterial({
-          map: canvasTexture(drawTile(rule, rect, false), shared.anisotropy),
+          map: canvasTexture(drawTile(rule, FREE), shared.anisotropy),
           roughness: 0.7,
         }),
       );
-      face.position.set(rect.x, TILE_TOP + 0.002, rect.z);
+      face.position.set(x, TILE_TOP + 0.002, z);
       face.receiveShadow = true;
       this.group.add(face);
-      this.tiles.push({ rect, face, band: null, houses: null, state: FREE });
+      this.tiles.push({ x, z, face, frame: null, houses: null, state: FREE });
 
-      const frame = new Mesh(outline(rect), new MeshBasicMaterial({ color: PALETTE.gold, toneMapped: false }));
-      frame.position.set(rect.x, 0, rect.z);
-      frame.visible = false;
-      this.outlines.push(frame);
-      this.group.add(frame);
+      const outline = new Mesh(halo, new MeshBasicMaterial({ color: PALETTE.gold, toneMapped: false }));
+      outline.position.set(x, TILE_TOP - 0.01, z);
+      outline.visible = false;
+      this.outlines.push(outline);
+      this.group.add(outline);
     });
     const solid = new Mesh(solids.build(), shared.paint);
     this.arrow = new Mesh(arrow.build(), shared.paint);
@@ -153,12 +177,56 @@ export class BoardView {
       new PlaneGeometry(2.6, 0.33),
       new MeshBasicMaterial({ map: canvasTexture(canvas, this.shared.anisotropy), transparent: true }),
     );
-    mesh.position.set(0, -0.215, 5.032);
+    mesh.position.set(0, -0.2, BASE_D / 2 + 0.002);
     return mesh;
   }
 
   public state(id: number): TurkiyeTile {
     return this.tiles[id]?.state ?? FREE;
+  }
+
+  /** Whose portrait is on the medals; resolves when the pictures are there. */
+  public async seat(pawns: readonly number[], mine: number): Promise<void> {
+    await Promise.all(pawns.map(async (pawn, seat) => {
+      const { color, portrait } = pawnLook(pawn, seat === mine);
+      const medal = this.medals[seat];
+      const look = `${color} ${portrait}`;
+      if (medal.name === look) {
+        return;
+      }
+      medal.name = look;
+      let picture: ImageBitmap | null = null;
+      try {
+        picture = await createImageBitmap(await (await fetch(portrait)).blob());
+      } catch (error) {
+        // The frame still tells the owner by its colour.
+        console.error("Türkiye Turu: portrait not loaded", asText(error));
+      }
+      if (medal.name === look) {
+        medal.map?.dispose();
+        medal.map = canvasTexture(drawMedal(color, picture), this.shared.anisotropy);
+        medal.needsUpdate = true;
+      }
+      picture?.close();
+    }));
+  }
+
+  private claim({ x, z }: TileView, { owner, mortgaged }: TurkiyeTile, city: boolean): Mesh {
+    const aside = mortgaged || !city;
+    const frame = new Mesh(this.frames[aside ? 1 : 0], this.shared.seats[owner]);
+    frame.position.set(x, TILE_TOP, z);
+    frame.castShadow = true;
+    frame.receiveShadow = true;
+    const medal = new Mesh(this.disc, this.medals[owner]);
+    medal.position.set(aside ? ASIDE : 0, MEDAL.y + 0.002, MEDAL.z + 0.001);
+    medal.rotation.x = LEAN;
+    frame.add(medal);
+    if (mortgaged) {
+      const word = new Mesh(this.plate, this.pledge);
+      word.position.set(0.17, 0.067, CELL / 2 - 0.015 - FOOT / 2);
+      frame.add(word);
+    }
+    return frame;
   }
 
   /** Returns the parts that changed, so that the caller can make them pop. */
@@ -167,47 +235,28 @@ export class BoardView {
     if (view === undefined) {
       return [];
     }
-    const { rect, state: old, face } = view;
+    const { state: old, face } = view;
     const changed: Mesh[] = [];
-    if (old.mortgaged !== next.mortgaged) {
+    const taken = old.owner !== next.owner || old.mortgaged !== next.mortgaged;
+    if (taken || old.level !== next.level) {
       face.material.map?.dispose();
-      face.material.map = canvasTexture(
-        drawTile(TURKIYE_RULES.tiles[id], rect, next.mortgaged),
-        this.shared.anisotropy,
-      );
+      face.material.map = canvasTexture(drawTile(TURKIYE_RULES.tiles[id], next), this.shared.anisotropy);
     }
-    const [inX, inZ] = inward(rect.side);
-    if (old.owner !== next.owner) {
-      view.band?.removeFromParent();
-      view.band = null;
-      face.material.color = new Color("#ffffff");
+    if (taken) {
+      view.frame?.removeFromParent();
+      view.frame = null;
       if (next.owner >= 0) {
-        face.material.color.lerp(this.shared.seats[next.owner].color, 0.24);
-        const out = TILE_DEPTH / 2 - BAND / 2;
-        const band = new Mesh(
-          inX === 0 ? this.bandAcross : this.bandAlong,
-          this.shared.seats[next.owner],
-        );
-        band.position.set(rect.x - inX * out, TILE_TOP - 0.015, rect.z - inZ * out);
-        if (inZ > 0) {
-          // Seen from the front, the far row's bands need height to be noticed.
-          band.scale.y = 2.6;
-          band.position.y += 0.07;
-        }
-        band.castShadow = true;
-        this.group.add(band);
-        view.band = band;
-        changed.push(band);
+        view.frame = this.claim(view, next, TURKIYE_RULES.tiles[id].kind === "city");
+        this.group.add(view.frame);
+        changed.push(view.frame);
       }
     }
     if (old.level !== next.level) {
       view.houses?.removeFromParent();
       view.houses = null;
       if (next.level > 0) {
-        const reach = TILE_DEPTH / 2 - STRIP / 2;
-        const set = inX === 0 ? this.rowHouses : this.columnHouses;
-        const houses = new Mesh(set[Math.min(5, next.level) - 1], this.shared.paint);
-        houses.position.set(rect.x + inX * reach, TILE_TOP, rect.z + inZ * reach);
+        const houses = new Mesh(this.houses[Math.min(5, next.level) - 1], this.shared.paint);
+        houses.position.set(view.x, TILE_TOP, view.z - CELL / 2 + BAR + (STRIP - BAR) / 2);
         houses.castShadow = true;
         this.group.add(houses);
         view.houses = houses;
@@ -237,8 +286,11 @@ export class BoardView {
     }
   }
 
-  /** Geometries that may not hang in the scene when it is torn down. */
-  public spares(): BufferGeometry[] {
-    return [...this.rowHouses, ...this.columnHouses, this.bandAcross, this.bandAlong];
+  /** What may not hang in the scene when it is torn down. */
+  public spares(): { dispose: () => void }[] {
+    return [
+      ...this.houses, ...this.frames, this.disc, this.plate, this.pledge, ...this.medals,
+      ...[this.pledge, ...this.medals].flatMap(({ map }) => map ?? []),
+    ];
   }
 }

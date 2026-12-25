@@ -470,7 +470,7 @@ export class PawnsView {
 export const walkTime = (steps: number): number => clamp(380 + steps * 270, 700, 3000);
 
 /** In the open water south of the gulf of Antalya. */
-const TRAY = new Vector3(-1.95, 0.03, 2.42);
+const TRAY = new Vector3(-0.75, 0.03, 2.72);
 
 export class DiceView {
   public readonly group = new Group();
@@ -560,11 +560,11 @@ export class DiceView {
 }
 
 const DECK_AT: Record<TurkiyeDeck, Vector3> = {
-  sans: new Vector3(2.55, 0.02, 2.42),
-  fon: new Vector3(3.85, 0.02, 2.42),
+  sans: new Vector3(2.5, 0.02, 2.6),
+  fon: new Vector3(4.1, 0.02, 2.6),
 };
-const CARD_W = 0.86;
-const CARD_D = 1.14;
+const CARD_W = 1.12;
+const CARD_D = 1.48;
 export const CARD_SIZE = { w: CARD_W, d: CARD_D };
 const STACK = 0.17;
 
@@ -646,7 +646,7 @@ export class DecksView {
     const { card } = this.decks[deck];
     const from = DECK_AT[deck].clone().setY(STACK + 0.04);
     const ahead = new Vector3(0, 0, -1).applyQuaternion(eye.quaternion);
-    const to = eye.position.clone().addScaledVector(ahead, 6);
+    const to = eye.position.clone().addScaledVector(ahead, 7.8);
     const flat = new Quaternion();
     // The card's face looks up (+y); facing the camera means +y towards it.
     const facing = eye.quaternion.clone().multiply(

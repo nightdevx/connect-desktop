@@ -169,6 +169,7 @@ export class TurkiyeStage implements TurkiyeScene {
 
   public seat(pawns: readonly number[], mine: number): void {
     pawns.forEach((pawn, seat) => this.shared.seats[seat].color.set(TURKIYE_PAWNS[pawn].color));
+    void this.board.seat(pawns, mine).then(() => this.look());
     const fresh = this.pawns.fill(pawns, mine);
     if (this.picking && fresh.includes(0) && !this.options.reducedMotion) {
       void this.timeline.run(360, this.pawns.enter(0));

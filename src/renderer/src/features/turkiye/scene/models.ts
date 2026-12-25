@@ -30,15 +30,14 @@ function hotel(kit: Kit, w: number): void {
 }
 
 /** Buildings for a level: side by side along the strip. */
-export function buildings(level: number, arrangement: "row" | "column"): BufferGeometry {
+export function buildings(level: number): BufferGeometry {
   const kit = new Kit();
   if (level === 5) {
-    hotel(kit, arrangement === "row" ? 0.56 : 0.31);
+    hotel(kit, 0.66);
     return kit.build();
   }
   for (let i = 0; i < level; i += 1) {
-    const along = (i - (level - 1) / 2) * 0.232;
-    house(kit, arrangement === "row" ? { x: along } : { z: along }, 1.12);
+    house(kit, { x: (i - (level - 1) / 2) * 0.25 }, 1.14);
   }
   return kit.build();
 }

@@ -1,6 +1,6 @@
 // One camera with a resting view and, while something plays, a detour from it.
 import { PerspectiveCamera, Vector3 } from "three";
-import { TILE_TOP, lineSlot } from "./layout";
+import { BASE_D, BASE_W, TILE_TOP, lineSlot } from "./layout";
 import { clamp } from "./motion";
 
 export interface View {
@@ -22,7 +22,7 @@ const TOP_EL = Math.PI / 2;
 const MIN_EL = 0.42;
 /** Low over the first corner, turned to the line of players who wait there. */
 export const START_TURN = -0.6;
-const START = { x: -5.6, y: 0.45, z: 3.95, az: START_TURN, el: 0.4 };
+const START = { x: -6.15, y: 0.45, z: 4.05, az: START_TURN, el: 0.4 };
 /** Board units that this line needs beside the panel. */
 const LINE_W = 3;
 /** One figure with some air, seen from its own height; `top` and `bottom` are
@@ -36,9 +36,13 @@ const BAR = 94;
 const DOCK = 130;
 
 /** The board's outermost points: everything that has to fit. */
-const EXTENT = [-6.88, 6.88].flatMap((x) =>
-  [-5.03, 5.03].flatMap((z) => [new Vector3(x, -0.4, z), new Vector3(x, 0.1, z)]),
-).concat([new Vector3(-5.8, 0.8, -4.6), new Vector3(5.8, 0.8, -4.6)]);
+const EXTENT = [-BASE_W / 2, BASE_W / 2].flatMap((x) => [
+  new Vector3(x, -0.4, BASE_D / 2),
+  new Vector3(x, TILE_TOP, BASE_D / 2),
+  new Vector3(x, TILE_TOP, -BASE_D / 2),
+  // Whoever stands on the far corners.
+  new Vector3(x * 0.88, 0.8, -4.2),
+]);
 
 function place(camera: PerspectiveCamera, view: View): void {
   const { x, y, z, dist, az, el, aside } = view;
@@ -231,7 +235,7 @@ export class CameraRig {
     this.rest = {
       ...from,
       dist,
-      x: clamp(x, -6.5 * slack, 6.5 * slack),
+      x: clamp(x, -7 * slack, 7 * slack),
       z: clamp(z, -4.8 * slack, 4.8 * slack),
     };
     this.settle();
