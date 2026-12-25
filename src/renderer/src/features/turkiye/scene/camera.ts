@@ -132,6 +132,11 @@ export class CameraRig {
     return true;
   }
 
+  /** What `cover` was told last. */
+  public get room(): { right: number; bottom: number } {
+    return { right: this.covered, bottom: this.dock };
+  }
+
   private refit(): void {
     const edge = this.covered > 0 ? EDGE : 0;
     this.aside = Math.min(0.6, (this.covered - edge) / this.width);

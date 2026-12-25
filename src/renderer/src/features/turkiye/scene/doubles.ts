@@ -15,6 +15,7 @@ import {
   Vector3,
 } from "three";
 import { canvasTexture } from "./board";
+import type { CameraRig } from "./camera";
 import { LABEL_SCALE, ScreenLabel, type Viewport } from "./labels";
 import { clamp, easeInOut, easeOut, lerp, pop, steady } from "./motion";
 import { PALETTE, canvas2d, setFont } from "./palette";
@@ -24,7 +25,7 @@ export const DOUBLE_MS = 1600;
 export const DOUBLE_HOLD = 1340;
 
 const SPARKS = 72;
-/** CSS pixels the players' bar and the dock take: the word stays between them. */
+/** CSS pixels the word keeps clear of: the view buttons, the players, the dock. */
 const EDGE = { side: 72, top: 96, bottom: 150 };
 const SIGN = { blue: "#0b4ea2", deep: "#083b7c", red: "#b3261e", dark: "#7d1510", paper: "#fffaf0", go: "#ffc928" };
 
@@ -109,9 +110,9 @@ export class DoublesView {
 
   /** The `count`th double in a row; `t` runs through DOUBLE_MS. `calm` leaves
    *  only the light and the word. */
-  public show(count: number, calm: boolean, camera: PerspectiveCamera, view: Viewport): (t: number) => void {
+  public show(count: number, calm: boolean, rig: CameraRig, view: Viewport): (t: number) => void {
     const warning = count >= 3;
-    const word = this.word(count, camera, view, calm);
+    const word = this.word(count, rig, view, calm);
     const burst = calm || warning ? 0 : count === 1 ? 44 : SPARKS;
     this.halo.material.color.set(warning ? "#ff5a3a" : "#ffffff");
     return (t) => {
@@ -129,7 +130,7 @@ export class DoublesView {
       });
       this.sparks.visible = burst > 0 && !over;
       if (this.sparks.visible) {
-        this.fly(ms, burst, camera);
+        this.fly(ms, burst, rig.camera);
       }
     };
   }
@@ -158,11 +159,11 @@ export class DoublesView {
   }
 
   private word(
-    count: number, camera: PerspectiveCamera, view: Viewport, calm: boolean,
+    count: number, { camera, room }: CameraRig, view: Viewport, calm: boolean,
   ): (ms: number, over: boolean) => void {
     const warning = count >= 3;
     const label = new ScreenLabel();
-    const px = clamp(view.height * (warning ? 0.066 : 0.094), 42, 116);
+    const px = clamp(view.height * (warning ? 0.066 : 0.094), 42, 132);
     const text = warning ? "3. çift! Trafik’e" : count === 2 ? "2. çift!" : "Çift!";
     label.paint(sign(text, warning, px), LABEL_SCALE);
     label.sprite.renderOrder = 30;
@@ -178,13 +179,18 @@ export class DoublesView {
       spot.set(this.at.x, 0.95, this.at.z - 0.6).applyMatrix4(camera.matrixWorldInverse);
       const behind = spot.z > -0.5;
       spot.applyMatrix4(camera.projectionMatrix);
-      const x = clamp(behind ? 0 : spot.x, -1 + (label.width + EDGE.side * 2) / view.width, 1 - (label.width + EDGE.side * 2) / view.width);
-      const y = clamp(
-        behind ? 0 : spot.y + label.height / view.height,
-        -1 + (label.height + EDGE.bottom * 2) / view.height,
-        1 - (label.height + EDGE.top * 2) / view.height,
+      const [w, h] = [label.width / 2, label.height / 2];
+      const x = clamp(
+        (behind ? 0.5 : (spot.x + 1) / 2) * view.width,
+        EDGE.side + w,
+        view.width - Math.max(EDGE.side, room.right + 12) - w,
       );
-      label.sprite.position.set(x, y, 0.5).unproject(camera);
+      const y = clamp(
+        (behind ? 0.5 : (1 - spot.y) / 2) * view.height - h,
+        EDGE.top + h,
+        view.height - Math.max(EDGE.bottom, room.bottom + 12) - h,
+      );
+      label.sprite.position.set((x / view.width) * 2 - 1, 1 - (y / view.height) * 2, 0.5).unproject(camera);
       label.place(camera, view, 0, 0);
       const grow = calm ? 1 : pop(clamp((ms - 40) / 300, 0, 1));
       const leave = easeInOut(clamp((ms - DOUBLE_HOLD) / (DOUBLE_MS - DOUBLE_HOLD), 0, 1));

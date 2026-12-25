@@ -247,7 +247,7 @@ export class Director {
   private async celebrate(run: number, seat: number, row: number): Promise<void> {
     const { dice, doubles, rig, view, reducedMotion } = this.world;
     const color = row >= 3 ? "#ff5a3a" : "#ffd23a";
-    const light = doubles.show(row, reducedMotion, rig.camera, view);
+    const light = doubles.show(row, reducedMotion, rig, view);
     void this.run(run, DOUBLE_MS, (t) => {
       light(t);
       const ms = t * DOUBLE_MS;
