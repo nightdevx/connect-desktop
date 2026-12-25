@@ -58,7 +58,7 @@ export function LiveTables({ currentUserId }: LiveTablesProps) {
     // Türkiye Turu has no page here: its own window does the joining.
     if (table.game === "turkiye") {
       if (mode === "join") {
-        openTurkiye({ kind: "join", tableId: table.id });
+        openTurkiye(table.id);
       } else {
         watch(table.id);
         openTurkiye();
