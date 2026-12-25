@@ -10,7 +10,7 @@ export interface View {
   /** Turn around the board and height above it, in radians. */
   az: number;
   el: number;
-  /** Share of the canvas, from the right, that a side panel covers. */
+  /** Share of the canvas that a side panel covers; less than 0 on the left. */
   aside: number;
 }
 
@@ -19,6 +19,11 @@ const FOV = 19;
 const OVERVIEW_EL = 0.94;
 const TOP_EL = Math.PI / 2;
 const MIN_EL = 0.42;
+/** Low over the first corner, turned to the line of players who wait there. */
+export const START_TURN = -0.6;
+const START = { x: -5.6, y: 0.45, z: 3.95, az: START_TURN, el: 0.4 };
+/** Board units that this line needs beside the panel. */
+const LINE_W = 3;
 const MAX_AZ = 1.15;
 const MIN_DIST = 5;
 const SMOOTH = 0.26;
@@ -44,6 +49,8 @@ function place(camera: PerspectiveCamera, view: View): void {
   camera.updateMatrixWorld();
 }
 
+type Fitted = "overview" | "top" | "start";
+
 export class CameraRig {
   public readonly camera = new PerspectiveCamera(FOV, 1, 1, 120);
   private readonly probe = new PerspectiveCamera(FOV, 1, 1, 120);
@@ -52,11 +59,11 @@ export class CameraRig {
   private rest: View = this.current;
   private detour: View | null = null;
   /** Which fitted view the rest follows when the canvas changes size. */
-  private fitted: "overview" | "top" | null = "overview";
+  private fitted: Fitted | null = "overview";
   private width = 1;
   private height = 1;
   private far = 40;
-  /** CSS pixels a side panel takes on the right, and their share of the canvas. */
+  /** CSS pixels a side panel takes (less than 0: on the left), and their share of the canvas. */
   private covered = 0;
   private aside = 0;
   private dock = DOCK;
@@ -95,13 +102,16 @@ export class CameraRig {
 
   private refit(): void {
     this.aside = Math.min(0.6, this.covered / this.width);
-    const overview = this.fit(OVERVIEW_EL);
-    this.far = overview.dist * 1.12;
-    if (this.fitted === null) {
-      this.rest = { ...this.rest, aside: this.aside };
-    } else {
-      this.rest = this.fitted === "top" ? this.fit(TOP_EL) : overview;
+    this.far = this.fit(OVERVIEW_EL).dist * 1.12;
+    this.rest = this.fitted === null ? { ...this.rest, aside: this.aside } : this.view(this.fitted);
+  }
+
+  private view(kind: Fitted): View {
+    if (kind !== "start") {
+      return this.fit(kind === "top" ? TOP_EL : OVERVIEW_EL);
     }
+    const room = 2 * Math.tan((FOV * Math.PI) / 360) * this.camera.aspect * (1 - Math.abs(this.aside));
+    return { ...START, dist: Math.max(9.5, LINE_W / room), aside: this.aside };
   }
 
   /** The closest view at this height with the whole board between bar and dock. */
@@ -125,14 +135,14 @@ export class CameraRig {
         wide = Math.max(wide, Math.abs(point.x));
       }
       view.z -= (((high + low) / 2 - (top + bottom) / 2) * view.dist * tan) / Math.sin(el);
-      view.dist *= Math.max((high - low) / (top - bottom), wide / (0.985 * (1 - this.aside)));
+      view.dist *= Math.max((high - low) / (top - bottom), wide / (0.985 * (1 - Math.abs(this.aside))));
     }
     return { ...view, aside: this.aside };
   }
 
-  public rested(kind: "overview" | "top"): void {
+  public rested(kind: Fitted): void {
     this.fitted = kind;
-    this.rest = this.fit(kind === "top" ? TOP_EL : OVERVIEW_EL);
+    this.rest = this.view(kind);
     this.detour = null;
     this.settle();
   }

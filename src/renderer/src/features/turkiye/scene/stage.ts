@@ -25,7 +25,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { TURKIYE_PAWNS, type TurkiyeBoard, type TurkiyeDeck, type TurkiyeEvent } from "@shared/turkiye";
 import type { SceneFocus, SceneQuality, TurkiyeScene, TurkiyeSceneOptions } from "../contract";
 import { BoardView, canvasTexture, sharedMaterials, type Shared } from "./board";
-import { CameraRig } from "./camera";
+import { CameraRig, START_TURN } from "./camera";
 import { Director } from "./director";
 import { loadFigures, loadOwnFigure } from "./figures";
 import type { LoadFigures } from "./figures/types";
@@ -213,10 +213,9 @@ export class TurkiyeStage implements TurkiyeScene {
     if (this.disposed) {
       return;
     }
-    if (target.kind === "overview" || target.kind === "top") {
+    this.pawns.lineUp(target.kind === "start" ? START_TURN : null);
+    if (target.kind === "overview" || target.kind === "top" || target.kind === "start") {
       this.rig.rested(target.kind);
-    } else if (target.kind === "start") {
-      this.rig.look(new Vector3(-6.4, 0.4, 3), 10.5, 0.42, -0.6);
     } else if (target.kind === "seat") {
       const at = this.pawns.position(target.seat);
       if (at !== null) {

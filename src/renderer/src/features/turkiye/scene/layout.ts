@@ -74,6 +74,20 @@ const CROWD = [
   { scale: 0.97, along: 0.44, step: 0.42 },
 ];
 
+/** Before the start: one staggered line across the first corner, square to a
+ *  camera turned by `turn`, so that nobody hides anybody's face. */
+export function lineSlot(count: number, index: number, turn: number): PawnSlot {
+  const { x, z } = tileRect(0);
+  const along = (index - (count - 1) / 2) * 0.44;
+  const near = index % 2 === 0 ? 0.13 : -0.13;
+  return {
+    // A step inwards: the line is longer than the corner.
+    x: x + 0.22 + Math.cos(turn) * along + Math.sin(turn) * near,
+    z: z - Math.sin(turn) * along + Math.cos(turn) * near,
+    scale: CROWD[Math.min(CROWD.length, count) - 1].scale,
+  };
+}
+
 /** Where somebody walks over a tile: beside those who stand at its edge, and
  *  around the outside of whoever stands in a corner. */
 export function passing(tile: number): { x: number; z: number } {

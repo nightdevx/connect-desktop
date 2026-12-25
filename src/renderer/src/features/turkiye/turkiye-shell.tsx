@@ -239,13 +239,23 @@ export function TurkiyeShell({
     });
   }, [scene, seatCount, mySeat, onScene]);
 
-  // Before the start everybody stands on the first corner, which the lobby covers.
+  // Before the start everybody lines up on the first corner, right of the lobby's panel.
   const waiting = table ? !table.started : false;
   useEffect(() => {
     if (!waiting) return;
+    const makeRoom = (): void => {
+      const panel = rootRef.current?.querySelector(".tth-lobby-main");
+      cover(panel ? -panel.getBoundingClientRect().right : 0, 0);
+    };
+    makeRoom();
     onScene((current) => current.focus({ kind: "start" }));
-    return () => onScene((current) => current.focus({ kind: "overview" }));
-  }, [scene, waiting, onScene]);
+    window.addEventListener("resize", makeRoom);
+    return () => {
+      window.removeEventListener("resize", makeRoom);
+      cover(0, 0);
+      onScene((current) => current.focus({ kind: "overview" }));
+    };
+  }, [scene, waiting, onScene, cover]);
 
   const invited: TurkiyeDeck | null =
     board && settled && board.phase === "draw" && mySeat >= 0 && table?.turn === mySeat

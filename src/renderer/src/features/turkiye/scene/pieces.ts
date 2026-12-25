@@ -19,7 +19,7 @@ import { type Shared, canvasTexture } from "./board";
 import { PAWN_BASE, character } from "./characters";
 import type { Figure, FigureClip, OwnFigure } from "./figures/types";
 import { Kit } from "./kit";
-import { TILE_COUNT, TILE_TOP, passing, pawnSlot } from "./layout";
+import { TILE_COUNT, TILE_TOP, lineSlot, passing, pawnSlot } from "./layout";
 import { DIE_SIZE, coin, die, dieUp } from "./models";
 import { clamp, easeInOut, easeOut, lerp, steady } from "./motion";
 import { PALETTE } from "./palette";
@@ -56,6 +56,8 @@ export class PawnsView {
   private readonly pawns: PawnView[] = [];
   private readonly ring: Mesh;
   private mover = -1;
+  /** Turn of the camera the players line up for; null: they stand on their tiles. */
+  private line: number | null = null;
   private figures: Figure[] = [];
   private own: OwnFigure | null = null;
   private mine = -1;
@@ -255,8 +257,18 @@ export class PawnsView {
   private slot(seat: number): { at: Vector3; scale: number } {
     const { tile } = this.pawns[seat];
     const here = this.pawns.flatMap((view, index) => (!view.out && view.tile === tile ? [index] : []));
-    const slot = pawnSlot(tile, Math.max(1, here.length), Math.max(0, here.indexOf(seat)));
+    const [count, index] = [Math.max(1, here.length), Math.max(0, here.indexOf(seat))];
+    const slot = this.line === null ? pawnSlot(tile, count, index) : lineSlot(count, index, this.line);
     return { at: new Vector3(slot.x, TILE_TOP, slot.z), scale: slot.scale };
+  }
+
+  /** Before the start everybody stands in a line, facing a camera turned this
+   *  far; null: on their tiles again. */
+  public lineUp(turn: number | null): void {
+    if (this.line !== turn) {
+      this.line = turn;
+      this.arrange();
+    }
   }
 
   /** Everybody to their own place on their tile, at once, facing the players. */
@@ -266,7 +278,7 @@ export class PawnsView {
       const { at, scale } = this.slot(seat);
       view.group.position.copy(at);
       view.group.scale.setScalar(scale);
-      view.body.rotation.set(0, 0, 0);
+      view.body.rotation.set(0, this.line ?? 0, 0);
       view.body.scale.set(1, 1, 1);
     });
     this.placeRing();

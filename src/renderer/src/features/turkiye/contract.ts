@@ -11,7 +11,7 @@ export type SceneFocus =
   | { kind: "overview" }
   /** Straight down: the plainest view of the map and every tile name. */
   | { kind: "top" }
-  /** Low over the first corner, which stands right of the lobby. */
+  /** Low over the first corner, where everybody lines up before the start. */
   | { kind: "start" }
   | { kind: "seat"; seat: number }
   | { kind: "tile"; tile: number };
@@ -40,8 +40,8 @@ export interface TurkiyeScene {
   /** Finishes whatever is playing at once; the caller then calls setBoard. */
   skip(): void;
   focus(target: SceneFocus): void;
-  /** CSS pixels covered by a side panel on the right and by the dock at the
-   *  bottom (0: none): the board moves into the room that is left. */
+  /** CSS pixels covered by a side panel on the right (less than 0: on the left)
+   *  and by the dock at the bottom: the board moves into the room that is left. */
   cover(right: number, bottom: number): void;
   /** The deck that waits for a click glows and lifts a little; null for none. */
   invite(deck: TurkiyeDeck | null): void;

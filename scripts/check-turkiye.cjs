@@ -270,6 +270,25 @@ const main = async () => {
       assert.equal(cashAction(held, two.id, { raise: false, redeem: true }), null);
     }
 
+    // --- waiting for the start: every face shows, nobody stands off the board --
+    {
+      const { lineSlot } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
+      const turn = -0.6;
+      for (let count = 1; count <= 6; count += 1) {
+        const line = Array.from({ length: count }, (_, index) => lineSlot(count, index, turn));
+        line.forEach((one, index) => {
+          const base = 0.215 * one.scale;
+          assert.ok(Math.abs(one.x) + base < 6.88 && Math.abs(one.z) + base < 5.03, `${index} of ${count} hangs over`);
+          const next = line[index + 1];
+          if (next) {
+            const [dx, dz] = [next.x - one.x, next.z - one.z];
+            assert.ok(Math.hypot(dx, dz) > 2 * base, `${index} of ${count} stands on somebody's base`);
+            assert.ok(dx * Math.cos(turn) - dz * Math.sin(turn) > 0.4, `${index} of ${count} is hidden`);
+          }
+        });
+      }
+    }
+
     // --- the table list --------------------------------------------------------
     {
       const table = (rev) => ({ id: "t", rev });
@@ -290,7 +309,7 @@ const main = async () => {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 
-  console.log("check-turkiye passed (rules copy, moves, playback, property, table list)");
+  console.log("check-turkiye passed (rules copy, moves, playback, property, line-up, table list)");
 };
 
 main().catch((error) => {
