@@ -3,6 +3,8 @@
 // &marks=1 (the six pawn marks at every size) &me=stuck|away|poor|rich &vote=closed|pending &moving=1
 // &teams=1 &places=0..28 (what the viewer holds) &arrive=<tile>,<seat> &limit=0 (no last round) &doubles=1
 // &debtor=<seat> &scene=1 (the real board behind it) &zones=1 (the room of the window's own buttons)
+// &double=1|2|3 with &scene=1: a moving board; window.throwDouble() throws that many in a row,
+// window.look(tile) goes there first
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -113,8 +115,8 @@ let scene: TurkiyeScene | null = null;
 const mountScene = (canvas: HTMLCanvasElement): (() => void) => {
   scene = createTurkiyeScene({
     canvas,
-    quality: "low",
-    reducedMotion: true,
+    quality: query.has("double") ? "high" : "low",
+    reducedMotion: !query.has("double"),
     onTile: () => undefined,
     onDeck: () => undefined,
     onLost: () => undefined,
@@ -128,6 +130,12 @@ const mountScene = (canvas: HTMLCanvasElement): (() => void) => {
     scene = null;
   };
 };
+const throwDouble = (): void => {
+  const row = number("double", 1);
+  scene?.setBoard({ ...board, doubles: row - 1 });
+  void scene?.play(event(100, "roll", table.turn, { dice: [row + 2, row + 2] }));
+};
+Object.assign(window, { throwDouble, look: (tile: number) => scene?.focus({ kind: "tile", tile }) });
 let covered: [number, number] = [0, 0];
 const cover = (...room: [number, number]): void => {
   covered = room;
