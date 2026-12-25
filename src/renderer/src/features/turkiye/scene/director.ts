@@ -4,6 +4,7 @@ import type { TurkiyeEvent, TurkiyeTile } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import type { BoardView } from "./board";
 import type { CameraRig } from "./camera";
+import { DOUBLE_HOLD, DOUBLE_MS, type DoublesView } from "./doubles";
 import type { FigureClip } from "./figures/types";
 import { LABEL_SCALE, ScreenLabel, type Viewport, amountTag } from "./labels";
 import { TILE_COUNT, TILE_TOP, tileRect } from "./layout";
@@ -18,6 +19,7 @@ export interface World {
   board: BoardView;
   pawns: PawnsView;
   dice: DiceView;
+  doubles: DoublesView;
   decks: DecksView;
   coins: CoinsView;
   confetti: ConfettiView;
@@ -30,6 +32,8 @@ export class Director {
   private latest = 0;
   private skipped = 0;
   private homeward = 0;
+  /** Thrown in a row in this turn. */
+  private doubles = 0;
 
   public constructor(private readonly world: World) {}
 
@@ -52,6 +56,11 @@ export class Director {
   public dispose(): void {
     window.clearTimeout(this.homeward);
     this.skip();
+  }
+
+  /** The board says how many doubles this turn has seen so far. */
+  public recount(doubles: number): void {
+    this.doubles = doubles;
   }
 
   public setTile(id: number, state: TurkiyeTile): Mesh[] {
@@ -94,12 +103,18 @@ export class Director {
     const { seat, other, tile, amount } = event;
     switch (event.kind) {
       case "turn":
+        this.doubles = 0;
         pawns.setMover(seat);
         this.react(run, seat, "wave");
         return;
       case "roll":
       case "die": {
         const values = event.dice ?? [];
+        const double = values.length === 2 && values[0] === values[1];
+        if (event.kind === "roll") {
+          this.doubles = double ? this.doubles + 1 : 0;
+        }
+        const row = this.doubles;
         if (values.length > 0) {
           pawns.setMover(seat);
           if (pawns.animated) {
@@ -108,7 +123,11 @@ export class Director {
             await this.run(run, 330, wait);
           }
           await this.run(run, 900, dice.throw(values, event.id));
-          await this.run(run, 160, wait);
+          if (double) {
+            await this.celebrate(run, seat, row);
+          } else {
+            await this.run(run, 160, wait);
+          }
         }
         return;
       }
@@ -222,6 +241,25 @@ export class Director {
       default:
         return;
     }
+  }
+
+  /** The `row`th double in a row. The third is no luck: it leads to Trafik. */
+  private async celebrate(run: number, seat: number, row: number): Promise<void> {
+    const { dice, doubles, rig, view, reducedMotion } = this.world;
+    const color = row >= 3 ? "#ff5a3a" : "#ffd23a";
+    const light = doubles.show(row, reducedMotion, rig.camera, view);
+    void this.run(run, DOUBLE_MS, (t) => {
+      light(t);
+      const ms = t * DOUBLE_MS;
+      dice.glow(color, t === 1 ? 0 : clamp(ms / 110, 0, 1) * clamp((DOUBLE_MS - ms) / 420, 0, 1));
+    }, true);
+    this.react(run, seat, row >= 3 ? "sad" : "cheer");
+    if (row < 3 && !reducedMotion) {
+      void this.run(run, row === 1 ? 560 : 680, dice.hop(row === 1 ? 0.75 : 1.05, row));
+    }
+    this.watch(dice.center);
+    await this.run(run, DOUBLE_HOLD, wait, true);
+    this.goHomeSoon();
   }
 
   /** What a figure feels about it; nobody waits for that. */

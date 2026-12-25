@@ -66,14 +66,20 @@ export class PawnsView {
   private mover = -1;
   /** Turn of the camera the players line up for; null: they stand on their tiles. */
   private line: number | null = null;
+  private lined = lineSlot;
   /** Both in the order of TURKIYE_PAWNS; the simple ones until the figures are here. */
   private readonly simple: Mesh[];
   private figures: Figure[] = [];
   private own: OwnFigure | null = null;
   private mine = -1;
 
-  /** `still`: figures change pose, but do not move (reduced motion). */
-  public constructor(shared: Shared, private readonly still: boolean) {
+  /** `still`: figures change pose, but do not move (reduced motion). `ground`: how
+   *  much higher than the bare tile they stand on one. */
+  public constructor(
+    shared: Shared,
+    private readonly still: boolean,
+    private readonly ground: (tile: number) => number,
+  ) {
     this.simple = TURKIYE_PAWNS.map((_, pawn) => new Mesh(character(pawn), shared.paint));
     this.simple.forEach(shadowed);
     for (let seat = 0; seat < TURKIYE_PAWNS.length; seat += 1) {
@@ -265,17 +271,19 @@ export class PawnsView {
 
   private slot(seat: number): { at: Vector3; scale: number } {
     const { tile } = this.pawns[seat];
-    const here = this.pawns.flatMap((view, index) => (!view.out && view.tile === tile ? [index] : []));
+    const waiting = this.line !== null;
+    const here = this.pawns.flatMap((view, index) => (!view.out && (waiting || view.tile === tile) ? [index] : []));
     const [count, index] = [Math.max(1, here.length), Math.max(0, here.indexOf(seat))];
-    const slot = this.line === null ? pawnSlot(tile, count, index) : lineSlot(count, index, this.line);
+    const slot = this.line === null ? pawnSlot(tile, count, index) : this.lined(count, index, this.line);
     return { at: new Vector3(slot.x, TILE_TOP, slot.z), scale: slot.scale };
   }
 
   /** Before the start everybody stands in a line, facing a camera turned this
    *  far; null: on their tiles again. */
-  public lineUp(turn: number | null): void {
-    if (this.line !== turn) {
+  public lineUp(turn: number | null, lined = lineSlot): void {
+    if (this.line !== turn || this.lined !== lined) {
       this.line = turn;
+      this.lined = lined;
       this.arrange();
     }
   }
@@ -300,6 +308,7 @@ export class PawnsView {
       const { at, scale } = this.slot(seat);
       view.group.position.copy(at);
       view.group.scale.setScalar(scale);
+      view.body.position.y = this.ground(view.tile);
       view.body.rotation.set(0, this.line ?? 0, 0);
       view.body.scale.set(1, 1, 1);
     });
@@ -311,7 +320,7 @@ export class PawnsView {
     // Nobody has the turn before the start.
     this.ring.visible = view !== undefined && !view.out && this.line === null;
     if (view !== undefined) {
-      this.ring.position.set(view.group.position.x, TILE_TOP, view.group.position.z);
+      this.ring.position.set(view.group.position.x, TILE_TOP + view.body.position.y, view.group.position.z);
       this.ring.scale.setScalar(view.group.scale.x);
     }
   }
@@ -326,6 +335,7 @@ export class PawnsView {
     view.tile = tile;
     const last = this.slot(seat);
     const stops = [view.group.position.clone()];
+    view.body.position.y = 0;
     for (let i = 1; i < steps; i += 1) {
       const { x, z } = passing((from + i) % TILE_COUNT);
       stops.push(new Vector3(x, TILE_TOP, z));
@@ -470,11 +480,13 @@ export class PawnsView {
 export const walkTime = (steps: number): number => clamp(380 + steps * 270, 700, 3000);
 
 /** In the open water south of the gulf of Antalya. */
-const TRAY = new Vector3(-1.95, 0.03, 2.42);
+const TRAY = new Vector3(-0.75, 0.03, 2.72);
 
 export class DiceView {
   public readonly group = new Group();
   private readonly dice: Mesh[];
+  /** Their own, so that they can light up. */
+  private readonly ivory = new MeshStandardMaterial({ vertexColors: true, roughness: 0.42 });
   private shown = "";
 
   public constructor(shared: Shared) {
@@ -489,7 +501,7 @@ export class DiceView {
     tray.receiveShadow = true;
     const cube = die();
     this.dice = [0, 1].map(() => {
-      const mesh = new Mesh(cube, shared.paint);
+      const mesh = new Mesh(cube, this.ivory);
       mesh.castShadow = true;
       return mesh;
     });
@@ -557,14 +569,38 @@ export class DiceView {
       });
     };
   }
+
+  /** 0: plain ivory, 1: glowing in `color`. */
+  public glow(color: string, much: number): void {
+    this.ivory.color.set("#ffffff").lerp(new Color(color), much);
+    this.ivory.emissive.set(color);
+    this.ivory.emissiveIntensity = much * 0.12;
+  }
+
+  /** Both jump up from where they lie, whirl `turns` times and land together. */
+  public hop(height: number, turns: number): (t: number) => void {
+    const home = this.dice.map((mesh) => ({ mesh, y: mesh.position.y, turn: mesh.quaternion.clone() }));
+    const up = new Vector3(0, 1, 0);
+    const spin = new Quaternion();
+    return (t) => {
+      const air = clamp(t / 0.86, 0, 1);
+      // Pressed flat before the jump and again on landing.
+      const press = t === 1 ? 0 : Math.max(0, 1 - Math.abs(t - 0.9) / 0.1) * 0.16;
+      for (const { mesh, y, turn } of home) {
+        mesh.position.y = y + 4 * air * (1 - air) * height - (press * DIE_SIZE) / 2;
+        mesh.quaternion.copy(turn).premultiply(spin.setFromAxisAngle(up, easeInOut(air) * turns * Math.PI * 2));
+        mesh.scale.setScalar(1 + 1.6 * air * (1 - air) - press * 0.5);
+      }
+    };
+  }
 }
 
 const DECK_AT: Record<TurkiyeDeck, Vector3> = {
-  sans: new Vector3(2.55, 0.02, 2.42),
-  fon: new Vector3(3.85, 0.02, 2.42),
+  sans: new Vector3(2.5, 0.02, 2.6),
+  fon: new Vector3(4.1, 0.02, 2.6),
 };
-const CARD_W = 0.86;
-const CARD_D = 1.14;
+const CARD_W = 1.12;
+const CARD_D = 1.48;
 export const CARD_SIZE = { w: CARD_W, d: CARD_D };
 const STACK = 0.17;
 
@@ -646,7 +682,7 @@ export class DecksView {
     const { card } = this.decks[deck];
     const from = DECK_AT[deck].clone().setY(STACK + 0.04);
     const ahead = new Vector3(0, 0, -1).applyQuaternion(eye.quaternion);
-    const to = eye.position.clone().addScaledVector(ahead, 6);
+    const to = eye.position.clone().addScaledVector(ahead, 7.8);
     const flat = new Quaternion();
     // The card's face looks up (+y); facing the camera means +y towards it.
     const facing = eye.quaternion.clone().multiply(

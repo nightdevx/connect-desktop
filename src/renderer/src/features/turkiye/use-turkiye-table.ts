@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toErrorMessage } from "@shared/error-message";
-import { seatOf, type MinigameTable } from "@shared/minigames";
+import { isTableFinished, isTableOpen, seatOf, type MinigameTable } from "@shared/minigames";
 import {
   multiplayerService,
   tableArrivedAt,
@@ -9,6 +9,10 @@ import {
 } from "@/features/minigames";
 
 export interface TurkiyeTableController {
+  /** The other tables, unfinished: the ones with a free seat first, and of those
+   *  the one that has waited longest, so a new table never moves a row that
+   *  somebody is about to press. */
+  others: MinigameTable[];
   /** The Türkiye Turu table this account watches or sits at, or null. */
   table: MinigameTable | null;
   /** -1 for the audience. */
@@ -39,6 +43,12 @@ export function useTurkiyeTable(currentUserId: string): TurkiyeTableController {
   const watched = tables.watching?.game === "turkiye" ? tables.watching : null;
   const table = watched ?? mine;
   const mySeat = table && table === mine ? seatOf(table, currentUserId) : -1;
+
+  const { otherTables } = tables;
+  const others = useMemo(() => {
+    const rest = otherTables.filter((other) => !isTableFinished(other));
+    return [...rest.filter(isTableOpen).reverse(), ...rest.filter((other) => !isTableOpen(other))];
+  }, [otherTables]);
 
   // Counted from when the frame arrived, not from when it was first drawn.
   const deadline = useMemo(() => {
@@ -73,6 +83,7 @@ export function useTurkiyeTable(currentUserId: string): TurkiyeTableController {
   }, [stop]);
 
   return {
+    others,
     table,
     mySeat,
     deadline,

@@ -11,6 +11,7 @@ import {
   SphereGeometry,
   TorusGeometry,
   Vector2,
+  Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -22,11 +23,14 @@ export interface Place {
   rx?: number;
   ry?: number;
   rz?: number;
+  /** How much bigger than made. */
+  size?: number;
 }
 
 const matrix = (at: Place): Matrix4 =>
   new Matrix4()
     .makeRotationFromEuler(new Euler(at.rx ?? 0, at.ry ?? 0, at.rz ?? 0))
+    .scale(new Vector3().setScalar(at.size ?? 1))
     .setPosition(at.x ?? 0, at.y ?? 0, at.z ?? 0);
 
 /** Collects coloured parts and bakes them into one geometry: one model, one draw. */

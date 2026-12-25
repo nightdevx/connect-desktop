@@ -188,6 +188,11 @@ export class MapView {
     this.move(0);
   }
 
+  /** From low down its masts would grow out of somebody's head. */
+  public showGulet(shown: boolean): void {
+    this.voyages[1].ship.visible = shown;
+  }
+
   /** Slow enough to be noticed only when nothing else happens. */
   public move(seconds: number): void {
     this.weather.time.value = seconds;
@@ -221,7 +226,8 @@ export class MapView {
       const near = Math.min(1, Math.max(0, (MAP_W / 2 - 0.35 - Math.abs(cx)) / 0.5));
       this.clouds.setMatrixAt(i, this.matrix.makeScale(size * near, size * near, size * near).setPosition(cx, 1.05, cz));
       // The sun stands in the south-west: the shadow falls to the north-east.
-      this.weather.shadows[i].set(cx + 0.55, cz - 0.5, Math.max(0.001, 0.36 * size * near));
+      // The shader works in the units of the board, not in those of the map.
+      this.weather.shadows[i].set(cx + 0.55, cz - 0.5, Math.max(0.001, 0.36 * size * near)).multiplyScalar(MAP_SCALE);
     }
     this.clouds.instanceMatrix.needsUpdate = true;
   }

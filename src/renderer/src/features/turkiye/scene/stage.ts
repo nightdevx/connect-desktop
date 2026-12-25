@@ -26,14 +26,16 @@ import { TURKIYE_PAWNS, type TurkiyeBoard, type TurkiyeDeck, type TurkiyeEvent }
 import { asText } from "../as-text";
 import type { SceneFocus, SceneQuality, TurkiyeScene, TurkiyeSceneOptions } from "../contract";
 import { BoardView, canvasTexture, sharedMaterials, type Shared } from "./board";
-import { CameraRig, START_TURN } from "./camera";
+import { CameraRig, MENU_TURN, START_TURN } from "./camera";
 import { Director } from "./director";
+import { DoublesView } from "./doubles";
 import { loadFigures, loadOwnFigure } from "./figures";
 import type { LoadFigures } from "./figures/types";
 import { LandmarksView } from "./landmarks";
 import { TILE_COUNT, TILE_TOP, tileRect } from "./layout";
 import { MapView } from "./map";
-import { Timeline } from "./motion";
+import { menuSlot } from "./menu";
+import { Timeline, steady } from "./motion";
 import { CARD_SIZE, CoinsView, ConfettiView, DecksView, DiceView, PawnsView } from "./pieces";
 import { canvas2d } from "./palette";
 
@@ -94,6 +96,10 @@ export class TurkiyeStage implements TurkiyeScene {
   private disposed = false;
   /** On the character screen: one figure at a time. */
   private picking = false;
+  /** Behind the start screen: a picture to look at, not to touch. */
+  private menu = false;
+  /** When the next figure there greets, in `seconds`. */
+  private greeting = 0;
   private viewChanged = true;
   private press: { x: number; y: number; dragged: boolean } | null = null;
   private over: Target | null = null;
@@ -119,21 +125,22 @@ export class TurkiyeStage implements TurkiyeScene {
     this.map = new MapView(this.shared);
     this.board = new BoardView(this.shared);
     this.landmarks = new LandmarksView(this.shared);
-    this.pawns = new PawnsView(this.shared, options.reducedMotion);
+    this.pawns = new PawnsView(this.shared, options.reducedMotion, (tile) => this.board.height(tile));
     this.dice = new DiceView(this.shared);
     this.decks = new DecksView(this.shared);
     const coins = new CoinsView(this.shared);
+    const doubles = new DoublesView(this.dice.center);
     const confetti = new ConfettiView([...TURKIYE_PAWNS.map((pawn) => pawn.color), "#ffc933", "#fff4dc"]);
 
     this.light();
     this.scene.add(
       this.map.group, this.board.group, this.landmarks.group, this.pawns.group,
-      this.dice.group, this.decks.group, coins.mesh, confetti.mesh,
+      this.dice.group, doubles.group, this.decks.group, coins.mesh, confetti.mesh,
     );
     this.addTargets();
     this.director = new Director({
       scene: this.scene, timeline: this.timeline, rig: this.rig, view: this.view,
-      board: this.board, pawns: this.pawns, dice: this.dice,
+      board: this.board, pawns: this.pawns, dice: this.dice, doubles,
       decks: this.decks, coins, confetti, reducedMotion: options.reducedMotion,
     });
 
@@ -169,6 +176,7 @@ export class TurkiyeStage implements TurkiyeScene {
 
   public seat(pawns: readonly number[], mine: number): void {
     pawns.forEach((pawn, seat) => this.shared.seats[seat].color.set(TURKIYE_PAWNS[pawn].color));
+    void this.board.seat(pawns, mine).then(() => this.look());
     const fresh = this.pawns.fill(pawns, mine);
     if (this.picking && fresh.includes(0) && !this.options.reducedMotion) {
       void this.timeline.run(360, this.pawns.enter(0));
@@ -189,6 +197,7 @@ export class TurkiyeStage implements TurkiyeScene {
       this.pawns.setMover(turn.seat);
     }
     this.dice.show(board.dice);
+    this.director.recount(board.doubles);
     this.changed();
   }
 
@@ -214,7 +223,15 @@ export class TurkiyeStage implements TurkiyeScene {
 
   public cover(right: number, bottom: number): void {
     if (!this.disposed && this.rig.cover(right, bottom)) {
+      this.openOnMenu();
       this.look();
+    }
+  }
+
+  /** The first thing on screen is simply there; it does not fly in. */
+  private openOnMenu(): void {
+    if (this.menu && this.seconds < 0.5) {
+      this.rig.cut();
     }
   }
 
@@ -223,16 +240,29 @@ export class TurkiyeStage implements TurkiyeScene {
       return;
     }
     this.picking = target.kind === "pick";
-    const waiting = this.picking || target.kind === "start" || target.kind === "menu";
-    this.pawns.lineUp(waiting ? START_TURN : null);
+    const menu = target.kind === "menu";
+    if (this.menu !== menu) {
+      this.menu = menu;
+      this.greeting = this.seconds + 2.5;
+      this.map.showGulet(!menu);
+      this.press = null;
+      this.hover(null);
+    }
+    const waiting = this.picking || target.kind === "start" || menu;
+    if (menu) {
+      this.pawns.lineUp(MENU_TURN, menuSlot);
+    } else {
+      this.pawns.lineUp(waiting ? START_TURN : null);
+    }
+    // The figures may just have changed places.
+    this.changed();
     if (this.board.arrow.visible === waiting) {
       this.board.arrow.visible = !waiting;
       this.changed();
     }
-    if (target.kind === "menu") {
-      this.rig.rested("start");
-    } else if (target.kind === "overview" || target.kind === "top" || target.kind === "start" || target.kind === "pick") {
+    if (menu || target.kind === "overview" || target.kind === "top" || target.kind === "start" || target.kind === "pick") {
       this.rig.rested(target.kind);
+      this.openOnMenu();
     } else if (target.kind === "seat") {
       const at = this.pawns.position(target.seat);
       if (at !== null) {
@@ -362,10 +392,10 @@ export class TurkiyeStage implements TurkiyeScene {
     sun.shadow.normalBias = 0.015;
     sun.shadow.radius = 2.5;
     const { camera } = sun.shadow;
-    camera.left = -8;
-    camera.right = 8;
-    camera.top = 7;
-    camera.bottom = -7;
+    camera.left = -9;
+    camera.right = 9;
+    camera.top = 8;
+    camera.bottom = -8;
     camera.near = 2;
     camera.far = 24;
     const floor = new Mesh(
@@ -410,7 +440,7 @@ export class TurkiyeStage implements TurkiyeScene {
   }
 
   private hover(target: Target | null): void {
-    this.options.canvas.style.cursor = target === null ? "grab" : "pointer";
+    this.options.canvas.style.cursor = this.menu ? "" : target === null ? "grab" : "pointer";
     if (target === this.over) {
       return;
     }
@@ -423,7 +453,7 @@ export class TurkiyeStage implements TurkiyeScene {
     const { canvas, onTile, onDeck } = this.options;
     const { signal } = this.listeners;
     canvas.addEventListener("pointerdown", (event) => {
-      if (event.button === 0) {
+      if (event.button === 0 && !this.menu) {
         this.press = { x: event.clientX, y: event.clientY, dragged: false };
         canvas.setPointerCapture(event.pointerId);
       }
@@ -431,7 +461,7 @@ export class TurkiyeStage implements TurkiyeScene {
     canvas.addEventListener("pointermove", (event) => {
       const { press } = this;
       if (press === null) {
-        this.hover(this.pick(event));
+        this.hover(this.menu ? null : this.pick(event));
         return;
       }
       const dx = event.clientX - press.x;
@@ -474,6 +504,9 @@ export class TurkiyeStage implements TurkiyeScene {
       }
     }, { signal });
     canvas.addEventListener("wheel", (event) => {
+      if (this.menu) {
+        return;
+      }
       event.preventDefault();
       const { left, top } = canvas.getBoundingClientRect();
       const lines = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 33 : 1;
@@ -588,6 +621,10 @@ export class TurkiyeStage implements TurkiyeScene {
       this.landmarks.move(this.seconds);
       if (!this.timeline.busy) {
         this.pawns.breathe(this.seconds);
+      }
+      if (this.menu && this.seconds > this.greeting) {
+        this.greeting = this.seconds + 3.5 + steady(this.seconds) * 3;
+        this.pawns.act(Math.floor(steady(this.greeting) * TURKIYE_PAWNS.length), "wave");
       }
       this.pawns.update(dt);
       this.decks.breathe(this.seconds);

@@ -259,6 +259,14 @@ const main = async () => {
       assert.deepEqual(after.seats.map(({ money }) => money), [1120, 880]);
     }
 
+    // --- doubles in a row are counted between two boards of the server --------
+    {
+      const rolls = [[2, 2], [5, 5], [1, 1], [3, 4]].map((dice, i) => event(i + 1, "roll", { dice }));
+      const counts = rolls.map((_, i) => rolls.slice(0, i + 1).reduce(applyEvent, board([], { doubles: 0 })).doubles);
+      assert.deepEqual(counts, [1, 2, 3, 0]);
+      assert.equal([rolls[0], event(2, "turn", { seat: 1 })].reduce(applyEvent, board([], { doubles: 0 })).doubles, 0);
+    }
+
     // --- what a bankrupt player still has goes to the creditor -----------------
     {
       const debtor = event(1, "bankrupt", { amount: 130 });
@@ -359,15 +367,47 @@ const main = async () => {
       }
     }
 
+    // --- the board: 36 equal squares, side by side, and room for six on each ---
+    {
+      const { BASE_D, BASE_W, CELL, TILE_COUNT, passing, pawnSlot, tileRect } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
+      const inside = ({ x, z }, reach) => Math.abs(x) + reach < BASE_W / 2 + 1e-9 && Math.abs(z) + reach < BASE_D / 2 + 1e-9;
+      const squares = Array.from({ length: TILE_COUNT }, (_, id) => tileRect(id));
+      assert.equal(squares.length, 36);
+      squares.forEach((one, id) => {
+        assert.ok(one.w === CELL && one.d === CELL && inside(one, CELL / 2), `square ${id} is another size or off the board`);
+        squares.forEach((other, index) => {
+          const [dx, dz] = [Math.abs(one.x - other.x), Math.abs(one.z - other.z)];
+          if (index !== id) assert.ok(Math.max(dx, dz) > CELL - 1e-9, `squares ${id} and ${index} overlap`);
+          if (index === (id + 1) % 36) assert.ok(Math.abs(dx + dz - CELL) < 1e-9, `squares ${id} and ${index} do not touch`);
+        });
+        assert.ok(inside(passing(id), 0.215), `the way past square ${id} leaves the board`);
+        for (let count = 1; count <= 6; count += 1) {
+          const stand = Array.from({ length: count }, (_, index) => pawnSlot(id, count, index));
+          stand.forEach((slot, index) => {
+            const base = 0.215 * slot.scale;
+            assert.ok(inside(slot, base), `${index} of ${count} on square ${id} hangs over`);
+            assert.ok(Math.max(Math.abs(slot.x - one.x), Math.abs(slot.z - one.z)) + base < CELL / 2 + 0.02, `${index} of ${count} stands beside square ${id}`);
+            for (const other of stand.slice(index + 1)) {
+              assert.ok(Math.hypot(slot.x - other.x, slot.z - other.z) > 2 * base, `${count} on square ${id} touch`);
+            }
+            if (count < 3) {
+              const way = passing(id);
+              assert.ok(Math.hypot(slot.x - way.x, slot.z - way.z) > 2 * base, `${index} of ${count} on square ${id} stands in the way`);
+            }
+          });
+        }
+      });
+    }
+
     // --- waiting for the start: every face shows, nobody stands off the board --
     {
-      const { lineSlot } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
+      const { BASE_D, BASE_W, lineSlot } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
       const turn = -0.6;
       for (let count = 1; count <= 6; count += 1) {
         const line = Array.from({ length: count }, (_, index) => lineSlot(count, index, turn));
         line.forEach((one, index) => {
           const base = 0.215 * one.scale;
-          assert.ok(Math.abs(one.x) + base < 6.88 && Math.abs(one.z) + base < 5.03, `${index} of ${count} hangs over`);
+          assert.ok(Math.abs(one.x) + base < BASE_W / 2 && Math.abs(one.z) + base < BASE_D / 2, `${index} of ${count} hangs over`);
           const next = line[index + 1];
           if (next) {
             const [dx, dz] = [next.x - one.x, next.z - one.z];
@@ -419,7 +459,7 @@ const main = async () => {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 
-  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, line-up, character screen, table list)");
+  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, line-up, character screen, table list)");
 };
 
 main().catch((error) => {

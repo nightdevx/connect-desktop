@@ -11,6 +11,7 @@ export { MINIGAMES, ALL_MINIGAMES, findMinigame } from "./minigames-catalog";
 export { useMultiplayerTables } from "./use-multiplayer-tables";
 export { multiplayerService, type TableSettings } from "./multiplayer-service";
 export { tableArrivedAt } from "./table-sync";
+export { isMyTurkiyeTurn } from "./turkiye-turn";
 export { MinigamesMainPanel } from "./components/minigames-main-panel";
 export { MinigamesSidebarPanel } from "./components/minigames-sidebar-panel";
 export {

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 214" font-family="Bahnschrift, 'DIN Condensed', 'DIN Alternate', 'Arial Narrow', sans-serif" font-weight="700" stroke-linejoin="round" text-anchor="middle">
+  <g transform="rotate(1.6 220 160)">
+    <path d="M166 124h220v72H166l-36-36z" fill="#fffaf0" stroke="#fffaf0" stroke-width="16"/>
+    <path d="M168 127h215v66H168l-33-33z" fill="none" stroke="#0b4ea2" stroke-width="5"/>
+    <text x="268" y="186" font-size="74" fill="#0b4ea2">Turu</text>
+  </g>
+  <g transform="rotate(-2 200 60)">
+    <path d="M16 16h344l46 45-46 45H16z" fill="#0b4ea2" stroke="#0b4ea2" stroke-width="18"/>
+    <path d="M18 18h341l43 43-43 43H18z" fill="none" stroke="#fffaf0" stroke-width="5"/>
+    <text x="194" y="92" font-size="90" fill="#fffaf0">Türkiye</text>
+  </g>
+</svg>

@@ -1,2 +1,428 @@
 /* Türkiye Turu: the start screen, the table list and the view buttons. Tokens
    come from turkiye.css; loaded after turkiye-hud.css. */
+
+/* ---- Start screen ---- */
+
+.ttm {
+  --ttm-width: 460px;
+}
+
+/* The signpost at the roadside: the name on top, what to do on the boards below. */
+.ttm-home {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  width: var(--ttm-width);
+  animation: tth-lift 0.45s var(--tt-ease);
+}
+
+.ttm-home::before {
+  content: "";
+  position: absolute;
+  inset: 24px auto -100vh 150px;
+  width: 18px;
+  border-radius: 9px 9px 0 0;
+  background: linear-gradient(90deg, #8d9aa4, #dfe6ea 45%, #a4b0b9);
+  box-shadow: 6px 0 14px -6px rgb(60 30 10 / 0.5);
+}
+
+.ttm-home h1 {
+  position: relative;
+  width: 100%;
+}
+
+.ttm-home h1 img {
+  display: block;
+  width: 100%;
+  filter: drop-shadow(0 10px 12px rgb(60 30 10 / 0.35));
+}
+
+.ttm-home nav {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  width: 340px;
+}
+
+.ttm-home nav button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 50px;
+  padding: 4px 20px;
+  border-radius: 10px;
+  background: var(--tt-paper);
+  color: var(--tt-ink);
+  box-shadow: var(--tt-shadow);
+  text-align: left;
+  pointer-events: auto;
+  transition:
+    background-color 0.15s,
+    transform 0.2s var(--tt-ease);
+}
+
+.ttm-home nav button b {
+  font: 700 21px/1.15 var(--tt-display);
+}
+
+.ttm-home nav button span {
+  font-size: 15px;
+}
+
+.ttm-home nav button:hover:not([aria-disabled]) {
+  background: var(--tt-paper-2);
+  transform: translateX(6px);
+}
+
+.ttm-home nav button:active:not([aria-disabled]) {
+  transform: translateX(3px);
+}
+
+.ttm-home nav button[data-tone] {
+  min-height: 66px;
+}
+
+.ttm-home nav button[data-tone] b {
+  font-size: 30px;
+}
+
+.ttm-home nav button[data-tone="go"] {
+  background: var(--tt-go);
+}
+
+.ttm-home nav button[data-tone="go"]:hover:not([aria-disabled]) {
+  background: var(--tt-go-hover);
+}
+
+.ttm-home nav button[data-tone="sign"] {
+  background: var(--tt-sign);
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 3px var(--tt-sign),
+    inset 0 0 0 5px #fff,
+    var(--tt-shadow);
+}
+
+.ttm-home nav button[data-tone="sign"]:hover {
+  background: var(--tt-sign-deep);
+}
+
+.ttm-home nav button[aria-disabled] {
+  cursor: default;
+}
+
+/* ---- Its pages ---- */
+
+.ttm-sheet {
+  display: flex;
+  flex-direction: column;
+  width: var(--ttm-width);
+  padding: 8px;
+  animation: tth-lift 0.35s var(--tt-ease);
+}
+
+.ttm-sheet > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 20px 8px 8px;
+}
+
+.ttm-sheet h1 {
+  font: 700 28px/1.2 var(--tt-display);
+}
+
+.ttm-sheet > header .tth-button {
+  padding: 4px 14px 4px 8px;
+}
+
+.ttm-sheet > .tth-scroll {
+  padding: 0 12px 10px;
+}
+
+.ttm-sheet h2 {
+  margin: 16px 0 8px;
+  font: 600 17px/1.2 var(--tt-text);
+}
+
+.ttm-choices {
+  display: grid;
+  gap: 6px;
+}
+
+/* The page has the title and the way back in its own sign. */
+.tth-lobby .ttm-rules {
+  padding: 14px 0 6px;
+  box-shadow: none;
+}
+
+.ttm-rules > .tth-panel-head {
+  display: none;
+}
+
+.tth-lobby .ttm-rules ul {
+  padding: 2px 8px 0 22px;
+}
+
+.ttm-none {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 44px 12px 34px;
+  font-size: 18px;
+}
+
+/* ---- Tables ---- */
+
+.ttm-sheet h2 span {
+  color: var(--tt-ink-2);
+}
+
+.ttm-tables {
+  display: grid;
+  gap: 7px;
+}
+
+.ttm-tables li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: 1px 12px;
+  padding: 9px 10px 10px 13px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--tt-line);
+}
+
+.ttm-host {
+  display: flex;
+  gap: 5px;
+  min-width: 0;
+  font-size: 17px;
+}
+
+.ttm-host b {
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ttm-kind {
+  grid-row: 2;
+  color: var(--tt-ink-2);
+  font-size: 14px;
+}
+
+.ttm-faces {
+  display: flex;
+  grid-row: 3;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 15px;
+}
+
+.ttm-faces > span {
+  display: flex;
+  gap: 4px;
+}
+
+.ttm-faces b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ttm-faces i {
+  overflow: hidden;
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+}
+
+.ttm-faces i[data-free] {
+  background: var(--tt-paper-2);
+}
+
+.ttm-faces i[data-left] {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.ttm-faces img {
+  display: block;
+  width: 100%;
+}
+
+.tth-lobby .ttm-tables .tth-button {
+  grid-row: 1 / 4;
+  grid-column: 2;
+  padding-inline: 8px;
+}
+
+.ttm-tables .tth-button:not([data-tone="main"]) {
+  box-shadow: inset 0 0 0 2px var(--tt-sign);
+  color: var(--tt-sign);
+}
+
+/* ---- View buttons ---- */
+
+.ttm-views {
+  position: absolute;
+  top: 104px;
+  left: 12px;
+  z-index: 5;
+  display: grid;
+  gap: 8px;
+}
+
+.ttm-views button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  width: 56px;
+  height: 60px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--tt-paper);
+  color: var(--tt-ink);
+  box-shadow: var(--tt-shadow);
+  font: 600 12.500px/1.1 var(--tt-text);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.ttm-views button:hover {
+  background: var(--tt-paper-2);
+}
+
+.ttm-views path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.ttm-views button[aria-pressed="true"] {
+  background: var(--tt-sign);
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 2px var(--tt-sign),
+    inset 0 0 0 3.500px #fff,
+    var(--tt-shadow);
+}
+
+.ttm-views button:focus-visible {
+  outline: 3px solid var(--tt-ink);
+  outline-offset: 2px;
+}
+
+/* The trade table reaches to the edge there. */
+@media (max-width: 1279px) {
+  .tt-shell:has(.tt-trade) .ttm-views {
+    display: none;
+  }
+}
+
+/* What the server refused is said beside the panel it was asked from. */
+.tt-shell:has(.ttm) .tt-shell-notes {
+  top: 50%;
+  right: auto;
+  left: calc(clamp(16px, 4vw, 72px) + var(--ttm-size, 1) * 476px);
+  max-width: min(440px, 42%);
+  transform: translateY(-50%);
+}
+
+/* A big window shows a big board: the panels beside it keep up. */
+.ttm > *,
+.tth-lobby > :is(.tth-lobby-main, .tth-howto) {
+  zoom: var(--ttm-size, 1);
+}
+
+@media (min-width: 1880px) and (min-height: 980px) {
+  .tt-shell {
+    --ttm-size: 1.2;
+  }
+}
+
+@media (min-width: 2400px) and (min-height: 1250px) {
+  .tt-shell {
+    --ttm-size: 1.5;
+  }
+}
+
+@media (max-width: 860px) {
+  .ttm {
+    --ttm-width: 400px;
+  }
+
+  .tt-shell:has(.ttm) .tt-shell-notes {
+    left: calc(100% - 252px);
+    max-width: 240px;
+  }
+}
+
+/* A low window: the same boards, closer together. */
+@media (max-height: 720px) {
+  .ttm-home {
+    gap: 12px;
+  }
+
+  .ttm-home h1 {
+    width: 84%;
+  }
+
+  .ttm-home::before {
+    left: 130px;
+  }
+
+  .ttm-home nav {
+    gap: 8px;
+  }
+}
+
+@media (max-height: 640px) {
+  .ttm-home h1 {
+    width: 62%;
+  }
+
+  .ttm-home::before {
+    left: 100px;
+  }
+
+  .ttm-home nav {
+    gap: 5px;
+  }
+
+  .ttm-home nav button {
+    min-height: 40px;
+  }
+
+  .ttm-home nav button[data-tone] {
+    min-height: 48px;
+  }
+
+  .ttm-home nav button[data-tone] b {
+    font-size: 23px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ttm-home nav button:is(:hover, :active) {
+    transform: none !important;
+  }
+
+  .ttm-views button {
+    transition: none;
+  }
+}
