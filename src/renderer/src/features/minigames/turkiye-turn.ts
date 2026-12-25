@@ -1,5 +1,11 @@
 import { isSeatedAt, isTableFinished, seatOf, type MinigameTable } from "@shared/minigames";
 
+/** Whether this account's table is one of another game that is not over: the
+ *  server takes a player away from it who opens or joins a table here. */
+export function sitsElsewhere(mine: MinigameTable | null): boolean {
+  return mine !== null && mine.game !== "turkiye" && !isTableFinished(mine);
+}
+
 /** Whether a game of Türkiye Turu waits for this account, for the words on the
  *  buttons that lead back to it. */
 export function isMyTurkiyeTurn(table: MinigameTable, userId: string): boolean {

@@ -14,7 +14,8 @@ const LONG = ["Abdurrahman_Şıkoğlu", "Müzeyyen Çağlayan-Karadenizlioğlu",
 export interface FakeOptions {
   tables: number;
   long: boolean;
-  /** "seated": this account sits at a running table; "waiting": at an open one. */
+  /** "seated": this account sits at a running table; "waiting": at an open one;
+   *  "elsewhere": in a game of chess; "over": at one that has ended. */
   me: string;
 }
 
@@ -78,7 +79,14 @@ export function installFakeServer({ tables: count, long, me }: FakeOptions) {
     for (let more = 0; more < [2, 1, 1, 4, 0][index % 5]!; more += 1) sit(table, `k${index}-${more}`, name(index + more + 3));
     if (index % 3 === 2) begin(table);
   }
-  if (me) {
+  if (me === "elsewhere" || me === "over") {
+    tables.set("satranc", {
+      id: "satranc", game: "chess", hostUserId: ME, spectators: [],
+      players: [{ userId: ME, username: "Ben" }, { userId: "k-s", username: "Emre" }],
+      turn: 0, started: true, winner: me === "over" ? 0 : null, draw: false,
+      createdAt: new Date(Date.UTC(2026, 11, 25, 17)).toISOString(), updatedAt: new Date(Date.UTC(2026, 11, 25, 17)).toISOString(), rev: 1,
+    });
+  } else if (me) {
     const mine = make(me === "guest" ? "k-ev" : ME, me === "guest" ? "Ayşe" : "Ben");
     for (const [index, name] of ["Emre", "Zeynep"].entries()) sit(mine, `k-m${index}`, long ? LONG[index]! : name);
     if (me === "guest") sit(mine, ME, "Ben");
@@ -89,6 +97,7 @@ export function installFakeServer({ tables: count, long, me }: FakeOptions) {
   /** The table as this viewer is sent it: the board only at a table of theirs. */
   const sent = (table: MinigameTable): MinigameTable => {
     const copy = structuredClone(table);
+    if (!copy.turkiye) return copy;
     copy.players.forEach((player, seat) => (player.pawn = copy.turkiye!.seats[seat]!.pawn));
     if (![...copy.players, ...copy.spectators!].some(({ userId }) => userId === ME)) delete copy.turkiye;
     return copy;
@@ -102,7 +111,18 @@ export function installFakeServer({ tables: count, long, me }: FakeOptions) {
   const refuse = (message: string) => ({ ok: false as const, error: { code: "REFUSED", message, statusCode: 409 } });
   const myTable = () => [...tables.values()].find((table) => table.players.some((p) => p.userId === ME && !p.left));
 
+  /** Opening and joining take a player away from a table of another game. */
+  const standUp = (): void => {
+    const table = myTable();
+    if (!table || table.game === "turkiye") return;
+    const at = table.players.findIndex(({ userId }) => userId === ME);
+    table.players[at]!.left = true;
+    table.winner ??= 1 - at;
+    publish(table.id);
+  };
+
   const play = (payload: Play) => {
+    if (payload.action === "open" || payload.action === "join") standUp();
     const mine = myTable();
     const table = payload.tableId ? tables.get(payload.tableId) : mine;
     if (payload.action === "unwatch") {
