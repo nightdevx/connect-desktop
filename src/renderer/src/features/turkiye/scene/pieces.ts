@@ -66,6 +66,7 @@ export class PawnsView {
   private mover = -1;
   /** Turn of the camera the players line up for; null: they stand on their tiles. */
   private line: number | null = null;
+  private lined = lineSlot;
   /** Both in the order of TURKIYE_PAWNS; the simple ones until the figures are here. */
   private readonly simple: Mesh[];
   private figures: Figure[] = [];
@@ -265,17 +266,19 @@ export class PawnsView {
 
   private slot(seat: number): { at: Vector3; scale: number } {
     const { tile } = this.pawns[seat];
-    const here = this.pawns.flatMap((view, index) => (!view.out && view.tile === tile ? [index] : []));
+    const waiting = this.line !== null;
+    const here = this.pawns.flatMap((view, index) => (!view.out && (waiting || view.tile === tile) ? [index] : []));
     const [count, index] = [Math.max(1, here.length), Math.max(0, here.indexOf(seat))];
-    const slot = this.line === null ? pawnSlot(tile, count, index) : lineSlot(count, index, this.line);
+    const slot = this.line === null ? pawnSlot(tile, count, index) : this.lined(count, index, this.line);
     return { at: new Vector3(slot.x, TILE_TOP, slot.z), scale: slot.scale };
   }
 
   /** Before the start everybody stands in a line, facing a camera turned this
    *  far; null: on their tiles again. */
-  public lineUp(turn: number | null): void {
-    if (this.line !== turn) {
+  public lineUp(turn: number | null, lined = lineSlot): void {
+    if (this.line !== turn || this.lined !== lined) {
       this.line = turn;
+      this.lined = lined;
       this.arrange();
     }
   }
@@ -475,6 +478,8 @@ const TRAY = new Vector3(-1.95, 0.03, 2.42);
 export class DiceView {
   public readonly group = new Group();
   private readonly dice: Mesh[];
+  /** Their own, so that they can light up. */
+  private readonly ivory = new MeshStandardMaterial({ vertexColors: true, roughness: 0.42 });
   private shown = "";
 
   public constructor(shared: Shared) {
@@ -489,7 +494,7 @@ export class DiceView {
     tray.receiveShadow = true;
     const cube = die();
     this.dice = [0, 1].map(() => {
-      const mesh = new Mesh(cube, shared.paint);
+      const mesh = new Mesh(cube, this.ivory);
       mesh.castShadow = true;
       return mesh;
     });
@@ -555,6 +560,30 @@ export class DiceView {
         mesh.position.y = to.y + height;
         mesh.quaternion.copy(up).premultiply(spin.setFromAxisAngle(axis, (1 - forward) * 13));
       });
+    };
+  }
+
+  /** 0: plain ivory, 1: glowing in `color`. */
+  public glow(color: string, much: number): void {
+    this.ivory.color.set("#ffffff").lerp(new Color(color), much);
+    this.ivory.emissive.set(color);
+    this.ivory.emissiveIntensity = much * 0.12;
+  }
+
+  /** Both jump up from where they lie, whirl `turns` times and land together. */
+  public hop(height: number, turns: number): (t: number) => void {
+    const home = this.dice.map((mesh) => ({ mesh, y: mesh.position.y, turn: mesh.quaternion.clone() }));
+    const up = new Vector3(0, 1, 0);
+    const spin = new Quaternion();
+    return (t) => {
+      const air = clamp(t / 0.86, 0, 1);
+      // Pressed flat before the jump and again on landing.
+      const press = t === 1 ? 0 : Math.max(0, 1 - Math.abs(t - 0.9) / 0.1) * 0.16;
+      for (const { mesh, y, turn } of home) {
+        mesh.position.y = y + 4 * air * (1 - air) * height - (press * DIE_SIZE) / 2;
+        mesh.quaternion.copy(turn).premultiply(spin.setFromAxisAngle(up, easeInOut(air) * turns * Math.PI * 2));
+        mesh.scale.setScalar(1 + 1.6 * air * (1 - air) - press * 0.5);
+      }
     };
   }
 }

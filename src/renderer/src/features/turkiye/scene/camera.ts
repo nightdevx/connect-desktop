@@ -25,6 +25,12 @@ export const START_TURN = -0.6;
 const START = { x: -5.6, y: 0.45, z: 3.95, az: START_TURN, el: 0.4 };
 /** Board units that this line needs beside the panel. */
 const LINE_W = 3;
+/** Behind the start screen: the same corner from lower down, with the map behind. */
+export const MENU_TURN = -0.62;
+const MENU = { x: -6.3, y: 1.02, z: 3.95, az: MENU_TURN, el: 0.25 };
+const MENU_W = 3.3;
+/** How far that view swings to each side and up, in radians, and how fast. */
+const SWAY = { az: 0.075, el: 0.014, pace: 0.2 };
 /** One figure with some air, seen from its own height; `top` and `bottom` are
  *  CSS pixels it keeps clear of: the window's buttons and the row of faces. */
 const PICK = { tall: 1.3, middle: TILE_TOP + 0.52, el: 0.2, top: 62, bottom: 14 };
@@ -53,7 +59,7 @@ function place(camera: PerspectiveCamera, view: View): void {
   camera.updateMatrixWorld();
 }
 
-type Fitted = "overview" | "top" | "start" | "pick";
+type Fitted = "overview" | "top" | "start" | "pick" | "menu";
 
 export class CameraRig {
   public readonly camera = new PerspectiveCamera(FOV, 1, 1, 120);
@@ -67,6 +73,9 @@ export class CameraRig {
   private width = 1;
   private height = 1;
   private far = 40;
+  /** 1 while the view sways, on its way to 0 when another one takes over. */
+  private swing = 0;
+  private clock = 0;
   /** CSS pixels a side panel takes (less than 0: on the left), and their share of the canvas. */
   private covered = 0;
   private aside = 0;
@@ -84,7 +93,16 @@ export class CameraRig {
     if (this.fitted !== null && this.detour === null) {
       this.cut();
     }
-    place(this.camera, this.current);
+    this.draw();
+  }
+
+  private draw(): void {
+    const { current, swing, clock } = this;
+    place(this.camera, swing === 0 ? current : {
+      ...current,
+      az: current.az + Math.sin(clock * SWAY.pace) * SWAY.az * swing,
+      el: current.el + Math.sin(clock * SWAY.pace * 0.7) * SWAY.el * swing,
+    });
   }
 
   /** CSS pixels covered by a side panel on the right and by the dock: the view
@@ -118,10 +136,13 @@ export class CameraRig {
       const y = PICK.middle - ((bottom - PICK.top) / 2 / this.height) * tall;
       return { x, y, z, az: START_TURN, el: PICK.el, dist: tall / 2 / Math.tan((FOV * Math.PI) / 360), aside: 0 };
     }
-    if (kind !== "start") {
+    if (kind !== "start" && kind !== "menu") {
       return this.fit(kind === "top" ? TOP_EL : OVERVIEW_EL);
     }
     const room = 2 * Math.tan((FOV * Math.PI) / 360) * this.camera.aspect * (1 - Math.abs(this.aside));
+    if (kind === "menu") {
+      return { ...MENU, dist: Math.max(8.5, MENU_W / room), aside: this.aside };
+    }
     return { ...START, dist: Math.max(9.5, LINE_W / room), aside: this.aside };
   }
 
@@ -197,7 +218,12 @@ export class CameraRig {
     for (const key of KEYS) {
       this.speed[key] = 0;
     }
-    place(this.camera, this.current);
+    this.swing = this.sways;
+    this.draw();
+  }
+
+  private get sways(): number {
+    return this.fitted === "menu" && !this.still ? 1 : 0;
   }
 
   private takeOver(): View {
@@ -256,7 +282,12 @@ export class CameraRig {
     if (!moving) {
       this.current = { ...goal };
     }
-    place(this.camera, this.current);
+    this.clock += dt;
+    // Comes and goes by itself, so that the next view starts without a jerk.
+    this.swing = Math.abs(this.sways - this.swing) < 0.002
+      ? this.sways
+      : this.swing + (this.sways - this.swing) * Math.min(1, dt * 4);
+    this.draw();
     return moving;
   }
 }

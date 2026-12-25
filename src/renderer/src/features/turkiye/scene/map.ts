@@ -188,6 +188,11 @@ export class MapView {
     this.move(0);
   }
 
+  /** From low down its masts would grow out of somebody's head. */
+  public showGulet(shown: boolean): void {
+    this.voyages[1].ship.visible = shown;
+  }
+
   /** Slow enough to be noticed only when nothing else happens. */
   public move(seconds: number): void {
     this.weather.time.value = seconds;
