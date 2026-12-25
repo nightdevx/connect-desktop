@@ -15,6 +15,7 @@ import { closeTurkiye, takeTurkiyeIntent } from "@/store/turkiye-view";
 import type { SceneFocus, SceneQuality, TurkiyePanelProps, TurkiyeScene } from "./contract";
 import { HowTo } from "./hud/how-to";
 import { Confirm } from "./hud/parts";
+import { OwnSeat, useOwnSeat } from "./hud/own-seat";
 import { TurkiyeHud } from "./hud/turkiye-hud";
 import { TurkiyeLobby } from "./lobby/turkiye-lobby";
 import { createPlayback, type Playback } from "./playback";
@@ -52,6 +53,7 @@ export function TurkiyeShell({
 }) {
   const game = useTurkiyeTable(currentUserId);
   const { table, mySeat, act, open, join, dismissError, error } = game;
+  const ownSeat = useOwnSeat(mySeat);
   const [confirming, setConfirming] = useState(false);
   const [menu, setMenu] = useState(false);
   const [rules, setRules] = useState(false);
@@ -231,11 +233,11 @@ export function TurkiyeShell({
   // A new scene knows nothing yet; before the start, players come and go.
   useEffect(() => {
     onScene((current) => {
-      current.seat(seatCount);
+      current.seat(seatCount, mySeat);
       if (placed.current) current.setBoard(placed.current);
       current.cover(covered.current.right, covered.current.bottom);
     });
-  }, [scene, seatCount, onScene]);
+  }, [scene, seatCount, mySeat, onScene]);
 
   // Before the start everybody stands on the first corner, which the lobby covers.
   const waiting = table ? !table.started : false;
@@ -363,41 +365,43 @@ export function TurkiyeShell({
       {/* A new table is a new scene, on a canvas no old context has held. */}
       <canvas key={tableId} ref={setCanvas} className="tt-shell-canvas" aria-hidden="true" />
 
-      {table && !table.started ? (
-        <TurkiyeLobby
-          table={table}
-          mySeat={mySeat}
-          busy={busy}
-          isHost={table.hostUserId === currentUserId}
-          onConfigure={game.configure}
-          onStart={game.start}
-        />
-      ) : panel ? (
-        ended ? (
-          <TurkiyeResult {...panel} onRestart={game.restart} onLeave={leave} />
-        ) : (
-          <>
-            <TurkiyeHud {...panel} reveal={reveal} onRevealDone={revealDone} focus={focus} cover={cover} rules={rules} />
-            {panel.board.phase === "trade" ? <TurkiyeTrade {...panel} highlight={highlight} /> : null}
-          </>
-        )
-      ) : (
-        <div className="tt-shell-empty">
-          {table || game.loading || game.busy ? (
-            <p role="status">Masa hazırlanıyor</p>
+      <OwnSeat value={ownSeat}>
+        {table && !table.started ? (
+          <TurkiyeLobby
+            table={table}
+            mySeat={mySeat}
+            busy={busy}
+            isHost={table.hostUserId === currentUserId}
+            onConfigure={game.configure}
+            onStart={game.start}
+          />
+        ) : panel ? (
+          ended ? (
+            <TurkiyeResult {...panel} onRestart={game.restart} onLeave={leave} />
           ) : (
             <>
-              <p role="status">Açık bir masan yok.</p>
-              <button type="button" className="tt-shell-button is-go" onClick={game.open}>
-                Masa aç
-              </button>
-              <button type="button" className="tt-shell-button" onClick={closeTurkiye}>
-                Kapat
-              </button>
+              <TurkiyeHud {...panel} reveal={reveal} onRevealDone={revealDone} focus={focus} cover={cover} rules={rules} />
+              {panel.board.phase === "trade" ? <TurkiyeTrade {...panel} highlight={highlight} /> : null}
             </>
-          )}
-        </div>
-      )}
+          )
+        ) : (
+          <div className="tt-shell-empty">
+            {table || game.loading || game.busy ? (
+              <p role="status">Masa hazırlanıyor</p>
+            ) : (
+              <>
+                <p role="status">Açık bir masan yok.</p>
+                <button type="button" className="tt-shell-button is-go" onClick={game.open}>
+                  Masa aç
+                </button>
+                <button type="button" className="tt-shell-button" onClick={closeTurkiye}>
+                  Kapat
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </OwnSeat>
 
       <div className="tt-shell-strip" role="toolbar" aria-label="Oyun penceresi">
         {voice ? (

@@ -29,8 +29,9 @@ export interface TurkiyeSceneOptions {
 
 /** The scene knows nothing of React, the socket or the rules. */
 export interface TurkiyeScene {
-  /** Puts the figures of the first `count` seats on the board (TURKIYE_PAWNS). */
-  seat(count: number): void;
+  /** Puts the figures of the first `count` seats on the board (TURKIYE_PAWNS);
+   *  a figure of the viewer's own stands in at `mine`, -1 for the audience. */
+  seat(count: number, mine: number): void;
   /** Puts every piece where `board` says, at once. */
   setBoard(board: TurkiyeBoard): void;
   /** Animates one event and resolves when the next may start. Kinds with

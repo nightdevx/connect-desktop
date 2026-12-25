@@ -18,5 +18,12 @@ export interface Figure {
   dispose: () => void;
 }
 
+/** One that can sit at any seat: its stand is painted. */
+export interface OwnFigure extends Figure {
+  paint: (color: string) => void;
+}
+
+export type LoadOwnFigure = () => Promise<OwnFigure | null>;
+
 /** All six, in the order of TURKIYE_PAWNS. */
 export type LoadFigures = () => Promise<Figure[]>;

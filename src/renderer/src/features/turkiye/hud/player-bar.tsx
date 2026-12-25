@@ -3,6 +3,7 @@ import type { TurkiyeBoard, TurkiyeSeat } from "@shared/turkiye";
 
 import { money, nameOf, pawnOf } from "./helpers";
 import { Icon, PawnMark } from "./icons";
+import { usePawnName } from "./own-seat";
 
 /** In full, and in the few letters a small window has room for. */
 function stateOf(seat: TurkiyeSeat): [string, string] | null {
@@ -23,6 +24,7 @@ interface Props {
 }
 
 export function PlayerBar({ table, board, mySeat, openSeat, onSeat }: Props) {
+  const pawnName = usePawnName();
   // Nobody in particular is waited for in an auction or a trade round.
   const actor =
     board.phase === "debt" && board.debt
@@ -52,7 +54,7 @@ export function PlayerBar({ table, board, mySeat, openSeat, onSeat }: Props) {
                 aria-expanded={openSeat === index}
                 aria-label={[
                   name,
-                  pawnOf(index).name,
+                  pawnName(index),
                   money(seat.money),
                   turn ? "sıra onda" : "",
                   state?.[0],

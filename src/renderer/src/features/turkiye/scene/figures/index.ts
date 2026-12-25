@@ -11,6 +11,7 @@ import {
   Vector3,
 } from "three";
 import { type GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OWN_FIGURE } from "@shared/picture-urls";
 import { TURKIYE_PAWNS } from "@shared/turkiye";
 import emlakci from "@/assets/turkiye/emlakci.glb?url";
 import esnaf from "@/assets/turkiye/esnaf.glb?url";
@@ -19,7 +20,7 @@ import mudur from "@/assets/turkiye/mudur.glb?url";
 import muteahhit from "@/assets/turkiye/muteahhit.glb?url";
 import patron from "@/assets/turkiye/patron.glb?url";
 import { clamp, easeInOut } from "../motion";
-import type { Figure, FigureClip, LoadFigures } from "./types";
+import type { Figure, FigureClip, LoadFigures, LoadOwnFigure } from "./types";
 
 const MODELS: Record<(typeof TURKIYE_PAWNS)[number]["id"], string> = {
   patron, muteahhit, esnaf, girisimci, emlakci, mudur,
@@ -136,6 +137,15 @@ class Player implements Figure {
     });
   }
 
+  /** The stand takes the colour of the seat it is at. */
+  public paint(color: string): void {
+    this.object.traverse((part) => {
+      if (part instanceof Mesh && part.material.name === "stand") {
+        part.material.color.set(color);
+      }
+    });
+  }
+
   private end(): void {
     this.settle?.();
     this.settle = null;
@@ -163,4 +173,23 @@ export const loadFigures: LoadFigures = async () => {
   const loader = new GLTFLoader();
   const models = await Promise.all(TURKIYE_PAWNS.map(({ id }) => loader.loadAsync(MODELS[id])));
   return models.map((model, seat) => new Player(model, seat));
+};
+
+/** The figure this member keeps on their own computer; null for most people. */
+export const loadOwnFigure: LoadOwnFigure = async () => {
+  try {
+    const answer = await fetch(OWN_FIGURE.model);
+    if (answer.status !== 200) {
+      return null;
+    }
+    const model = await new GLTFLoader().parseAsync(await answer.arrayBuffer(), "");
+    const missing = [...Object.keys(STILL)].filter((clip) => !model.animations.some(({ name }) => name === clip));
+    if (missing.length > 0) {
+      throw new Error(`no clips ${missing.join(", ")}`);
+    }
+    return new Player(model, 0);
+  } catch (error) {
+    console.warn("Türkiye Turu: own figure not loaded", error);
+    return null;
+  }
 };

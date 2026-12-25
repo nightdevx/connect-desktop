@@ -4,7 +4,10 @@ import girisimci from "@/assets/turkiye/girisimci.webp";
 import mudur from "@/assets/turkiye/mudur.webp";
 import muteahhit from "@/assets/turkiye/muteahhit.webp";
 import patron from "@/assets/turkiye/patron.webp";
+import { useContext } from "react";
+import { OWN_FIGURE } from "@shared/picture-urls";
 import { pawnOf } from "./helpers";
+import { OwnSeat } from "./own-seat";
 
 /** Head and shoulders of the figures on the board, on a transparent ground. */
 const PORTRAITS: Record<ReturnType<typeof pawnOf>["id"], string> = {
@@ -12,10 +15,11 @@ const PORTRAITS: Record<ReturnType<typeof pawnOf>["id"], string> = {
 };
 
 export function PawnMark({ seat, size = 24 }: { seat: number; size?: number }) {
+  const own = useContext(OwnSeat);
   return (
     <img
       className="tth-pawn"
-      src={PORTRAITS[pawnOf(seat).id]}
+      src={seat === own ? OWN_FIGURE.portrait : PORTRAITS[pawnOf(seat).id]}
       width={size}
       height={size}
       alt=""

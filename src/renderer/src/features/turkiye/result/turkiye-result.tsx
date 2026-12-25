@@ -1,12 +1,14 @@
 import type { CSSProperties } from "react";
 import { TURKIYE_PAWNS } from "@shared/turkiye";
 import type { TurkiyeResultProps } from "../contract";
+import { usePawnName } from "../hud/own-seat";
 import { press } from "../press";
 import { money } from "../trade/trade-logic";
 import { ranking } from "./result-logic";
 
 export function TurkiyeResult(props: TurkiyeResultProps) {
   const { table, board, mySeat, settled, busy, onRestart, onLeave } = props;
+  const pawnName = usePawnName();
   const name = (seat: number) =>
     seat === mySeat ? "Sen" : (table.players[seat]?.username ?? "Oyuncu");
   const rows = ranking(table, board);
@@ -46,7 +48,7 @@ export function TurkiyeResult(props: TurkiyeResultProps) {
         ) : (
           <p className="tt-result-plate">
             <i aria-hidden>TR</i>
-            <span>{TURKIYE_PAWNS[winner]?.name}</span>
+            <span>{pawnName(winner)}</span>
             <b>{money(board.seats[winner].worth)}</b>
           </p>
         )}

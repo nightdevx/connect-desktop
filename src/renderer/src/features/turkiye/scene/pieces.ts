@@ -17,7 +17,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { TURKIYE_PAWNS, type TurkiyeDeck } from "@shared/turkiye";
 import { type Shared, canvasTexture } from "./board";
 import { PAWN_BASE, character } from "./characters";
-import type { Figure, FigureClip } from "./figures/types";
+import type { Figure, FigureClip, OwnFigure } from "./figures/types";
 import { Kit } from "./kit";
 import { TILE_COUNT, TILE_TOP, passing, pawnSlot } from "./layout";
 import { DIE_SIZE, coin, die, dieUp } from "./models";
@@ -57,6 +57,8 @@ export class PawnsView {
   private readonly ring: Mesh;
   private mover = -1;
   private figures: Figure[] = [];
+  private own: OwnFigure | null = null;
+  private mine = -1;
 
   /** `still`: figures change pose, but do not move (reduced motion). */
   public constructor(shared: Shared, private readonly still: boolean) {
@@ -96,11 +98,26 @@ export class PawnsView {
   }
 
   /** The animated figures take the places of the simple pawns. */
-  public adopt(figures: Figure[]): void {
+  public adopt(figures: Figure[], own: OwnFigure | null = null): void {
     this.figures = figures;
+    this.own = own;
+    this.dress();
+  }
+
+  /** The viewer's seat, -1 for the audience: their own figure sits there. */
+  public claim(seat: number): void {
+    if (this.mine !== seat) {
+      this.mine = seat;
+      this.dress();
+    }
+  }
+
+  private dress(): void {
     this.pawns.forEach((view, seat) => {
-      const figure = figures.at(seat);
-      if (figure === undefined) {
+      const own = seat === this.mine ? this.own : null;
+      own?.paint(TURKIYE_PAWNS[seat].color);
+      const figure = own ?? this.figures.at(seat);
+      if (figure === undefined || figure === view.figure) {
         return;
       }
       for (const simple of view.body.children) {
@@ -209,7 +226,9 @@ export class PawnsView {
       }
     }
     this.figures.forEach((figure) => figure.dispose());
+    this.own?.dispose();
     this.figures = [];
+    this.own = null;
   }
 
   public setMover(seat: number): void {

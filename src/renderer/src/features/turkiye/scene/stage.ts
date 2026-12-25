@@ -27,7 +27,7 @@ import type { SceneFocus, SceneQuality, TurkiyeScene, TurkiyeSceneOptions } from
 import { BoardView, canvasTexture, sharedMaterials, type Shared } from "./board";
 import { CameraRig } from "./camera";
 import { Director } from "./director";
-import { loadFigures } from "./figures";
+import { loadFigures, loadOwnFigure } from "./figures";
 import type { LoadFigures } from "./figures/types";
 import { TILE_COUNT, TILE_TOP, tileRect } from "./layout";
 import { MapView } from "./map";
@@ -147,12 +147,13 @@ export class TurkiyeStage implements TurkiyeScene {
   /** The board does not wait for them; should they fail, simple pawns stand in. */
   private async bringFigures(load: LoadFigures): Promise<void> {
     try {
-      const figures = await load();
+      const [figures, own] = await Promise.all([load(), loadOwnFigure()]);
       if (this.disposed) {
         figures.forEach((figure) => figure.dispose());
+        own?.dispose();
         return;
       }
-      this.pawns.adopt(figures);
+      this.pawns.adopt(figures, own);
     } catch (error) {
       console.error("Türkiye Turu: figures not loaded", error);
     }
@@ -160,7 +161,8 @@ export class TurkiyeStage implements TurkiyeScene {
     this.changed();
   }
 
-  public seat(count: number): void {
+  public seat(count: number, mine: number): void {
+    this.pawns.claim(mine);
     this.pawns.fill(count);
     this.changed();
   }

@@ -7,6 +7,7 @@ import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import { pawnOf } from "../hud/helpers";
 import { HowTo } from "../hud/how-to";
 import { Icon, PawnMark } from "../hud/icons";
+import { usePawnName } from "../hud/own-seat";
 import { Button } from "../hud/parts";
 
 const R = TURKIYE_RULES;
@@ -26,6 +27,7 @@ const MODES: { id: TurkiyeMode; name: string; text: string }[] = [
 
 export function TurkiyeLobby(props: TurkiyeLobbyProps) {
   const { table, mySeat, busy, isHost, onConfigure, onStart } = props;
+  const pawnName = usePawnName();
   const [help, setHelp] = useState(false);
   useEffect(() => {
     if (!help) return;
@@ -67,7 +69,7 @@ export function TurkiyeLobby(props: TurkiyeLobbyProps) {
                       {player ? (seat === mySeat ? "Sen" : player.username) : "Boş yer"}
                     </b>
                     <small>
-                      {pawnOf(seat).name}
+                      {pawnName(seat)}
                       {player && player.userId === table.hostUserId && ", kurucu"}
                     </small>
                   </span>

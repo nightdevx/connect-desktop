@@ -153,7 +153,7 @@ const open = (): TurkiyeStage => {
   if (params.get("view") === "pawns") {
     board.seats = board.seats.map((seat) => ({ ...seat, pos: 0, bankrupt: false }));
   }
-  stage.seat(seats);
+  stage.seat(seats, Number(params.get("mine") ?? -1));
   stage.setBoard({ ...board, events: [event("turn", { seat: 0 })] });
   return stage;
 };
