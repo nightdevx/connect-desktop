@@ -12,7 +12,9 @@ const LINES = [
   "Oyuncuların çoğu \"Takas iste\" derse sıradaki oyuncu bitirince takas açılır.",
   `Trafik'te sıkışırsan ${money(TURKIYE_RULES.trafficFee)} öde ya da bir sıranı geç.`,
   "Paran yetmezse ev sat ya da ipotek et. Yine yetmezse iflas edersin.",
-  "Son kalan kazanır. Tur sınırı dolarsa en zengin kazanır.",
+  "Son kalan kazanır. Hızlı ve klasik oyunda turlar dolunca en zengin kazanır, sınırsızda tur bitmez.",
+  "Takımlı oyunda takım arkadaşına kira ödemezsin, bölgeleri birlikte tamamlarsınız. Borcunu da ödeyebilirsin.",
+  "En zengin takım ya da son kalan takım kazanır.",
 ];
 
 /** Takes the keyboard, and gives it back to the button that opened it. */

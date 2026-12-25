@@ -437,6 +437,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.tt-partner em svg {
+  display: inline-block;
+  margin-right: 3px;
+  vertical-align: -0.12em;
+}
 .tt-partner em {
   margin-left: 6px;
   font-style: normal;
@@ -924,6 +929,12 @@
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
+.tt-result-sign h2 svg {
+  display: inline-block;
+  margin-right: 12px;
+  color: var(--tt-go);
+  vertical-align: -0.08em;
+}
 .tt-result-tied {
   font-size: 18px;
   overflow-wrap: anywhere;
@@ -935,7 +946,8 @@
   height: 46px;
   padding-right: 14px;
   overflow: hidden;
-  border: 4px solid var(--tt-seat);
+  /* A team has no colour: its plate stays white. */
+  border: 4px solid var(--tt-seat, var(--tt-paper));
   border-radius: 10px;
   background: var(--tt-paper);
   box-shadow: 0 0 0 2px var(--tt-paper);
@@ -1021,6 +1033,24 @@
 .tt-result tr.is-winner {
   background: color-mix(in srgb, var(--tt-go) 35%, var(--tt-paper));
 }
+/* A side is the head of its players. */
+.tt-result tr.is-side > * {
+  background: var(--tt-paper-2);
+}
+.tt-result tr.is-side.is-winner > * {
+  background: color-mix(in srgb, var(--tt-go) 45%, var(--tt-paper));
+}
+.tt-result tr.is-side ~ tr > :nth-child(2) {
+  padding-left: 24px;
+}
+.tt-result tr.is-side ~ tr .tt-result-worth {
+  font-size: 16px;
+}
+.tt-result tbody + tbody::before {
+  display: block;
+  height: 10px;
+  content: "";
+}
 .tt-result tr.is-out td {
   color: var(--tt-ink-2);
 }
@@ -1045,8 +1075,18 @@
   .tt-result-sign h2 {
     font-size: 36px;
   }
+  .tt-result-tied {
+    font-size: 16px;
+  }
   .tt-result :is(tbody th, td) {
     height: 40px;
+  }
+  /* Up to eight rows with those of the sides. */
+  .tt-result-sign:has(svg) {
+    gap: 6px;
+  }
+  .tt-result table:has(.is-side) :is(tbody th, td) {
+    height: 33px;
   }
 }
 

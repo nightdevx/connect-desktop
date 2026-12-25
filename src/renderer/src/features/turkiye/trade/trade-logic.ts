@@ -3,6 +3,7 @@
 
 import type { MinigameTable } from "@shared/minigames";
 import type { TurkiyeBoard, TurkiyeOffer, TurkiyeRegionId } from "@shared/turkiye";
+import { sameSide } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 
 export interface Draft {
@@ -39,9 +40,11 @@ const regionTiles = (region: string): number[] =>
 export const regionName = (region: string): string =>
   TURKIYE_RULES.regions.find((entry) => entry.id === region)?.name ?? "";
 
+/** How much of a region a player's side holds. */
 export function regionCount(board: TurkiyeBoard, seat: number, region: string) {
   const ids = regionTiles(region);
-  return { have: ids.filter((id) => board.tiles[id]?.owner === seat).length, total: ids.length };
+  const own = (id: number) => sameSide(board.seats, board.tiles[id]?.owner ?? -1, seat);
+  return { have: ids.filter(own).length, total: ids.length };
 }
 
 /** A seat's places, grouped by region in board order. */
@@ -98,20 +101,22 @@ export function offerStillPossible(board: TurkiyeBoard, offer: TurkiyeOffer): bo
   );
 }
 
-/** Regions that would become whole, and for whom, if this swap went through. */
+/** Regions that would become whole, and for whom, if this swap went through.
+ *  Team-mates hold a region together. */
 export function completions(
   board: TurkiyeBoard,
   swap: { from: number; to: number; give: number[]; want: number[] },
 ): { seat: number; region: TurkiyeRegionId }[] {
+  const before = (id: number) => board.tiles[id]?.owner ?? -1;
   const after = (id: number) =>
-    swap.give.includes(id) ? swap.to : swap.want.includes(id) ? swap.from : board.tiles[id]?.owner;
+    swap.give.includes(id) ? swap.to : swap.want.includes(id) ? swap.from : before(id);
   return [swap.from, swap.to].flatMap((seat) =>
     TURKIYE_RULES.regions
       .filter(({ id }) => {
         const ids = regionTiles(id);
         return (
-          ids.every((tile) => after(tile) === seat) &&
-          !ids.every((tile) => board.tiles[tile]?.owner === seat)
+          ids.every((tile) => sameSide(board.seats, after(tile), seat)) &&
+          !ids.every((tile) => sameSide(board.seats, before(tile), seat))
         );
       })
       .map(({ id }) => ({ seat, region: id })),

@@ -10,12 +10,14 @@ import { type CSSProperties, useEffect, useState } from "react";
 import {
   TURKIYE_REGION_COLORS,
   type TurkiyeOffer,
+  sameSide,
   turkiyeMove,
 } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import type { TurkiyeTradeProps } from "../contract";
 import { press } from "../press";
 import { cashAction, propertyMoves } from "../hud/helpers";
+import { TeamMark, teamName } from "../hud/team-mark";
 import { useAdoptFocus } from "../hud/parts";
 import { type PawnLook, usePawnOf } from "../hud/seat-pawns";
 import {
@@ -252,7 +254,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
         {done.map(({ seat, region }) => (
           <li key={`${seat}-${region}`} className={seat === mySeat ? "is-mine" : ""}>
             {seat === mySeat
-              ? `${regionName(region)} sende tamamlanır`
+              ? `${regionName(region)} ${board.seats[mySeat].team ? "takımında" : "sende"} tamamlanır`
               : `${name(seat)} için ${regionName(region)} tamamlanır`}
           </li>
         ))}
@@ -349,7 +351,8 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                   </b>
                   {theirs > 0 && (
                     <small>
-                      {other === mySeat ? "sende" : `${name(other)}:`} {theirs} / {group.total}
+                      {other !== mySeat ? `${name(other)}:` : board.seats[mySeat].team ? "takımında" : "sende"}{" "}
+                      {theirs} / {group.total}
                     </small>
                   )}
                 </h5>
@@ -497,7 +500,13 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                     <b>{name(index)}</b>
                     <small>
                       {money(seat.money)}
-                      {note && <em>{note}</em>}
+                      {(seat.team > 0 || note) && (
+                        <em>
+                          <TeamMark team={seat.team} size={13} />
+                          {note ||
+                            (sameSide(board.seats, index, mySeat) ? "takım arkadaşın" : teamName(seat.team))}
+                        </em>
+                      )}
                     </small>
                   </button>
                 );
