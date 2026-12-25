@@ -122,6 +122,8 @@ export interface MinigamePlayer {
    * rather than false on a seat somebody is still in.
    */
   left?: boolean;
+  /** Türkiye Turu: the figure this player moves; absent for the first one. */
+  pawn?: number;
   /** Türkiye Turu with teams: an id of TURKIYE_TEAMS. */
   team?: number;
 }

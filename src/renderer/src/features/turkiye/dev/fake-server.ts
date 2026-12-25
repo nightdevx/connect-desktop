@@ -86,10 +86,17 @@ export function installFakeServer({ tables: count, long, me }: FakeOptions) {
   }
 
   const emit = (event: LobbyStreamEvent): void => listeners.forEach((listener) => listener(event));
+  /** The table as this viewer is sent it: the board only at a table of theirs. */
+  const sent = (table: MinigameTable): MinigameTable => {
+    const copy = structuredClone(table);
+    copy.players.forEach((player, seat) => (player.pawn = copy.turkiye!.seats[seat]!.pawn));
+    if (![...copy.players, ...copy.spectators!].some(({ userId }) => userId === ME)) delete copy.turkiye;
+    return copy;
+  };
   const publish = (id: string): void => {
     const table = tables.get(id);
     if (table) table.rev = (table.rev ?? 0) + 1;
-    const copy = table ? structuredClone(table) : null;
+    const copy = table ? sent(table) : null;
     emit({ type: "minigame-table", tableId: id, table: copy } as LobbyStreamEvent);
   };
   const refuse = (message: string) => ({ ok: false as const, error: { code: "REFUSED", message, statusCode: 409 } });
@@ -98,12 +105,15 @@ export function installFakeServer({ tables: count, long, me }: FakeOptions) {
   const play = (payload: Play) => {
     const mine = myTable();
     const table = payload.tableId ? tables.get(payload.tableId) : mine;
-    if (payload.action === "unwatch") return { ok: true as const, data: { table: null } };
+    if (payload.action === "unwatch") {
+      if (table) table.spectators = table.spectators!.filter(({ userId }) => userId !== ME);
+      return { ok: true as const, data: { table: null } };
+    }
     if (payload.action === "open") {
       if (mine) return refuse("Zaten bir masadasın. Önce o masadan kalk.");
       const made = make(ME, "Ben");
       publish(made.id);
-      return { ok: true as const, data: { table: structuredClone(made) } };
+      return { ok: true as const, data: { table: sent(made) } };
     }
     if (!table) return refuse("Bu masa artık yok.");
     const at = table.players.findIndex(({ userId }) => userId === ME);
@@ -144,17 +154,20 @@ export function installFakeServer({ tables: count, long, me }: FakeOptions) {
       case "start":
         begin(table);
         break;
+      case "watch":
+        table.spectators!.push({ userId: ME, username: "Ben" });
+        break;
       default:
         break;
     }
     publish(table.id);
-    return { ok: true as const, data: { table: structuredClone(table) } };
+    return { ok: true as const, data: { table: sent(table) } };
   };
 
   const late = <T,>(value: T): Promise<T> => new Promise((resolve) => window.setTimeout(() => resolve(value), 60));
   const api = {
     listMinigameTables: () =>
-      late({ ok: true as const, data: { tables: [...tables.values()].map((table) => structuredClone(table)), disabledGames: [] } }),
+      late({ ok: true as const, data: { tables: [...tables.values()].map(sent), disabledGames: [] } }),
     playMinigame: (payload: Play) => late(0).then(() => play(payload)),
     onLobbyStreamEvent: (listener: (event: LobbyStreamEvent) => void) => {
       listeners.add(listener);

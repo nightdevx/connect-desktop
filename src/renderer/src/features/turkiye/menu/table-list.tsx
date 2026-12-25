@@ -82,7 +82,7 @@ function Faces({ table }: { table: MinigameTable }) {
         {Array.from({ length: seats }, (_, seat) => {
           const player = table.players[seat];
           if (!player) return <i key={seat} data-free />;
-          const pawn = table.turkiye?.seats[seat]?.pawn ?? 0;
+          const pawn = player.pawn ?? 0;
           const { color, portrait } = pawnLook(TURKIYE_PAWNS[pawn] ? pawn : 0);
           return (
             <i key={seat} title={player.username} data-left={player.left || undefined} style={{ background: color }}>
@@ -103,6 +103,7 @@ function hostOf(table: MinigameTable): string {
 
 function kindOf(table: MinigameTable): string {
   const mode = TURKIYE_MODES.find(({ id }) => id === table.options?.mode) ?? TURKIYE_MODES[0]!;
-  const state = table.started ? `tur ${table.turkiye?.round ?? 1}` : isTableOpen(table) ? "" : "masa dolu";
+  // The board of a table reaches only those who sit at it or watch it.
+  const state = table.started ? "oynanıyor" : isTableOpen(table) ? "" : "masa dolu";
   return [mode.name, table.options?.teams && "takımlı", state].filter(Boolean).join(", ");
 }
