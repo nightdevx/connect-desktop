@@ -45,7 +45,11 @@ assert.deepEqual(logic.sanitizeDraft(table, board, 0, draft), {
 
 tiles[3].level = 2;
 tiles[1].level = 1;
-assert.equal(logic.houseLocked(board, 4), true);
+assert.equal(logic.houseLocked(board, 1), true, "own houses lock the region");
+assert.equal(logic.houseLocked(board, 4), false, "the other side's houses do not");
+assert.equal(logic.houseLocked(sides, 4), false);
+sides.tiles = board.tiles.map((tile, id) => (id === 4 ? { ...tile, owner: 2 } : tile));
+assert.equal(logic.houseLocked(sides, 4), true, "a team-mate's houses do");
 assert.equal(logic.offerStillPossible(board, { from: 0, to: 1, give: [1], want: [], giveMoney: 0, wantMoney: 0 }), false);
 
 const sent = { id: 1, from: 0, to: 1, give: [12, 5], giveMoney: 0, want: [], wantMoney: 40 };

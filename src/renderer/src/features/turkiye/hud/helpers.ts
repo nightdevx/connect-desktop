@@ -46,10 +46,6 @@ export const heldOfKind = (board: TurkiyeBoard, kind: string, seat: number): num
 export const sideWorth = (board: TurkiyeBoard, team: number): number =>
   board.seats.reduce((sum, seat) => sum + (seat.team === team ? seat.worth : 0), 0);
 
-/** The seats that play with `seat`, without it; none in a game without teams. */
-export const matesOf = (board: TurkiyeBoard, seat: number): number[] =>
-  board.seats.map((_, index) => index).filter((index) => index !== seat && sameSide(board.seats, index, seat));
-
 /** What a player holds, by region in board order, then transport, then energy.
  *  `full`: their side has all of it. */
 export function placesOf(board: TurkiyeBoard, seat: number) {

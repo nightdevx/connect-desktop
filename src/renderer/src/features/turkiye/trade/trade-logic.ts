@@ -61,10 +61,18 @@ export function holdings(board: TurkiyeBoard, seat: number): Group[] {
   return groups.filter((group) => group.tiles.length > 0);
 }
 
-/** Houses anywhere in a region lock all of its cities. */
+/** Houses in a region lock the cities of the side they belong to; the other side
+ *  can hold a city there too once one was sold or given over. */
 export function houseLocked(board: TurkiyeBoard, tile: number): boolean {
   const region = TURKIYE_RULES.tiles[tile]?.region;
-  return !!region && regionTiles(region).some((id) => (board.tiles[id]?.level ?? 0) > 0);
+  const owner = board.tiles[tile]?.owner ?? -1;
+  return (
+    !!region &&
+    regionTiles(region).some((id) => {
+      const city = board.tiles[id];
+      return !!city && city.level > 0 && sameSide(board.seats, city.owner, owner);
+    })
+  );
 }
 
 /** Still playing: neither bankrupt nor walked away. */

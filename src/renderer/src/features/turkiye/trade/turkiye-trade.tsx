@@ -373,7 +373,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                           type="button"
                           className={`tt-tr-plate tt-place${off ? " is-locked" : ""}`}
                           aria-pressed={chosen.includes(tile)}
-                          title={off ? "Bu bölgede ev var" : undefined}
+                          title={off ? "Önce bölgedeki evler satılmalı" : undefined}
                           {...press(off, () => toggle(tile))}
                         >
                           <PlateFace tile={tile} />
@@ -504,7 +504,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                         <em>
                           <TeamMark team={seat.team} size={13} />
                           {note ||
-                            (sameSide(board.seats, index, mySeat) ? "takım arkadaşın" : teamName(seat.team))}
+                            (sameSide(board.seats, index, mySeat) ? "takımında" : teamName(seat.team))}
                         </em>
                       )}
                     </small>
