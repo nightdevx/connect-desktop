@@ -53,3 +53,79 @@ export class Timeline {
     this.update(Number.POSITIVE_INFINITY);
   }
 }
+
+/** Milliseconds a frame may take while something moves, and while nothing does. */
+const DUE = { moving: 17, idle: 34 };
+/** A gap this long is a stall of the whole app, not the cost of a frame. */
+const STALL = 400;
+/** Shaders, textures and figures arrive in the first moments: nobody's fault. */
+const GRACE = 2000;
+const WINDOW = 2000;
+const FIRST_WAIT = 10_000;
+/** Often enough to be sharp again soon after a long load has gone. */
+const LAST_WAIT = 640_000;
+
+/** How much an "auto" picture gives up when frames come late, and when it takes
+ *  it back: at once down, up only after a good while on time. */
+export class Pace {
+  /** 0 full, 1 plain pixels, 2 no shadows either. */
+  public step: number;
+  private grace = GRACE;
+  private spell = { ms: 0, spent: 0, due: 0 };
+  /** On time without a break, at this step. */
+  private good = 0;
+  /** How long that has to last before the next try one step up. */
+  private wait = FIRST_WAIT;
+  /** This step was reached by trying, not by giving up. */
+  private trying = false;
+
+  public constructor(private readonly quality: "auto" | "high" | "low") {
+    this.step = quality === "low" ? 2 : 0;
+  }
+
+  /** One more frame, `gap` after the last one; true when `step` has changed. */
+  public frame(gap: number, moving: boolean): boolean {
+    if (this.quality !== "auto" || gap > STALL) {
+      return false;
+    }
+    if (this.grace > 0) {
+      this.grace -= gap;
+      return false;
+    }
+    const { spell } = this;
+    spell.ms += gap;
+    // A single hiccup counts, but does not make two seconds late on its own.
+    spell.spent += Math.min(gap, 100);
+    spell.due += moving ? DUE.moving : DUE.idle;
+    if (spell.ms < WINDOW) {
+      return false;
+    }
+    this.spell = { ms: 0, spent: 0, due: 0 };
+    return spell.spent > spell.due * 1.5 ? this.down() : this.up(spell.ms);
+  }
+
+  private down(): boolean {
+    if (this.trying) {
+      // An idle table is easy to draw: only a long good time says the try was right.
+      this.wait = this.good < this.wait * 4 ? Math.min(LAST_WAIT, this.wait * 4) : FIRST_WAIT;
+      this.trying = false;
+    }
+    this.good = 0;
+    if (this.step === 2) {
+      return false;
+    }
+    this.step += 1;
+    return true;
+  }
+
+  private up(ms: number): boolean {
+    this.good += ms;
+    if (this.step === 0 || this.good < this.wait) {
+      return false;
+    }
+    this.good = 0;
+    this.step -= 1;
+    this.trying = true;
+    return true;
+  }
+}
