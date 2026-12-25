@@ -12,6 +12,7 @@ import { isTableFinished } from "@shared/minigames";
 import { TURKIYE_PAWNS, turkiyeMove, type TurkiyeBoard, type TurkiyeDeck } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import { closeTurkiye, takeTurkiyeIntent } from "@/store/turkiye-view";
+import { asText } from "./as-text";
 import type { SceneFocus, SceneQuality, TurkiyePanelProps, TurkiyeScene } from "./contract";
 import { HowTo } from "./hud/how-to";
 import { Confirm } from "./hud/parts";
@@ -149,7 +150,7 @@ export function TurkiyeShell({
     try {
       call(sceneRef.current);
     } catch (failure) {
-      console.warn("turkiye: scene call failed", failure);
+      console.warn("turkiye: scene call failed", asText(failure));
     }
   }, []);
 
@@ -178,7 +179,7 @@ export function TurkiyeShell({
         setSceneFailed(false);
       })
       .catch((failure) => {
-        console.warn("turkiye: no 3D scene", failure);
+        console.warn("turkiye: no 3D scene", asText(failure));
         if (!cancelled) setSceneFailed(true);
       });
     return () => {
@@ -188,7 +189,7 @@ export function TurkiyeShell({
       try {
         made?.dispose();
       } catch (failure) {
-        console.warn("turkiye: scene dispose failed", failure);
+        console.warn("turkiye: scene dispose failed", asText(failure));
       }
     };
   }, [canvas, tableId, reducedMotion]);

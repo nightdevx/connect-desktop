@@ -23,6 +23,7 @@ import {
 } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { TURKIYE_PAWNS, type TurkiyeBoard, type TurkiyeDeck, type TurkiyeEvent } from "@shared/turkiye";
+import { asText } from "../as-text";
 import type { SceneFocus, SceneQuality, TurkiyeScene, TurkiyeSceneOptions } from "../contract";
 import { BoardView, canvasTexture, sharedMaterials, type Shared } from "./board";
 import { CameraRig, START_TURN } from "./camera";
@@ -157,7 +158,7 @@ export class TurkiyeStage implements TurkiyeScene {
       }
       this.pawns.adopt(figures, own);
     } catch (error) {
-      console.error("Türkiye Turu: figures not loaded", error);
+      console.error("Türkiye Turu: figures not loaded", asText(error));
     }
     this.pawns.group.visible = true;
     this.changed();
@@ -198,7 +199,7 @@ export class TurkiyeStage implements TurkiyeScene {
       await shown;
     } catch (error) {
       // The shell awaits this in a queue: one broken picture must not stop the game.
-      console.error("Türkiye Turu: event not shown", event.kind, error);
+      console.error("Türkiye Turu: event not shown", event.kind, asText(error));
     }
     this.changed();
   }

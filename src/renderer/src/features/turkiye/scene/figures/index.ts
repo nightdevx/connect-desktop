@@ -19,6 +19,7 @@ import girisimci from "@/assets/turkiye/girisimci.glb?url";
 import mudur from "@/assets/turkiye/mudur.glb?url";
 import muteahhit from "@/assets/turkiye/muteahhit.glb?url";
 import patron from "@/assets/turkiye/patron.glb?url";
+import { asText } from "../../as-text";
 import { clamp, easeInOut } from "../motion";
 import type { Figure, FigureClip, LoadFigures, LoadOwnFigure } from "./types";
 
@@ -189,7 +190,7 @@ export const loadOwnFigure: LoadOwnFigure = async () => {
     }
     return new Player(model, 0);
   } catch (error) {
-    console.warn("Türkiye Turu: own figure not loaded", error);
+    console.warn("Türkiye Turu: own figure not loaded", asText(error));
     return null;
   }
 };
