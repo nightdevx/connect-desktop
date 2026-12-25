@@ -1,2 +1,983 @@
 /* Türkiye Turu: the title deeds, the small deeds and the Şans and Kamu Fonu
    cards. Tokens come from turkiye.css; loaded after turkiye-hud.css. */
+
+.ttk-scene {
+  display: block;
+  width: 100%;
+  min-height: 0;
+}
+
+.ttk-icon {
+  flex: none;
+}
+
+/* ---- Title deed ---- */
+
+/* `--place` is the colour the board has for it. White letters stand on a deeper
+   shade of it, and its own colour is woven into that. */
+.ttk-deed {
+  --deep: color-mix(in srgb, var(--place) 84%, #000);
+  --thread: var(--place);
+  --on: #fff;
+  container-type: inline-size;
+  overflow: hidden;
+  border: 5px solid #fff;
+  border-radius: 18px;
+  background: var(--tt-paper);
+  box-shadow:
+    0 0 0 1px rgb(60 30 10 / 0.14),
+    var(--tt-shadow);
+  animation: ttk-deal 0.42s var(--tt-ease);
+}
+
+.ttk-deed[data-light] {
+  --deep: var(--place);
+  --thread: color-mix(in srgb, var(--place) 76%, #fff);
+  --on: var(--tt-ink);
+}
+
+.ttk-deed:is([data-weave="transport"], [data-weave="utility"]) {
+  background: #e6edf2;
+}
+
+@keyframes ttk-deal {
+  from {
+    opacity: 0;
+    transform: translate(28px, -10px) rotate(2.5deg);
+  }
+}
+
+.ttk-deed[data-weave="dogu"] {
+  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 1l11 11-11 11L1 12Zm0 6-5 5 5 5 5-5Z' fill-rule='evenodd'/%3E%3C/svg%3E");
+}
+
+.ttk-deed[data-weave="guneydogu"] {
+  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M0 24v-6h6v-6h6V6h6V0h6v6h-6v6h-6v6H6v6Z' fill-rule='evenodd'/%3E%3C/svg%3E");
+}
+
+.ttk-deed[data-weave="karadeniz"] {
+  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='16' viewBox='0 0 24 16'%3E%3Cpath d='M0 5q6-6 12 0t12 0M0 13q6-6 12 0t12 0' fill='none' stroke='%23000' stroke-width='3'/%3E%3C/svg%3E");
+}
+
+.ttk-deed[data-weave="ic"] {
+  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='M0 10 10 1l10 9M0 20l10-9 10 9' fill='none' stroke='%23000' stroke-width='3'/%3E%3C/svg%3E");
+}
+
+.ttk-deed[data-weave="akdeniz"] {
+  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M0 12a12 12 0 0 1 24 0M-12 24a12 12 0 0 1 24 0M12 24a12 12 0 0 1 24 0M6 12a6 6 0 0 1 12 0M-6 24a6 6 0 0 1 12 0M18 24a6 6 0 0 1 12 0' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E");
+}
+
+.ttk-deed[data-weave="ege"] {
+  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M0 20h20V4H6v11h8V9' fill='none' stroke='%23000' stroke-width='3'/%3E%3C/svg%3E");
+}
+
+.ttk-deed[data-weave="marmara"] {
+  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='28' viewBox='0 0 24 28'%3E%3Cpath d='M12 2l3 6 6-5q1 12-7 14v9h-4v-9Q2 15 3 3l6 5Z' fill-rule='evenodd'/%3E%3C/svg%3E");
+}
+
+.ttk-deed[data-weave="transport"] {
+  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M0 7h24M0 17h24M6 3v18M18 3v18' fill='none' stroke='%23000' stroke-width='2.4'/%3E%3C/svg%3E");
+}
+
+.ttk-deed[data-weave="utility"] {
+  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='28' viewBox='0 0 24 28'%3E%3Cpath d='M14 1 4 16h7l-2 11 11-16h-7Z' fill-rule='evenodd'/%3E%3C/svg%3E");
+}
+
+.ttk-deed[data-weave="corner"] {
+  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='20' viewBox='0 0 28 20'%3E%3Cpath d='M4 2h8l8 8-8 8H4l8-8Z' fill-rule='evenodd'/%3E%3C/svg%3E");
+}
+
+.ttk-head {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 4px 4px 4px 13px;
+  border-radius: 12px 12px 0 0;
+  background: var(--deep);
+  color: var(--on);
+}
+
+.ttk-head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--thread);
+  mask-image: var(--weave), linear-gradient(to right, transparent 34%, #000 78%);
+  mask-composite: intersect;
+}
+
+.ttk-head > * {
+  position: relative;
+}
+
+.ttk-head:has(> button:first-child) {
+  padding-left: 2px;
+}
+
+.ttk-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.ttk-head h2 {
+  padding-top: 5px;
+  font: 700 27px/1.05 var(--tt-display);
+}
+
+.ttk-head p {
+  font-size: 14px;
+  line-height: 1.15;
+}
+
+.ttk-head .tth-plate {
+  font-size: 19px;
+}
+
+.ttk-head .ttk-icon {
+  margin-right: 6px;
+}
+
+.ttk-head .tth-icon-button {
+  width: 40px;
+  background: var(--deep);
+}
+
+.ttk-head .tth-icon-button:hover {
+  background: color-mix(in srgb, var(--deep) 84%, var(--on));
+}
+
+/* The picture gives way first when the window is low. */
+.ttk-deed > .ttk-scene {
+  flex: 0 1000 100px;
+  height: 100px;
+  min-height: 26px;
+}
+
+.ttk-deed[data-mortgaged] > .ttk-scene,
+.ttk-mini[data-mortgaged] .ttk-scene {
+  filter: grayscale(0.9) contrast(0.85);
+}
+
+.ttk-owner {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding-right: 10px;
+  font: 700 19px/1.1 var(--tt-display);
+}
+
+/* The figure stands on its band, in front of the place it owns. */
+.ttk-owner > .tth-pawn {
+  flex: none;
+  align-self: flex-end;
+  margin: 0 -2px 0 6px;
+}
+
+.ttk-owner > span:not(.tth-sr) {
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  padding-top: 3px;
+  margin-top: -3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ttk-owner > .tt-team {
+  flex: none;
+}
+
+.ttk-owner > b {
+  flex: none;
+  margin-left: auto;
+  padding: 4px 8px 3px;
+  border-radius: 5px;
+  background: #fff;
+  color: var(--tt-bad);
+  font-size: 14px;
+}
+
+.ttk-owner[data-free] {
+  justify-content: center;
+  padding: 0 10px;
+  background:
+    linear-gradient(var(--tt-line), var(--tt-line)) bottom / 100% 1px no-repeat,
+    var(--tt-paper-2);
+  color: var(--tt-ink);
+}
+
+/* Who has come, and what it costs: an enamel sign between the picture and the
+   small print. */
+.ttk-arrival {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  margin: 7px 8px 0;
+  padding: 9px 13px 9px 10px;
+  border-radius: 11px;
+  background: var(--tt-sign);
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 2px var(--tt-sign),
+    inset 0 0 0 3.5px #fff;
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.ttk-arrival > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+.ttk-arrival > span:nth-child(2) > b {
+  display: block;
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  padding-top: 3px;
+  margin-top: -3px;
+  font-size: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ttk-cost {
+  display: grid;
+  flex: none;
+  justify-items: end;
+}
+
+.ttk-cost > small {
+  font-size: 13px;
+  line-height: 1.1;
+}
+
+.ttk-cost > b {
+  font: 700 27px/1 var(--tt-display);
+  white-space: nowrap;
+}
+
+.ttk-body {
+  display: grid;
+  flex: 0 1 auto;
+  align-content: start;
+  gap: 8px;
+  min-height: 0;
+  padding: 8px;
+}
+
+.ttk-rent {
+  overflow: hidden;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--tt-line);
+}
+
+.ttk-rent > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 23px;
+  /* Bahnschrift sits high in its line. */
+  padding: 2px 11px 0 9px;
+}
+
+.ttk-rent > div + div:not([data-now], [data-now] + div) {
+  box-shadow: inset 0 1px var(--tt-paper-2);
+}
+
+.ttk-rent dt {
+  display: flex;
+  align-items: center;
+}
+
+.ttk-rent dt > i {
+  display: flex;
+  width: 58px;
+}
+
+.ttk-rent[data-kind="transport"] > div {
+  height: 30px;
+}
+
+.ttk-rent[data-kind="transport"] dt > i {
+  gap: 4px;
+  width: 98px;
+  color: #31506b;
+}
+
+.ttk-rent [data-off] {
+  opacity: 0.22;
+}
+
+.ttk-rent small,
+.ttk-dice small {
+  margin-left: 7px;
+  color: var(--tt-ink-2);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.ttk-rent dd {
+  font: 600 17px/1 var(--tt-display);
+}
+
+:is(.ttk-rent, .ttk-dice) > [data-now] {
+  background: var(--tt-go);
+  font-weight: 700;
+}
+
+:is(.ttk-rent, .ttk-dice) > [data-now] small {
+  color: inherit;
+}
+
+.ttk-rent > [data-now] {
+  height: 27px;
+}
+
+.ttk-rent > [data-now] dd {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.ttk-dice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.ttk-dice > div {
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--tt-line);
+}
+
+.ttk-dice dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 6px;
+}
+
+.ttk-dice dd > b {
+  font: 700 26px/1 var(--tt-display);
+}
+
+.ttk-dice dd > span {
+  flex-basis: 100%;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.ttk-facts {
+  display: flex;
+}
+
+.ttk-facts > div {
+  flex: 1;
+  text-align: center;
+}
+
+.ttk-facts > div + div {
+  border-left: 1px solid var(--tt-line);
+}
+
+.ttk-facts dt {
+  color: var(--tt-ink-2);
+  font-size: 13px;
+  line-height: 1.15;
+}
+
+.ttk-facts dd {
+  font: 700 18px/1.1 var(--tt-display);
+}
+
+.ttk-region ul {
+  display: flex;
+  justify-content: center;
+  gap: 3px 12px;
+  padding-top: 7px;
+  border-top: 1px solid var(--tt-line);
+}
+
+.ttk-region li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+.ttk-region li[data-here] {
+  font-weight: 700;
+}
+
+.ttk-region li > i {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--tt-ink-2);
+  border-radius: 3px;
+}
+
+.ttk-region p,
+.ttk-note {
+  margin-top: 3px;
+  color: var(--tt-ink-2);
+  font-size: 13px;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.ttk-text {
+  padding: 2px 6px;
+  font-size: 16px;
+  text-wrap: pretty;
+}
+
+.ttk-sum {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 13px;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--tt-line);
+}
+
+.ttk-sum > b {
+  font: 700 26px/1 var(--tt-display);
+}
+
+.ttk-acts {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 6px;
+}
+
+.tth-hud .ttk-acts .tth-button {
+  min-height: 46px;
+  padding: 4px 6px;
+  box-shadow: inset 0 0 0 1px var(--tt-line);
+  font-size: 16px;
+}
+
+.ttk-acts .tth-button-label {
+  gap: 5px;
+}
+
+@container (max-width: 292px) {
+  .ttk-head h2 {
+    font-size: 23px;
+  }
+
+  .ttk-owner > b {
+    font-size: 12px;
+  }
+
+  .ttk-cost > b {
+    font-size: 23px;
+  }
+
+  .ttk-region ul {
+    gap: 3px 9px;
+  }
+
+  .ttk-acts {
+    grid-auto-flow: row;
+  }
+}
+
+/* ---- Small deed ---- */
+
+/* Everything in it is measured in its own letters: 16 px make 64 by 84. */
+.tth-hud .ttk-mini {
+  position: relative;
+  flex: none;
+  width: 4em;
+  height: 5.25em;
+  padding: 0;
+  border-radius: 0.44em;
+  background: none;
+  font-size: 16px;
+  transition: transform 0.18s var(--tt-ease);
+}
+
+.ttk-mini-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 2px solid #fff;
+  border-radius: 0.44em;
+  background: var(--tt-paper);
+  box-shadow:
+    0 0 0 1px rgb(40 24 10 / 0.28),
+    0 3px 7px -2px rgb(40 24 10 / 0.5);
+  color: var(--tt-ink);
+}
+
+.ttk-mini-name {
+  display: grid;
+  flex: none;
+  align-content: center;
+  height: 1.7em;
+  padding: 0 0.2em;
+  background: color-mix(in srgb, var(--place) 84%, #000);
+  color: #fff;
+  font: 700 0.94em/1.02 var(--tt-display);
+  font-stretch: 86%;
+  text-align: left;
+}
+
+.ttk-mini[data-light] .ttk-mini-name {
+  background: var(--place);
+  color: var(--tt-ink);
+}
+
+.ttk-mini-name[data-long] {
+  height: 1.95em;
+  font-size: max(0.82em, 11px);
+  font-stretch: 75%;
+}
+
+.ttk-mini .ttk-scene {
+  flex: 1;
+}
+
+.ttk-mini .tth-houses {
+  position: absolute;
+  top: 1.75em;
+  left: 0.14em;
+  padding: 1.5px 3px;
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(40 24 10 / 0.4);
+}
+
+.ttk-mini .tth-houses svg {
+  width: 0.62em;
+  height: 0.62em;
+}
+
+.ttk-mini-foot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  height: 1.12em;
+  font: 700 0.82em/1 var(--tt-display);
+}
+
+.ttk-mini:is([data-kind="transport"], [data-kind="utility"]) .ttk-mini-card {
+  border-color: #cfdbe5;
+  background: var(--place);
+  color: #fff;
+}
+
+.ttk-mini[data-mortgaged] .ttk-mini-name {
+  background:
+    repeating-linear-gradient(-45deg, transparent 0 4px, rgb(0 0 0 / 0.16) 4px 8px),
+    #626d75;
+  color: #fff;
+}
+
+.ttk-mini[data-mortgaged] .ttk-mini-foot {
+  background: var(--tt-bad);
+  color: #fff;
+  font-size: max(0.72em, 11px);
+  font-stretch: 75%;
+}
+
+.ttk-mini-ready {
+  position: absolute;
+  top: -0.35em;
+  right: -0.35em;
+  display: grid;
+  place-items: center;
+  width: 1.15em;
+  height: 1.15em;
+  border: 1.5px solid var(--tt-ink);
+  border-radius: 50%;
+  background: var(--tt-go);
+  color: var(--tt-ink);
+}
+
+.ttk-mini-ready svg {
+  width: 0.7em;
+}
+
+.ttk-mini:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  z-index: 2;
+  transform: translateY(-5px);
+}
+
+.ttk-mini[aria-expanded="true"] .ttk-mini-card {
+  border-color: var(--tt-go);
+  box-shadow:
+    0 0 0 2px var(--tt-ink),
+    0 8px 14px -4px rgb(40 24 10 / 0.6);
+}
+
+@media (max-width: 1279px), (max-height: 719px) {
+  .tth-hud .ttk-mini {
+    font-size: 13px;
+  }
+}
+
+/* ---- Şans and Kamu Fonu ---- */
+
+.tth-reveal {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  perspective: 1400px;
+  animation: ttk-fade 0.2s;
+}
+
+/* Kept off the card itself: opacity there would flatten it and show the face
+   mirrored where the back should be. */
+@keyframes ttk-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The two decks as the scene paints them on the board. */
+.ttk-flip,
+.ttk-back {
+  --deck: #2c7f7a;
+  --deck-deep: #1f625e;
+  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cpath d='M17 2a15 15 0 1 1 0 30 15 15 0 0 1 0-30Zm0 3a12 12 0 1 0 0 24 12 12 0 0 0 0-24Zm-7 9 7-4 7 4v2H10Zm1 4h2.500v5H11Zm4.700 0h2.600v5h-2.600Zm4.800 0H23v5h-2.500ZM10 24h14v2H10Z' fill-rule='evenodd'/%3E%3C/svg%3E");
+}
+
+:is(.ttk-flip, .ttk-back)[data-deck="sans"] {
+  --deck: #d94a31;
+  --deck-deep: #b03822;
+  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cpath d='M17 1l16 16-16 16L1 17Zm0 5L6 17l11 11 11-11Zm0 6 5 5-5 5-5-5Z' fill-rule='evenodd'/%3E%3C/svg%3E");
+}
+
+.ttk-flip {
+  position: relative;
+  width: 316px;
+  height: min(456px, 100% - 16px);
+  transform-style: preserve-3d;
+  animation: ttk-flip 1.1s var(--tt-ease) backwards;
+}
+
+@keyframes ttk-flip {
+  from {
+    transform: translateY(160px) rotateX(24deg) rotateY(180deg) scale(0.55);
+  }
+  /* The back is held up for a moment, or the turn is too quick to read as one. */
+  45% {
+    transform: rotateY(180deg);
+  }
+}
+
+.ttk-back,
+.ttk-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 22px;
+  backface-visibility: hidden;
+  box-shadow: 0 34px 60px -22px rgb(60 30 10 / 0.7);
+}
+
+.ttk-flip[data-turned],
+.ttk-flip[data-turned] .ttk-face {
+  transform-style: flat;
+  backface-visibility: visible;
+}
+
+.ttk-back {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  background: var(--deck);
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 11px #fff,
+    inset 0 0 0 15px var(--deck),
+    inset 0 0 0 17px #fff;
+  font: 700 40px/1 var(--tt-display);
+  transform: rotateY(180deg);
+}
+
+.ttk-back-weave {
+  position: absolute;
+  inset: 17px;
+  border-radius: 6px;
+  background: var(--deck-deep);
+  mask-image: var(--weave);
+  mask-position: center;
+}
+
+.ttk-back-seal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 158px;
+  height: 158px;
+}
+
+/* A diamond for luck, a coin for the fund. */
+.ttk-back-seal::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--deck);
+  box-shadow:
+    inset 0 0 0 5px #fff,
+    inset 0 0 0 9px var(--deck),
+    inset 0 0 0 11px #ffc933;
+}
+
+.ttk-back[data-deck="sans"] .ttk-back-seal::before {
+  inset: 14px;
+  border-radius: 14px;
+  transform: rotate(45deg);
+}
+
+.ttk-back-seal > .ttk-icon {
+  position: relative;
+}
+
+.ttk-back > b {
+  position: relative;
+  padding: 7px 18px;
+  border-radius: 10px;
+  background: var(--deck);
+  box-shadow: inset 0 0 0 2px #fff;
+}
+
+.ttk-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  padding: 11px 11px 22px;
+  background: #fff;
+  text-align: center;
+  pointer-events: auto;
+}
+
+/* The frame of the deck runs round everything the card says. */
+.ttk-face::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 3px solid var(--deck);
+  border-radius: 15px;
+  pointer-events: none;
+}
+
+.ttk-face > :not(h2, .ttk-scene) {
+  margin-inline: 12px;
+}
+
+.ttk-face h2 {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: stretch;
+  justify-content: center;
+  gap: 10px;
+  height: 54px;
+  border-radius: 13px 13px 0 0;
+  background: var(--deck);
+  color: #fff;
+  font: 700 29px/1.1 var(--tt-display);
+}
+
+/* The weave of its back at both ends of the title. */
+.ttk-face h2::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--deck-deep);
+  mask-image: var(--weave), linear-gradient(to right, #000 6%, transparent 24% 76%, #000 94%);
+  mask-position: center;
+  mask-composite: intersect;
+}
+
+.ttk-face h2 > * {
+  position: relative;
+}
+
+.ttk-face > .ttk-scene {
+  flex: 0 1000 118px;
+  height: 118px;
+}
+
+.ttk-face p {
+  display: grid;
+  flex: 1 0 auto;
+  align-content: center;
+  padding-block: 8px;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.28;
+  text-wrap: balance;
+}
+
+.ttk-outcome {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: stretch;
+  justify-content: center;
+  gap: 10px;
+  min-height: 62px;
+  margin-bottom: 12px;
+  padding-top: 3px;
+  border-radius: 12px;
+  background: var(--tt-paper-2);
+  font: 700 21px/1.1 var(--tt-display);
+}
+
+.ttk-outcome > b {
+  font-size: 38px;
+  white-space: nowrap;
+}
+
+.ttk-outcome > small {
+  font: 400 17px/1.2 var(--tt-text);
+}
+
+.ttk-outcome[data-tone="good"] {
+  background: #dff1e4;
+}
+
+.ttk-outcome[data-tone="good"] > b {
+  color: var(--tt-good);
+}
+
+.ttk-outcome[data-tone="bad"] {
+  background: #fbe3dd;
+}
+
+.ttk-outcome[data-tone="bad"] > b {
+  color: var(--tt-bad);
+}
+
+.ttk-outcome[data-tone="go"] {
+  background: var(--tt-sign);
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 3px var(--tt-sign),
+    inset 0 0 0 5px #fff,
+    0 0 0 1px var(--tt-sign);
+  font-size: 28px;
+}
+
+.ttk-outcome .tth-plate {
+  font-size: 22px;
+}
+
+.ttk-outcome[data-tone="each"] {
+  gap: 0;
+}
+
+.ttk-outcome[data-tone="each"] > span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 25px;
+}
+
+.ttk-outcome[data-tone="each"] > span + span {
+  border-left: 2px solid var(--tt-line);
+}
+
+.ttk-outcome .tth-houses svg {
+  width: 26px;
+  height: 26px;
+}
+
+.ttk-face .tth-button {
+  flex: none;
+  align-self: stretch;
+}
+
+.ttk-who {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  min-height: 48px;
+  font-size: 17px;
+}
+
+.ttk-who > span:last-child {
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Low windows ---- */
+
+@media (max-height: 640px) {
+  .tth-reveal {
+    place-items: end center;
+    padding-bottom: 8px;
+  }
+
+  .ttk-flip {
+    height: min(400px, 100% - 8px);
+  }
+
+  .ttk-face p {
+    font-size: 19px;
+  }
+
+  .ttk-outcome {
+    min-height: 48px;
+    margin-bottom: 8px;
+  }
+
+  .ttk-head {
+    min-height: 44px;
+  }
+
+  .ttk-rent > div {
+    height: 21px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ttk-flip,
+  .ttk-face {
+    transform-style: flat;
+    backface-visibility: visible;
+  }
+
+  .ttk-back {
+    display: none;
+  }
+
+  .ttk-mini:is(:hover, :focus-visible, [aria-expanded="true"]) {
+    transform: none;
+  }
+}

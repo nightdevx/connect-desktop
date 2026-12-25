@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { MinigameTable } from "@shared/minigames";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
@@ -6,19 +6,18 @@ import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import { money, nameOf, tileRule } from "./helpers";
 import { Houses, SeatBadge } from "./icons";
 import { Button, Plate, useAdoptFocus } from "./parts";
+import { CardScene, deckName, PlaceIcon, type TurkiyeCard } from "./scenes";
 
 /** Time to read a card: longer for the one it happens to. */
 const READ_MS = { mine: 15_000, other: 5000 };
 
-type Card = (typeof TURKIYE_RULES.cards)[number];
-
 /** What the card does, readable before the sentence is. */
-function Outcome({ card }: { card: Card }) {
+function Outcome({ card }: { card: TurkiyeCard }) {
   switch (card.action) {
     case "go": {
       const { plate, name } = tileRule(card.tile);
       return (
-        <div className="tth-outcome" data-tone="go">
+        <div className="ttk-outcome" data-tone="go">
           {plate && <Plate code={plate} />}
           {name}
         </div>
@@ -26,38 +25,44 @@ function Outcome({ card }: { card: Card }) {
     }
     case "nearestTransport":
       return (
-        <div className="tth-outcome" data-tone="go">
+        <div className="ttk-outcome" data-tone="go">
+          <PlaceIcon of="train" size={30} />
           En yakın durak
         </div>
       );
     case "traffic":
       return (
-        <div className="tth-outcome" data-tone="go">
+        <div className="ttk-outcome" data-tone="go">
           Trafik
         </div>
       );
     case "gain":
     case "collectEach":
       return (
-        <div className="tth-outcome" data-tone="good">
+        <div className="ttk-outcome" data-tone="good">
           <b>+{money(card.amount)}</b>
           {card.action === "collectEach" && <small>her oyuncudan</small>}
         </div>
       );
     case "pay":
       return (
-        <div className="tth-outcome" data-tone="bad">
+        <div className="ttk-outcome" data-tone="bad">
           <b>-{money(card.amount)}</b>
         </div>
       );
     case "repairs":
       return (
-        <div className="tth-outcome">
-          <Houses level={1} /> {money(card.amount)} <Houses level={5} /> {money(card.hotelAmount)}
+        <div className="ttk-outcome" data-tone="each">
+          <span>
+            <Houses level={1} /> {money(card.amount)}
+          </span>
+          <span>
+            <Houses level={5} /> {money(card.hotelAmount)}
+          </span>
         </div>
       );
     case "freeCard":
-      return <div className="tth-outcome">Kart sende kalır</div>;
+      return <div className="ttk-outcome">Kart sende kalır</div>;
   }
 }
 
@@ -74,6 +79,8 @@ export function CardReveal({
   onDone: () => void;
 }) {
   const told = useRef(false);
+  // Turned over, the card lies flat again: text on a tilted layer stays soft.
+  const [turned, setTurned] = useState(false);
   const box = useAdoptFocus<HTMLDivElement>(reveal.card, ".tt-shell, .tth-dock");
   const finish = () => {
     if (told.current) return;
@@ -89,15 +96,26 @@ export function CardReveal({
 
   const card = TURKIYE_RULES.cards.find((entry) => entry.id === reveal.card);
   if (!card) return null;
-  const deck = card.deck === "sans" ? "Şans" : "Kamu Fonu";
+  const deck = deckName(card.deck);
   return (
     <div className="tth-reveal">
-      <div className="tth-flip" data-deck={card.deck} ref={box} tabIndex={-1} role="group" aria-label={`${deck} kartı`}>
-        <div className="tth-flip-back" aria-hidden="true">
-          <span>{deck}</span>
-        </div>
-        <div className="tth-flip-face">
-          <h2>{deck}</h2>
+      <div
+        className="ttk-flip"
+        data-deck={card.deck}
+        data-turned={turned || undefined}
+        ref={box}
+        tabIndex={-1}
+        role="group"
+        aria-label={`${deck} kartı`}
+        onAnimationEnd={(event) => event.target === event.currentTarget && setTurned(true)}
+      >
+        {!turned && <CardBack deck={card.deck} />}
+        <div className="ttk-face">
+          <h2>
+            <PlaceIcon of={card.deck} size={26} />
+            {deck}
+          </h2>
+          <CardScene card={card} />
           <p role="status">{card.text}</p>
           <Outcome card={card} />
           {mine ? (
@@ -105,13 +123,25 @@ export function CardReveal({
               Tamam
             </Button>
           ) : (
-            <span className="tth-flip-who">
-              <SeatBadge seat={reveal.seat} size={26} />
+            <span className="ttk-who">
+              <SeatBadge seat={reveal.seat} size={30} />
               <span>{nameOf(table, mySeat, reveal.seat)} çekti</span>
             </span>
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+export function CardBack({ deck }: { deck: TurkiyeCard["deck"] }) {
+  return (
+    <div className="ttk-back" data-deck={deck} aria-hidden="true">
+      <span className="ttk-back-weave" />
+      <span className="ttk-back-seal">
+        <PlaceIcon of={deck} size={84} />
+      </span>
+      <b>{deckName(deck)}</b>
     </div>
   );
 }
