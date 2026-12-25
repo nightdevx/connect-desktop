@@ -1,0 +1,382 @@
+/* Türkiye Turu: tokens and the full-window shell. Everything is scoped under
+   .tt-root, so nothing here reaches the rest of the app and none of the app's
+   theme colours are used inside. The language is the Turkish road sign and the
+   licence plate: enamel blue, white, one yellow for the thing to press. */
+.tt-root {
+  /* Bahnschrift is Windows' own DIN 1451, the road-sign letter; macOS ships its
+     sibling. No font file is downloaded or bundled. */
+  --tt-display: "Bahnschrift", "DIN Condensed", "DIN Alternate", "Arial Narrow", sans-serif;
+  --tt-text: "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+
+  --tt-sign: #0b4ea2;
+  --tt-sign-deep: #083b7c;
+  --tt-paper: #fffaf0;
+  --tt-paper-2: #f3ead9;
+  --tt-line: #dccfb8;
+  --tt-ink: #1d2b36;
+  --tt-ink-2: #55636e;
+  --tt-go: #ffc928;
+  --tt-go-hover: #ffd75c;
+  --tt-good: #12784f;
+  --tt-bad: #b3261e;
+
+  --tt-radius: 14px;
+  --tt-radius-s: 8px;
+  --tt-shadow: 0 10px 26px -10px rgb(60 30 10 / 0.45);
+  --tt-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* --- entry: the sign on the games page ----------------------------------- */
+
+.tt-entry {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: var(--tt-radius);
+  background: var(--tt-sign);
+  /* A road sign's inner white line. */
+  box-shadow: inset 0 0 0 4px var(--tt-sign), inset 0 0 0 6px var(--tt-paper);
+  color: var(--tt-paper);
+  font-family: var(--tt-text);
+}
+
+.tt-entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tt-entry h2 {
+  margin: 0;
+  font-family: var(--tt-display);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.tt-entry p {
+  margin: 4px 0 0;
+}
+
+.tt-entry button,
+.tt-entry-chip {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 2px solid transparent;
+  border-radius: var(--tt-radius-s);
+  font: 700 16px var(--tt-text);
+  background: var(--tt-paper);
+  color: var(--tt-ink);
+  cursor: pointer;
+}
+
+.tt-entry button.tt-entry-go {
+  background: var(--tt-go);
+  padding: 0 28px;
+}
+
+.tt-entry button.tt-entry-go:hover {
+  background: var(--tt-go-hover);
+}
+
+.tt-entry button:focus-visible,
+.tt-entry-chip:focus-visible {
+  outline: 3px solid var(--tt-go);
+  outline-offset: 2px;
+}
+
+.tt-entry-tables {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 160px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.tt-entry-tables li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 14px;
+  border-radius: var(--tt-radius-s);
+  background: var(--tt-sign-deep);
+}
+
+.tt-entry-names {
+  flex: 1;
+  min-width: 0;
+  overflow: clip visible;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tt-entry-chip {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  justify-content: center;
+  padding-block: 6px;
+  background: var(--tt-sign);
+  color: var(--tt-paper);
+  text-align: left;
+}
+
+/* --- the window ----------------------------------------------------------- */
+
+/* Under the title bar, above the app. The call card (900), dialogs (1000),
+   the update gate (1500) and toasts (2000) all stay on top of it. */
+.tt-shell {
+  position: fixed;
+  inset: var(--ct-titlebar-height) 0 0 0;
+  z-index: 850;
+  overflow: hidden;
+  background: var(--tt-paper-2);
+  color: var(--tt-ink);
+  font-family: var(--tt-text);
+  outline: none;
+}
+
+.tt-shell-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tt-shell-strip {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.tt-shell-view {
+  position: relative;
+}
+
+.tt-shell-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 256px;
+  padding: 8px;
+  border-radius: var(--tt-radius);
+  background: var(--tt-paper-2);
+  box-shadow: var(--tt-shadow);
+}
+
+.tt-shell-looks {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 6px;
+}
+
+.tt-shell-looks .tt-shell-button {
+  padding: 0;
+}
+
+.tt-shell-menu label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.tt-shell-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--tt-line);
+  border-radius: var(--tt-radius-s);
+  background: var(--tt-paper);
+  color: var(--tt-ink);
+  font: 700 15px var(--tt-text);
+  box-shadow: var(--tt-shadow);
+  cursor: pointer;
+}
+
+.tt-shell-button.is-icon {
+  padding: 0;
+  font-size: 18px;
+}
+
+/* Words in a wide window, an icon in a narrow one. */
+.tt-shell-button.is-short > span {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .tt-shell-button.is-short {
+    padding: 0;
+    font-size: 18px;
+  }
+
+  .tt-shell-button.is-short > span {
+    display: inline-flex;
+  }
+
+  .tt-shell-button.is-short > b {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.tt-shell-button.is-bad {
+  background: var(--tt-bad);
+  color: var(--tt-paper);
+}
+
+.tt-shell-button.is-go {
+  background: var(--tt-go);
+}
+
+.tt-shell-button[aria-disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.tt-shell-button:focus-visible {
+  outline: 3px solid var(--tt-sign);
+  outline-offset: 2px;
+}
+
+.tt-shell-notes {
+  /* On the map in the middle of the board: over no square, player or dock. */
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(440px, 92%);
+  transform: translate(-50%, -50%);
+}
+
+.tt-shell-notes p,
+.tt-shell-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: var(--tt-radius);
+  background: var(--tt-sign);
+  color: var(--tt-paper);
+  font-weight: 700;
+  box-shadow: var(--tt-shadow);
+}
+
+/* With a side panel open the board stands left of the middle. */
+.tt-shell:has(.tth-panel) .tt-shell-notes {
+  left: calc(50% - 150px);
+}
+
+/* Beside a card that is being read. */
+.tt-shell:has(.tth-reveal) .tt-shell-notes {
+  left: 12px;
+  max-width: calc(50% - 174px);
+  transform: translateY(-50%);
+}
+
+/* The lobby, the trade window and the result leave no map to lie on. */
+.tt-shell:has(.tth-lobby) .tt-shell-notes {
+  top: 64px;
+  right: 10px;
+  left: auto;
+  transform: none;
+}
+
+.tt-shell:has(.tt-trade) .tt-shell-notes {
+  top: 104px;
+  transform: translateX(-50%);
+}
+
+.tt-shell:has(.tt-result) .tt-shell-notes {
+  top: 10px;
+  transform: translateX(-50%);
+}
+
+/* Over the player cards, whose names and money the trade window repeats. */
+@media (max-width: 860px), (max-height: 600px) {
+  .tt-shell:has(.tt-trade, .tt-result) .tt-shell-notes {
+    top: 8px;
+    left: 12px;
+    max-width: calc(100% - 272px);
+    transform: none;
+  }
+}
+
+.tt-shell-notes p {
+  border: 2px solid var(--tt-paper);
+}
+
+.tt-shell-notes p.is-error {
+  background: var(--tt-bad);
+}
+
+.tt-shell-empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+
+.tt-shell-empty p {
+  margin: 0;
+}
+
+.tt-shell-confirm::backdrop {
+  background: rgb(8 30 60 / 0.55);
+}
+
+.tt-shell-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  width: min(420px, 92%);
+  padding: 20px;
+  border: 0;
+  border-radius: var(--tt-radius);
+  background: var(--tt-paper);
+  color: var(--tt-ink);
+  box-shadow: var(--tt-shadow);
+  /* The screens over the board let clicks through; a dialog opened there must not. */
+  pointer-events: auto;
+}
+
+.tt-shell-confirm p {
+  width: 100%;
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 700;
+}

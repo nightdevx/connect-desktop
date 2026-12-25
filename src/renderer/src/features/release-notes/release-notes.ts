@@ -40,6 +40,25 @@ export const RELEASE_HIGHLIGHT_LABELS: Record<ReleaseHighlightKind, string> = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.4.6",
+    date: "2026-12-25",
+    summary: "Arkadaşlarınla oynayabileceğin yeni bir oyun var: Türkiye Turu.",
+    highlights: [
+      {
+        kind: "new",
+        text: "Türkiye Turu'nda Türkiye'yi gezip şehir alıyor, ev dikiyor, kira topluyorsun. 2-6 kişiyle oynanıyor.",
+      },
+      {
+        kind: "new",
+        text: "Masaya oturunca oklarla karakterini seçiyorsun.",
+      },
+      {
+        kind: "new",
+        text: "Oyunu Oyunlar sayfasının en üstünde bulabilirsin.",
+      },
+    ],
+  },
+  {
     version: "0.4.5",
     date: "2026-12-22",
     highlights: [

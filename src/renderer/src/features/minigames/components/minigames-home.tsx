@@ -13,6 +13,7 @@ import {
 import { gameTone, showMinigame } from "../minigames-view";
 import { useDisabledGames } from "../use-game-activity";
 import { LiveTables } from "./live-tables";
+import { TurkiyeBanner } from "./turkiye-banner";
 
 const FILTERS = [
   { id: "all", label: "Tümü", entries: MINIGAMES },
@@ -59,6 +60,8 @@ export function MinigamesHome({ currentUserId }: { currentUserId: string }) {
 
   return (
     <div className="ct-minigames-home">
+      <TurkiyeBanner currentUserId={currentUserId} />
+
       <header className="ct-minigames-home-head">
         <div className="ct-odak-pill">
           <h1>Oyunlar</h1>

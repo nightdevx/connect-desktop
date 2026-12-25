@@ -198,6 +198,12 @@ export const MINIGAME_RULES: Record<MinigameId, readonly string[]> = {
     "İki kapalı kartın ile ortadaki beş karttan en iyi beşli eli kurarsın.",
     "Yan potlar hesaplanır; eli en iyi olan potu alır.",
   ],
+  turkiye: [
+    "Sırayla zar at, geldiğin şehri satın al ya da açık artırmaya bırak.",
+    "Başkasının şehrine gelen kira öder. Bir bölgenin tamamı senin olunca ev ve otel yapabilirsin.",
+    "Oyuncuların çoğu takas düğmesine basınca takas turu açılır.",
+    "Parası biten iflas eder. Sona kalan ya da tur bitince en zengin olan kazanır.",
+  ],
 };
 
 export function rulesOf(game: MinigameId): readonly string[] {

@@ -1,0 +1,342 @@
+#!/usr/bin/env node
+// Self-check for Türkiye Turu's pure parts: the copy of the rules, the spelling
+// of the moves, and the playback that paces the server's events.
+//
+// Playback is the part that breaks without breaking the page: an event played
+// twice, money that changes before the piece arrives, or one animation that
+// never settles and leaves every button disabled for the rest of the game.
+//
+//   node scripts/check-turkiye.cjs
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+
+const projectRoot = path.join(__dirname, "..");
+const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const event = (id, kind, more = {}) => ({
+  id,
+  kind,
+  seat: 0,
+  other: -1,
+  tile: -1,
+  from: -1,
+  amount: 0,
+  ...more,
+});
+
+const board = (events, more = {}) => ({
+  phase: "roll",
+  seats: [0, 1].map(() => ({ pos: 0, money: 1000, bankrupt: false, left: false, stuck: false, freeCards: 0, worth: 1000 })),
+  tiles: Array.from({ length: 40 }, () => ({ owner: -1, level: 0, mortgaged: false })),
+  dice: [],
+  pot: 0,
+  round: 1,
+  events,
+  ...more,
+});
+
+/** A playback whose animations finish when the test says so. */
+function rig(createPlayback, limits, hidden = () => false) {
+  const log = { played: [], shown: [], placed: [], reveals: [], skips: 0, finish: null };
+  const playback = createPlayback(
+    {
+      play: (next) =>
+        new Promise((resolve) => {
+          log.played.push(next.id);
+          if (next.kind === "bid" || next.kind === "turn" || next.kind === "debt") resolve();
+          else log.finish = resolve;
+        }),
+      skip: () => (log.skips += 1),
+      show: (shown, settled) => log.shown.push({ shown, settled }),
+      place: (placed) => log.placed.push(placed),
+      reveal: (card) => log.reveals.push(card),
+      hidden,
+    },
+    limits,
+  );
+  const last = () => log.shown.at(-1);
+  const step = async () => {
+    log.finish();
+    await tick();
+  };
+  return { playback, log, last, step };
+}
+
+const main = async () => {
+  const { build } = await import("vite");
+  const cacheRoot = path.join(projectRoot, "node_modules", ".cache");
+  fs.mkdirSync(cacheRoot, { recursive: true });
+  const outDir = fs.mkdtempSync(path.join(cacheRoot, "ct-turkiye-"));
+
+  // An ssr build names its file after the entry, whatever fileName says.
+  const bundle = async (entry) => {
+    await build({
+      root: projectRoot,
+      logLevel: "error",
+      configFile: false,
+      publicDir: false,
+      resolve: { alias: { "@shared": path.join(projectRoot, "src", "shared") } },
+      build: {
+        outDir,
+        emptyOutDir: false,
+        ssr: true,
+        lib: { entry: path.join(projectRoot, entry), formats: ["es"] },
+      },
+    });
+    return import(pathToFileURL(path.join(outDir, `${path.basename(entry, ".ts")}.mjs`)).href);
+  };
+
+  try {
+    const { TURKIYE_RULES } = await bundle("src/shared/turkiye-rules.ts");
+    const { TURKIYE_PAWNS, turkiyeMove } = await bundle("src/shared/turkiye.ts");
+    const { createPlayback, applyEvent } = await bundle("src/renderer/src/features/turkiye/playback.ts");
+    const { cashAction, heldOfKind } = await bundle("src/renderer/src/features/turkiye/hud/helpers.ts");
+    const { listTablesInto, putTable } = await bundle("src/renderer/src/features/minigames/table-sync.ts");
+
+    // --- the rules copy ------------------------------------------------------
+    const server = path.join(require("./backend-dir.cjs"), "internal", "minigame");
+    const source = path.join(server, "turkiye_rules.json");
+    if (fs.existsSync(source)) {
+      assert.deepEqual(
+        TURKIYE_RULES,
+        JSON.parse(fs.readFileSync(source, "utf8")),
+        "src/shared/turkiye-rules.ts is stale: run node scripts/sync-turkiye-rules.cjs",
+      );
+      const [, figures] = /figures\(\) int \{ return (\d+) \}/.exec(fs.readFileSync(path.join(server, "turkiye.go"), "utf8"));
+      assert.equal(Number(figures), TURKIYE_PAWNS.length, "the server gives out another number of characters");
+    } else {
+      console.log("check-turkiye: connect-backend not found, the rules cross-check was SKIPPED");
+    }
+
+    // --- moves -----------------------------------------------------------------
+    assert.deepEqual(
+      [
+        turkiyeMove.roll(),
+        turkiyeMove.freeCard(),
+        turkiyeMove.buy(3),
+        turkiyeMove.pass(3),
+        turkiyeMove.bid(24, 150),
+        turkiyeMove.fold(24),
+        turkiyeMove.back(),
+        turkiyeMove.vote(true),
+        turkiyeMove.ready(false),
+        turkiyeMove.offer(2, [5, 6], 120, [], 0),
+        turkiyeMove.accept(7),
+      ],
+      ["roll", "freecard", "buy:3", "pass:3", "bid:24:150", "fold:24", "back", "vote:1", "ready:0", "offer:2:5,6:120::0", "accept:7"],
+    );
+
+    // --- order, and money that follows the piece ------------------------------
+    {
+      const { playback, log, last, step } = rig(createPlayback);
+      playback.push(board([event(1, "turn", { amount: 1 })]));
+      assert.deepEqual(log.played, [], "the first board is drawn, not replayed");
+      assert.equal(last().settled, true);
+
+      const events = [
+        event(1, "turn", { amount: 1 }),
+        event(2, "move", { from: 0, tile: 3 }),
+        event(3, "buy", { tile: 3, amount: 60 }),
+      ];
+      const live = board(events);
+      live.seats[0] = { ...live.seats[0], pos: 3, money: 940 };
+      live.tiles[3] = { owner: 0, level: 0, mortgaged: false };
+      playback.push(live);
+      assert.deepEqual(log.played, [2]);
+      assert.equal(last().settled, false);
+      assert.equal(last().shown.seats[0].money, 1000, "money moved before the piece arrived");
+      assert.equal(last().shown.seats[0].pos, 0);
+      assert.deepEqual(last().shown.events.map((e) => e.id), [1], "the feed told an event before it was played");
+
+      // The same frame again must not queue anything twice, and must not move
+      // the pieces under a running animation.
+      const placed = log.placed.length;
+      playback.push(live);
+      assert.equal(log.placed.length, placed, "a frame moved the pieces mid-animation");
+
+      await step();
+      assert.deepEqual(log.played, [2, 3]);
+      assert.equal(last().shown.seats[0].pos, 3);
+      assert.equal(last().shown.seats[0].money, 1000);
+      assert.equal(last().shown.tiles[3].owner, -1);
+      await step();
+      assert.equal(last().settled, true);
+      assert.equal(last().shown, live, "settled means the live board itself");
+    }
+
+    // --- events that take no time never unsettle the board --------------------
+    {
+      const { playback, log, last } = rig(createPlayback);
+      playback.push(board([event(1, "turn")]));
+      playback.push(board([event(1, "turn"), event(2, "bid"), event(3, "debt")], { phase: "auction" }));
+      assert.deepEqual(log.played, [2, 3]);
+      assert.equal(last().settled, true);
+      assert.equal(last().shown.phase, "auction");
+      assert.ok(log.shown.every((entry) => entry.settled), "a bid disabled the buttons");
+    }
+
+    // --- gap, backlog, hidden window, reconnect -------------------------------
+    {
+      const skipped = (name, prepare, events, hidden) => {
+        const { playback, log, last } = rig(createPlayback, undefined, hidden);
+        playback.push(board([event(1, "turn")]));
+        prepare(playback);
+        playback.push(board(events));
+        assert.deepEqual(log.played, [], `${name}: should skip to the live board`);
+        assert.equal(last().settled, true, name);
+      };
+      const nothing = () => {};
+      skipped("gap", nothing, [event(5, "gain", { amount: 1 })]);
+      skipped("backlog", nothing, Array.from({ length: 30 }, (_, i) => event(i + 2, "gain", { amount: 1 })));
+      skipped("hidden window", nothing, [event(2, "gain")], () => true);
+      skipped("reconnect", (playback) => playback.resync(), [event(2, "gain")]);
+    }
+
+    // --- an animation that never ends is abandoned -----------------------------
+    {
+      const { playback, log, last } = rig(createPlayback, { stallMs: 20, cardMs: 20, backlogMs: 12000 });
+      playback.push(board([]));
+      playback.push(board([event(1, "move", { from: 0, tile: 2 }), event(2, "gain", { amount: 5 })]));
+      await tick(80);
+      assert.deepEqual(log.played, [1, 2]);
+      assert.equal(log.skips, 2);
+      assert.equal(last().settled, true);
+    }
+
+    // --- a card waits to be read ----------------------------------------------
+    {
+      const { playback, log, last, step } = rig(createPlayback);
+      playback.push(board([]));
+      playback.push(board([event(1, "card", { card: "s1" }), event(2, "gain", { amount: 5 })]));
+      await step();
+      assert.deepEqual(log.reveals, [{ card: "s1", seat: 0 }]);
+      await tick(10);
+      assert.deepEqual(log.played, [1], "the game moved on under an unread card");
+      playback.dismissCard();
+      await tick();
+      assert.deepEqual(log.played, [1, 2]);
+      assert.equal(log.reveals.at(-1), null);
+      // jump() ends whatever is playing at once.
+      playback.jump();
+      assert.equal(last().settled, true);
+      assert.equal(log.skips, 1);
+      playback.dispose();
+    }
+    // --- whoever walks away stays on the board until that is told --------------
+    {
+      const { playback, log, last, step } = rig(createPlayback);
+      playback.push(board([]));
+      const live = board([event(1, "move", { from: 0, tile: 2 }), event(2, "left", { seat: 1 })]);
+      live.seats[1] = { ...live.seats[1], left: true, money: 0 };
+      playback.push(live);
+      await step();
+      assert.deepEqual(log.played, [1, 2]);
+      assert.equal(log.placed.at(-1).seats[1].left, false, "gone before their event");
+      await step();
+      assert.equal(log.placed.at(-1).seats[1].left, true);
+      assert.equal(last().settled, true);
+    }
+
+    // --- fines feed the festival pot, the bank keeps the rest ------------------
+    {
+      const after = [
+        event(1, "pay", { amount: 80 }),
+        event(2, "free", { amount: 50 }),
+        event(3, "free"),
+        event(4, "buy", { tile: 3, amount: 60 }),
+      ].reduce(applyEvent, board([]));
+      assert.equal(after.pot, 130);
+    }
+
+    // --- what a bankrupt player still has goes to the creditor -----------------
+    {
+      const debtor = event(1, "bankrupt", { amount: 130 });
+      const owed = applyEvent(board([]), { ...debtor, other: 1 });
+      assert.deepEqual(owed.seats.map(({ money }) => money), [0, 1130]);
+      const bank = applyEvent(board([]), debtor);
+      assert.deepEqual(bank.seats.map(({ money }) => money), [0, 1000]);
+    }
+
+    // --- a mortgaged place still counts, and offers only the way back ----------
+    {
+      const held = board([]);
+      const [one, two] = TURKIYE_RULES.tiles.filter((tile) => tile.kind === "utility");
+      held.tiles[one.id] = { owner: 0, level: 0, mortgaged: true };
+      held.tiles[two.id] = { owner: 0, level: 0, mortgaged: false };
+      assert.equal(heldOfKind(held, "utility", 0), 2);
+      const both = { raise: true, redeem: true };
+      assert.equal(cashAction(held, one.id, both).move, turkiyeMove.redeem(one.id));
+      assert.equal(cashAction(held, two.id, both).move, turkiyeMove.mortgage(two.id));
+      assert.equal(cashAction(held, two.id, { raise: false, redeem: true }), null);
+    }
+
+    // --- waiting for the start: every face shows, nobody stands off the board --
+    {
+      const { lineSlot } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
+      const turn = -0.6;
+      for (let count = 1; count <= 6; count += 1) {
+        const line = Array.from({ length: count }, (_, index) => lineSlot(count, index, turn));
+        line.forEach((one, index) => {
+          const base = 0.215 * one.scale;
+          assert.ok(Math.abs(one.x) + base < 6.88 && Math.abs(one.z) + base < 5.03, `${index} of ${count} hangs over`);
+          const next = line[index + 1];
+          if (next) {
+            const [dx, dz] = [next.x - one.x, next.z - one.z];
+            assert.ok(Math.hypot(dx, dz) > 2 * base, `${index} of ${count} stands on somebody's base`);
+            assert.ok(dx * Math.cos(turn) - dz * Math.sin(turn) > 0.4, `${index} of ${count} is hidden`);
+          }
+        });
+      }
+    }
+
+    // --- the character screen: the whole figure, between the buttons and the faces
+    {
+      const { CameraRig } = await bundle("src/renderer/src/features/turkiye/scene/camera.ts");
+      const { TILE_TOP, lineSlot } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
+      const { x, z } = lineSlot(1, 0, -0.6);
+      for (const [width, height] of [[720, 432], [1280, 752], [1920, 1032], [2560, 1392]]) {
+        const rig = new CameraRig(true);
+        rig.resize(width, height);
+        rig.cover(0, 90);
+        rig.rested("pick");
+        const [hat, feet] = [TILE_TOP + 1.06, TILE_TOP].map((y) => {
+          const point = rig.camera.position.clone().set(x, y, z).project(rig.camera);
+          return { x: ((point.x + 1) / 2) * width, y: ((1 - point.y) / 2) * height };
+        });
+        const where = `${width}x${height}: ${Math.round(hat.y)} to ${Math.round(feet.y)}`;
+        assert.ok(hat.y > 56 && feet.y < height - 96, `the figure is covered at ${where}`);
+        assert.ok(feet.y - hat.y > (height - 146) * 0.65, `the figure is small at ${where}`);
+        assert.ok(Math.abs(hat.x - width / 2) < 2, `the figure is off the middle at ${where}`);
+      }
+    }
+
+    // --- the table list --------------------------------------------------------
+    {
+      const table = (rev) => ({ id: "t", rev });
+      const held = putTable(new Map(), "t", table(9));
+      assert.equal(putTable(held, "t", table(3)), held, "a late frame replaced a newer one");
+      await tick(5);
+      const askedAt = performance.now();
+      assert.equal(
+        listTablesInto(held, [table(3)], askedAt).get("t").rev,
+        3,
+        "a restarted server's lower rev must win the re-read",
+      );
+      await tick(5);
+      const fresher = putTable(new Map(), "t", table(9));
+      assert.equal(listTablesInto(fresher, [table(3)], askedAt).get("t").rev, 9);
+    }
+  } finally {
+    fs.rmSync(outDir, { recursive: true, force: true });
+  }
+
+  console.log("check-turkiye passed (rules copy, moves, playback, property, line-up, character screen, table list)");
+};
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -8,6 +8,7 @@ import {
   spectatorsOf,
   type MinigameTable,
 } from "@shared/minigames";
+import { openTurkiye } from "@/store/turkiye-view";
 import { useUiStore } from "@/store/ui-store";
 import { findMinigame } from "../minigames-catalog";
 import { gameTone, showMinigame } from "../minigames-view";
@@ -38,7 +39,7 @@ interface LiveTablesProps {
 export function LiveTables({ currentUserId }: LiveTablesProps) {
   // null: this instance draws no board, so it wants the whole registry rather
   // than one game's slice of it.
-  const { allTables, isLoading, isBusy, join, watch } = useMultiplayerTables(
+  const { allTables, isLoading, isBusy, join, watch, stopWatching } = useMultiplayerTables(
     null,
     currentUserId,
   );
@@ -54,6 +55,16 @@ export function LiveTables({ currentUserId }: LiveTablesProps) {
   );
 
   const openTable = (table: MinigameTable, mode: "join" | "watch") => {
+    // Türkiye Turu has no page here: its own window does the joining.
+    if (table.game === "turkiye") {
+      if (mode === "join") {
+        openTurkiye({ kind: "join", tableId: table.id });
+      } else {
+        watch(table.id);
+        openTurkiye();
+      }
+      return;
+    }
     // The game FIRST: selecting it clears the watched id, so setting one before
     // it would be thrown away by the very next line. Also what makes İzle a
     // navigation — the board that appears is the one being watched.
@@ -154,6 +165,11 @@ export function LiveTables({ currentUserId }: LiveTablesProps) {
                     type="text"
                     block
                     onClick={() => {
+                      if (table.game === "turkiye") {
+                        stopWatching();
+                        openTurkiye();
+                        return;
+                      }
                       selectGame(table.game);
                       showMinigame();
                     }}

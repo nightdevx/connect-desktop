@@ -12,6 +12,7 @@ import {
   type MinigameTable,
   type MultiplayerGameId,
 } from "@shared/minigames";
+import { openTurkiye } from "@/store/turkiye-view";
 import { GameShell, type StatusTone } from "../game-shell";
 import { useMultiplayerTables } from "../../use-multiplayer-tables";
 import { findVersusView } from "../../versus-views";
@@ -113,18 +114,35 @@ export function VersusBoard({ game, currentUserId }: VersusBoardProps) {
   // holds one seat at a time, so saying which is more useful than offering a
   // second table the server would refuse to give.
   if (myTable && myTable.game !== game) {
+    // Türkiye Turu runs long: one click here must not end it.
+    const atTurkiye = myTable.game === "turkiye";
     return (
       <div className="ct-versus">
         {errorBanner}
         <div className="ct-versus-state">
-          <p className="ct-versus-state-title">Başka bir masadasın.</p>
-          <p className="ct-versus-state-hint">
-            Aynı anda tek masada oturabilirsin. Buradan oynamak için önce o masadan
-            kalk — ya da sağdaki Canlı Masalar listesinden bir oyunu izle.
+          <p className="ct-versus-state-title">
+            {atTurkiye ? "Türkiye Turu masasındasın." : "Başka bir masadasın."}
           </p>
-          <Button danger onClick={leave} loading={isBusy}>
-            Masadan kalk
-          </Button>
+          <p className="ct-versus-state-hint">
+            {atTurkiye
+              ? "Aynı anda tek masada oturabilirsin. Masana dön ya da sağdaki Canlı Masalar listesinden bir oyunu izle."
+              : "Aynı anda tek masada oturabilirsin. Buradan oynamak için önce o masadan kalk — ya da sağdaki Canlı Masalar listesinden bir oyunu izle."}
+          </p>
+          {atTurkiye ? (
+            <Button
+              type="primary"
+              onClick={() => {
+                stopWatching();
+                openTurkiye();
+              }}
+            >
+              Masaya dön
+            </Button>
+          ) : (
+            <Button danger onClick={leave} loading={isBusy}>
+              Masadan kalk
+            </Button>
+          )}
         </div>
       </div>
     );

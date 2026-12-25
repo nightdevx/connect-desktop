@@ -1,0 +1,117 @@
+import { useEffect, useEffectEvent, useRef } from "react";
+
+import type { MinigameTable } from "@shared/minigames";
+import { TURKIYE_RULES } from "@shared/turkiye-rules";
+
+import { money, nameOf, tileRule } from "./helpers";
+import { Houses, SeatBadge } from "./icons";
+import { Button, Plate, useAdoptFocus } from "./parts";
+
+/** Time to read a card: longer for the one it happens to. */
+const READ_MS = { mine: 15_000, other: 5000 };
+
+type Card = (typeof TURKIYE_RULES.cards)[number];
+
+/** What the card does, readable before the sentence is. */
+function Outcome({ card }: { card: Card }) {
+  switch (card.action) {
+    case "go": {
+      const { plate, name } = tileRule(card.tile);
+      return (
+        <div className="tth-outcome" data-tone="go">
+          {plate && <Plate code={plate} />}
+          {name}
+        </div>
+      );
+    }
+    case "nearestTransport":
+      return (
+        <div className="tth-outcome" data-tone="go">
+          En yakın durak
+        </div>
+      );
+    case "traffic":
+      return (
+        <div className="tth-outcome" data-tone="go">
+          Trafik
+        </div>
+      );
+    case "gain":
+    case "collectEach":
+      return (
+        <div className="tth-outcome" data-tone="good">
+          <b>+{money(card.amount)}</b>
+          {card.action === "collectEach" && <small>her oyuncudan</small>}
+        </div>
+      );
+    case "pay":
+      return (
+        <div className="tth-outcome" data-tone="bad">
+          <b>-{money(card.amount)}</b>
+        </div>
+      );
+    case "repairs":
+      return (
+        <div className="tth-outcome">
+          <Houses level={1} /> {money(card.amount)} <Houses level={5} /> {money(card.hotelAmount)}
+        </div>
+      );
+    case "freeCard":
+      return <div className="tth-outcome">Kart sende kalır</div>;
+  }
+}
+
+/** Mount with a key per card: one mount calls onDone exactly once. */
+export function CardReveal({
+  table,
+  mySeat,
+  reveal,
+  onDone,
+}: {
+  table: MinigameTable;
+  mySeat: number;
+  reveal: { card: string; seat: number };
+  onDone: () => void;
+}) {
+  const told = useRef(false);
+  const box = useAdoptFocus<HTMLDivElement>(reveal.card, ".tt-shell, .tth-dock");
+  const finish = () => {
+    if (told.current) return;
+    told.current = true;
+    onDone();
+  };
+  const mine = reveal.seat === mySeat;
+  const onTimer = useEffectEvent(finish);
+  useEffect(() => {
+    const timer = window.setTimeout(() => onTimer(), mine ? READ_MS.mine : READ_MS.other);
+    return () => window.clearTimeout(timer);
+  }, [mine]);
+
+  const card = TURKIYE_RULES.cards.find((entry) => entry.id === reveal.card);
+  if (!card) return null;
+  const deck = card.deck === "sans" ? "Şans" : "Kamu Fonu";
+  return (
+    <div className="tth-reveal">
+      <div className="tth-flip" data-deck={card.deck} ref={box} tabIndex={-1} role="group" aria-label={`${deck} kartı`}>
+        <div className="tth-flip-back" aria-hidden="true">
+          <span>{deck}</span>
+        </div>
+        <div className="tth-flip-face">
+          <h2>{deck}</h2>
+          <p role="status">{card.text}</p>
+          <Outcome card={card} />
+          {mine ? (
+            <Button tone="main" onPress={finish}>
+              Tamam
+            </Button>
+          ) : (
+            <span className="tth-flip-who">
+              <SeatBadge seat={reveal.seat} size={26} />
+              <span>{nameOf(table, mySeat, reveal.seat)} çekti</span>
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

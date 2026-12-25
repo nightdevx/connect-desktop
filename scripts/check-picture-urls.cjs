@@ -15,7 +15,7 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
-const { attachPictureUrls, parsePictureUrl, pictureUrl, sniffImageType } = require(
+const { OWN_FIGURE, attachPictureUrls, ownFigureFile, parsePictureUrl, pictureUrl, sniffImageType } = require(
   path.join(__dirname, "..", "dist", "shared", "picture-urls.js"),
 );
 
@@ -53,6 +53,15 @@ assert.equal(settings.profile.avatarUrl, null);
 const odd = attachPictureUrls({ userId: "../../etc", avatarVersion: VERSION, bannerVersion: "nothex" });
 assert.equal(odd.avatarUrl, undefined);
 assert.equal(odd.bannerUrl, undefined);
+
+// --- a member's own figure: two fixed file names and nothing else -----------
+assert.equal(ownFigureFile(OWN_FIGURE.model), "karakterim.glb");
+assert.equal(ownFigureFile(OWN_FIGURE.portrait), "karakterim.webp");
+for (const other of ["../session.json", "..%2Fsession.json", "session.json", "karakterim.glb/../../session.json", ""]) {
+  assert.equal(ownFigureFile(`connect-picture://own/${other}`), null, `own figure let ${other} through`);
+}
+assert.equal(ownFigureFile(pictureUrl("avatar", ID, VERSION)), null);
+assert.equal(parsePictureUrl(OWN_FIGURE.model), null);
 
 // --- the main process's gate ------------------------------------------------
 assert.deepEqual(parsePictureUrl(pictureUrl("avatar", ID, VERSION)), {

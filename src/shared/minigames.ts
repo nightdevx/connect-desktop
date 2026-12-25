@@ -1,3 +1,5 @@
+import type { TurkiyeBoard, TurkiyeMode } from "./turkiye";
+
 /**
  * The wire shapes of the multiplayer games, shared by main and the renderer.
  *
@@ -40,6 +42,7 @@ export const MULTIPLAYER_GAME_IDS = [
   "okey",
   "rummy1",
   "poker",
+  "turkiye",
 ] as const;
 
 export type MultiplayerGameId = (typeof MULTIPLAYER_GAME_IDS)[number];
@@ -82,6 +85,7 @@ export const MULTIPLAYER_SEATS: Record<
   okey: { min: 2, max: 4 },
   rummy1: { min: 2, max: 4 },
   poker: { min: 2, max: 4 },
+  turkiye: { min: 2, max: 6 },
 };
 
 /**
@@ -100,6 +104,8 @@ export interface MinigameTableOptions {
   handSize: number;
   /** Chairs this table has, at most the catalogue maximum for the game. */
   maxSeats: number;
+  /** Türkiye Turu only. */
+  mode?: TurkiyeMode;
 }
 
 export interface MinigamePlayer {
@@ -445,9 +451,12 @@ export interface MinigameTable {
   fleet?: MinigameFleetBoard;
   rummy?: MinigameRummyBoard;
   poker?: MinigamePokerBoard;
+  turkiye?: TurkiyeBoard;
 
   createdAt: string;
   updatedAt: string;
+  /** Rises on every publish; a lower one is stale. Absent from an older server. */
+  rev?: number;
 }
 
 /** Whether the table can still take a move. Mirrors Table.Finished. */
