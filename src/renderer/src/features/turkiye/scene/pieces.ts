@@ -72,8 +72,13 @@ export class PawnsView {
   private own: OwnFigure | null = null;
   private mine = -1;
 
-  /** `still`: figures change pose, but do not move (reduced motion). */
-  public constructor(shared: Shared, private readonly still: boolean) {
+  /** `still`: figures change pose, but do not move (reduced motion). `ground`: how
+   *  much higher than the bare tile they stand on one. */
+  public constructor(
+    shared: Shared,
+    private readonly still: boolean,
+    private readonly ground: (tile: number) => number,
+  ) {
     this.simple = TURKIYE_PAWNS.map((_, pawn) => new Mesh(character(pawn), shared.paint));
     this.simple.forEach(shadowed);
     for (let seat = 0; seat < TURKIYE_PAWNS.length; seat += 1) {
@@ -300,6 +305,7 @@ export class PawnsView {
       const { at, scale } = this.slot(seat);
       view.group.position.copy(at);
       view.group.scale.setScalar(scale);
+      view.body.position.y = this.ground(view.tile);
       view.body.rotation.set(0, this.line ?? 0, 0);
       view.body.scale.set(1, 1, 1);
     });
@@ -311,7 +317,7 @@ export class PawnsView {
     // Nobody has the turn before the start.
     this.ring.visible = view !== undefined && !view.out && this.line === null;
     if (view !== undefined) {
-      this.ring.position.set(view.group.position.x, TILE_TOP, view.group.position.z);
+      this.ring.position.set(view.group.position.x, TILE_TOP + view.body.position.y, view.group.position.z);
       this.ring.scale.setScalar(view.group.scale.x);
     }
   }
@@ -326,6 +332,7 @@ export class PawnsView {
     view.tile = tile;
     const last = this.slot(seat);
     const stops = [view.group.position.clone()];
+    view.body.position.y = 0;
     for (let i = 1; i < steps; i += 1) {
       const { x, z } = passing((from + i) % TILE_COUNT);
       stops.push(new Vector3(x, TILE_TOP, z));

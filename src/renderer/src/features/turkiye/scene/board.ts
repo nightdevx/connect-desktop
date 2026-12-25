@@ -29,6 +29,8 @@ import { BAR, FACE, FOOT, STRIP, drawMedal, drawPledge, drawTile, tileColor } fr
 
 /** A square with the joint around it left out. */
 const SLAB = CELL - 0.03;
+/** How high an owner's frame stands above it. */
+const RAISED = 0.065;
 
 export function canvasTexture(canvas: HTMLCanvasElement, anisotropy = 1): Texture {
   const texture = new CanvasTexture(canvas);
@@ -95,7 +97,7 @@ export class BoardView {
   private readonly tiles: TileView[] = [];
   private readonly houses = [1, 2, 3, 4, 5].map(buildings);
   private readonly frames = [0, ASIDE].map((x) => new Kit()
-    .add(frameOf(SLAB, SLAB, BAR, 0.065, FOOT), "#ffffff")
+    .add(frameOf(SLAB, SLAB, BAR, RAISED, FOOT), "#ffffff")
     .add(new CylinderGeometry(MEDAL.r, MEDAL.r, 0.07, 32).translate(0, -0.035, 0), "#ffffff", { x, y: MEDAL.y, z: MEDAL.z, rx: LEAN })
     .build());
   private readonly disc = new CircleGeometry(MEDAL.r - 0.012, 32).rotateX(-Math.PI / 2);
@@ -127,7 +129,7 @@ export class BoardView {
 
     const solids = new Kit();
     const arrow = new Kit();
-    const halo = frameOf(CELL + 0.1, CELL + 0.1, 0.075, 0.1);
+    const halo = frameOf(CELL + 0.14, CELL + 0.14, 0.075, 0.06);
     TURKIYE_RULES.tiles.forEach((rule, id) => {
       const { x, z } = tileRect(id);
       solids.add(
@@ -222,10 +224,15 @@ export class BoardView {
     frame.add(medal);
     if (mortgaged) {
       const word = new Mesh(this.plate, this.pledge);
-      word.position.set(0.17, 0.067, CELL / 2 - 0.015 - FOOT / 2);
+      word.position.set(0.17, RAISED + 0.002, CELL / 2 - 0.015 - FOOT / 2);
       frame.add(word);
     }
     return frame;
+  }
+
+  /** How far above the bare square somebody stands: an owner's frame lies there. */
+  public height(id: number): number {
+    return this.state(id).owner < 0 ? 0 : RAISED;
   }
 
   /** Returns the parts that changed, so that the caller can make them pop. */

@@ -11,7 +11,7 @@ const PX = 256;
 /** The printed part of a square; its middle is the middle of the square. */
 export const FACE = CELL - 0.06;
 /** The owner's frame: its bars, and the broad one on the viewer's side. */
-export const BAR = 0.08;
+export const BAR = 0.09;
 export const FOOT = 0.19;
 /** From the far edge of a city down to the end of its region's colour. */
 export const STRIP = 0.38;
@@ -84,92 +84,35 @@ function plateTag(g: CanvasRenderingContext2D, y: number, h: number, code: strin
   writeLine(g, code, w * 0.085, y, w * 0.8, h * 1.04);
 }
 
-const water = (g: CanvasRenderingContext2D): void => {
-  g.fillStyle = "#2b9db4";
-  g.fillRect(-0.6, -0.6, 1.2, 0.66);
-  g.strokeStyle = "rgba(255, 255, 255, 0.3)";
-  g.lineWidth = 0.014;
-  for (const [x, y] of [[-0.38, -0.42], [0.2, -0.46], [-0.1, -0.3], [0.36, -0.24], [-0.36, -0.16]]) {
-    g.beginPath();
-    g.moveTo(x - 0.07, y);
-    g.quadraticCurveTo(x - 0.035, y - 0.03, x, y);
-    g.quadraticCurveTo(x + 0.035, y - 0.03, x + 0.07, y);
-    g.stroke();
-  }
-  g.fillStyle = "#b9b3a2";
-  g.fillRect(-0.6, -0.05, 1.2, 0.1);
-};
+/** Just inside the owner's frame: keeps it apart from a face of nearly the same colour. */
+function innerLine(g: CanvasRenderingContext2D, color: string): void {
+  const inside = CELL / 2 - 0.015 - BAR - 0.012;
+  g.strokeStyle = color;
+  g.lineWidth = 0.03;
+  g.strokeRect(-inside, -inside, inside * 2, inside * 2);
+}
 
-const plain = (g: CanvasRenderingContext2D, color: string): void => {
-  g.fillStyle = color;
-  g.fillRect(-0.6, -0.6, 1.2, 0.66);
-};
-
-/** What the model of a transport or energy place stands on. */
-const GROUNDS: Record<string, (g: CanvasRenderingContext2D) => void> = {
-  ship: water,
-  ferry: water,
-  train(g) {
-    plain(g, "#a39a88");
-    g.fillStyle = "#6d5b49";
-    for (let x = -0.55; x < 0.56; x += 0.085) {
-      g.fillRect(x, -0.13, 0.035, 0.13);
-    }
-    g.fillStyle = "#dfe5e8";
-    g.fillRect(-0.6, -0.11, 1.2, 0.016);
-    g.fillRect(-0.6, -0.036, 1.2, 0.016);
-  },
-  plane(g) {
-    plain(g, "#8e9aa4");
-    g.fillStyle = "#59646e";
-    g.fillRect(-0.6, -0.2, 1.2, 0.17);
-    g.fillStyle = "#ffffff";
-    for (let x = -0.5; x < 0.5; x += 0.17) {
-      g.fillRect(x, -0.123, 0.09, 0.016);
-    }
-  },
-  wind(g) {
-    plain(g, "#7fb05a");
-    g.fillStyle = "#6ea04e";
-    g.beginPath();
-    g.ellipse(-0.2, 0.1, 0.62, 0.3, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = "#93bf67";
-    g.beginPath();
-    g.ellipse(0.4, 0.12, 0.44, 0.26, 0, 0, Math.PI * 2);
-    g.fill();
-  },
-  dam(g) {
-    plain(g, "#8f9f6d");
-    g.fillStyle = "#2b9db4";
-    g.fillRect(-0.4, -0.6, 0.8, 0.34);
-    shape(g, [-0.13, -0.26, 0.13, -0.26, 0.2, 0.06, -0.2, 0.06]);
-  },
-};
-
-/** Transport and energy: light on dark, under a picture their model stands in. */
-function drawPlace(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, state: TurkiyeTile): void {
+/** Transport and energy: light on dark, below the model that stands there. */
+function drawPlace(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, { owner, mortgaged }: TurkiyeTile): void {
   const accent = tile.kind === "transport" ? "#9fd6f7" : "#c6e26a";
-  g.save();
-  g.beginPath();
-  g.roundRect(-0.505, -0.505, 1.01, 0.485, 0.05);
-  g.clip();
-  GROUNDS[tile.prop](g);
-  if (state.mortgaged) {
-    plain(g, "rgba(120, 126, 130, 0.72)");
+  if (mortgaged) {
+    g.fillStyle = "#5b646a";
+    g.fillRect(-0.6, -0.6, 1.2, 1.2);
   }
-  g.restore();
-  g.strokeStyle = state.mortgaged ? "#8d9498" : accent;
-  g.lineWidth = 0.018;
+  g.fillStyle = "#ffffff";
+  if (owner >= 0) {
+    innerLine(g, mortgaged ? "#c9c5bc" : "#ffffff");
+    writeLine(g, tile.name, 0, 0.14, 0.93, 0.24, STRETCH);
+    return;
+  }
+  writeLine(g, tile.name, 0, 0.18, 1.02, 0.27, STRETCH);
+  g.fillStyle = accent;
+  writeLine(g, `₺${tile.price}`, 0, 0.405, 1, 0.25, STRETCH);
+  g.strokeStyle = accent;
+  g.lineWidth = 0.02;
   g.beginPath();
-  g.roundRect(-0.505, -0.505, 1.01, 0.485, 0.05);
+  g.roundRect(-0.535, -0.535, 1.07, 1.07, 0.05);
   g.stroke();
-  g.fillStyle = state.mortgaged ? "#d3d8da" : "#ffffff";
-  writeLine(g, tile.name, 0, state.owner < 0 ? 0.165 : 0.13, state.owner < 0 ? 1.06 : 0.95, state.owner < 0 ? 0.28 : 0.25, STRETCH);
-  if (state.owner < 0) {
-    g.fillStyle = accent;
-    writeLine(g, `₺${tile.price}`, 0, 0.42, 1, 0.26, STRETCH);
-  }
 }
 
 function drawCity(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, state: TurkiyeTile): void {
@@ -182,11 +125,7 @@ function drawCity(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, state: Tur
   g.fillRect(-0.6, -0.6, 1.2, STRIP);
   const taken = state.owner >= 0;
   if (taken) {
-    // A light line keeps the frame apart from a region of nearly the same colour.
-    g.strokeStyle = mortgaged ? "#c9c5bc" : "#ffffff";
-    g.lineWidth = 0.03;
-    const inside = CELL / 2 - 0.015 - BAR - 0.012;
-    g.strokeRect(-inside, -inside, inside * 2, inside * 2);
+    innerLine(g, mortgaged ? "#c9c5bc" : "#ffffff");
   }
   if (state.level === 0) {
     const far = taken ? BAR + 0.02 : 0;
@@ -195,7 +134,7 @@ function drawCity(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, state: Tur
     g.globalAlpha = 1;
   }
   g.fillStyle = mortgaged ? "#515a60" : INK;
-  writeLine(g, tile.name, 0, taken ? 0 : -0.01, taken ? 0.93 : 1.06, 0.33, STRETCH);
+  writeLine(g, tile.name, 0, taken ? 0 : -0.01, taken ? 0.92 : 1.06, 0.33, STRETCH);
   if (!taken) {
     g.fillStyle = mix(color, INK, 0.45);
     writeLine(g, `₺${tile.price}`, 0, 0.34, 1, 0.3, STRETCH);

@@ -171,7 +171,7 @@ const open = (): TurkiyeStage => {
       sold += 1;
       const region = rule.region === "" ? id : groups.indexOf(rule.region);
       // Owners whose colour is close to the region's own come first.
-      const owner = [3, 2, 4, 2, 0, 1, 3][region % 7] % seats;
+      const owner = [5, 2, 4, 2, 0, 1, 3][region % 7] % seats;
       const taken = (sold * share) % 1 === 0 && share > 0;
       return !taken ? nobody : {
         owner,
