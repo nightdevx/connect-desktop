@@ -251,6 +251,14 @@ const main = async () => {
       assert.equal(after.pot, 130);
     }
 
+    // --- doubles in a row are counted between two boards of the server --------
+    {
+      const rolls = [[2, 2], [5, 5], [1, 1], [3, 4]].map((dice, i) => event(i + 1, "roll", { dice }));
+      const counts = rolls.map((_, i) => rolls.slice(0, i + 1).reduce(applyEvent, board([], { doubles: 0 })).doubles);
+      assert.deepEqual(counts, [1, 2, 3, 0]);
+      assert.equal([rolls[0], event(2, "turn", { seat: 1 })].reduce(applyEvent, board([], { doubles: 0 })).doubles, 0);
+    }
+
     // --- what a bankrupt player still has goes to the creditor -----------------
     {
       const debtor = event(1, "bankrupt", { amount: 130 });

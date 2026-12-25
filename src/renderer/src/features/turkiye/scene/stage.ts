@@ -28,6 +28,7 @@ import type { SceneFocus, SceneQuality, TurkiyeScene, TurkiyeSceneOptions } from
 import { BoardView, canvasTexture, sharedMaterials, type Shared } from "./board";
 import { CameraRig, START_TURN } from "./camera";
 import { Director } from "./director";
+import { DoublesView } from "./doubles";
 import { loadFigures, loadOwnFigure } from "./figures";
 import type { LoadFigures } from "./figures/types";
 import { LandmarksView } from "./landmarks";
@@ -123,17 +124,18 @@ export class TurkiyeStage implements TurkiyeScene {
     this.dice = new DiceView(this.shared);
     this.decks = new DecksView(this.shared);
     const coins = new CoinsView(this.shared);
+    const doubles = new DoublesView(this.dice.center);
     const confetti = new ConfettiView([...TURKIYE_PAWNS.map((pawn) => pawn.color), "#ffc933", "#fff4dc"]);
 
     this.light();
     this.scene.add(
       this.map.group, this.board.group, this.landmarks.group, this.pawns.group,
-      this.dice.group, this.decks.group, coins.mesh, confetti.mesh,
+      this.dice.group, doubles.group, this.decks.group, coins.mesh, confetti.mesh,
     );
     this.addTargets();
     this.director = new Director({
       scene: this.scene, timeline: this.timeline, rig: this.rig, view: this.view,
-      board: this.board, pawns: this.pawns, dice: this.dice,
+      board: this.board, pawns: this.pawns, dice: this.dice, doubles,
       decks: this.decks, coins, confetti, reducedMotion: options.reducedMotion,
     });
 
@@ -189,6 +191,7 @@ export class TurkiyeStage implements TurkiyeScene {
       this.pawns.setMover(turn.seat);
     }
     this.dice.show(board.dice);
+    this.director.recount(board.doubles);
     this.changed();
   }
 

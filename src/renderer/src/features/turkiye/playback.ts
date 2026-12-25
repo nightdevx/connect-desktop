@@ -30,10 +30,12 @@ export interface Playback {
 const INSTANT: ReadonlySet<TurkiyeEventKind> = new Set<TurkiyeEventKind>(["bid", "turn", "debt"]);
 const TILE_COUNT = 36;
 
+const isDouble = ({ dice }: TurkiyeEvent): boolean => dice?.length === 2 && dice[0] === dice[1];
+
 /** About how long the scene takes, only to tell a backlog too long to sit through. */
 export function eventCost(event: TurkiyeEvent): number {
   if (INSTANT.has(event.kind)) return 0;
-  if (event.kind === "roll") return 1200;
+  if (event.kind === "roll") return isDouble(event) ? 2400 : 1200;
   if (event.kind === "move") return 200 + 220 * ((event.tile - event.from + TILE_COUNT) % TILE_COUNT);
   if (event.kind === "card") return 3000;
   return 600;
@@ -54,9 +56,11 @@ export function applyEvent(board: TurkiyeBoard, event: TurkiyeEvent): TurkiyeBoa
   switch (event.kind) {
     case "turn":
       next.round = event.amount;
+      next.doubles = 0;
       break;
     case "roll":
       next.dice = event.dice ?? next.dice;
+      next.doubles = isDouble(event) ? next.doubles + 1 : 0;
       break;
     case "move":
     case "jump":
