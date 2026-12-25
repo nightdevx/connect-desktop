@@ -11,22 +11,26 @@ export type SceneFocus =
   | { kind: "overview" }
   /** Straight down: the plainest view of the map and every tile name. */
   | { kind: "top" }
+  /** Low over the first corner, which stands right of the lobby. */
+  | { kind: "start" }
   | { kind: "seat"; seat: number }
   | { kind: "tile"; tile: number };
 
 export interface TurkiyeSceneOptions {
   canvas: HTMLCanvasElement;
-  /** Seats at the table; pawn and colour follow seat order (TURKIYE_PAWNS). */
-  seats: number;
   quality: SceneQuality;
   /** No camera flights and no hops: pieces fade or cut to where they belong. */
   reducedMotion: boolean;
   onTile: (tile: number) => void;
   onDeck: (deck: TurkiyeDeck) => void;
+  /** True when the graphics card has not given the picture back for a while. */
+  onLost: (lost: boolean) => void;
 }
 
 /** The scene knows nothing of React, the socket or the rules. */
 export interface TurkiyeScene {
+  /** Puts the figures of the first `count` seats on the board (TURKIYE_PAWNS). */
+  seat(count: number): void;
   /** Puts every piece where `board` says, at once. */
   setBoard(board: TurkiyeBoard): void;
   /** Animates one event and resolves when the next may start. Kinds with
@@ -37,6 +41,8 @@ export interface TurkiyeScene {
   focus(target: SceneFocus): void;
   /** The deck that waits for a click glows and lifts a little; null for none. */
   invite(deck: TurkiyeDeck | null): void;
+  /** The winner dances until this says -1. */
+  crown(seat: number): void;
   /** Outlines tiles, for the trade table and the property list. */
   highlight(tiles: number[]): void;
   setQuality(quality: SceneQuality): void;

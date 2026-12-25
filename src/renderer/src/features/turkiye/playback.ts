@@ -118,8 +118,9 @@ export function applyEvent(board: TurkiyeBoard, event: TurkiyeEvent): TurkiyeBoa
       break;
     }
     case "bankrupt":
+    case "left":
       if (seat) {
-        seat.bankrupt = true;
+        seat[event.kind] = true;
         seat.money = 0;
       }
       for (const held of tiles) {
@@ -154,8 +155,8 @@ function under(shown: TurkiyeBoard, live: TurkiyeBoard): TurkiyeBoard {
     seats: live.seats.map((seat, index) => {
       const held = shown.seats[index];
       if (!held) return seat;
-      const { pos, money, stuck, freeCards, bankrupt, worth } = held;
-      return { ...seat, pos, money, stuck, freeCards, bankrupt, worth };
+      const { pos, money, stuck, freeCards, bankrupt, left, worth } = held;
+      return { ...seat, pos, money, stuck, freeCards, bankrupt, left, worth };
     }),
   };
 }

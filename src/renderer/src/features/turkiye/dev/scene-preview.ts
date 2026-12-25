@@ -1,12 +1,13 @@
 // The scene alone, for headless screenshots:
 //   /turkiye-scene.html?view=overview|top|city|seat|pawns|map&tile=35&seats=6&play=roll
 //   &quality=high|low|auto&reduced=1&seat=2&figures=1|fail&late=1500
-// "figures" puts simple stand-ins on the board that write down which clip runs.
+// "figures" puts simple stand-ins on the board in place of the real players;
+// they write down which clip runs.
 // "city" and "tile" both go to a tile; view=pawns lines all six up on Yola Çık;
 // view=map goes close to the landscape: &x=0&z=0&dist=18&el=0.75&az=0.
 // window.sahne has the scene, the events and check(), which returns what is wrong.
 import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
-import type { TurkiyeEvent, TurkiyeEventKind } from "@shared/turkiye";
+import { TURKIYE_PAWNS, type TurkiyeEvent, type TurkiyeEventKind } from "@shared/turkiye";
 import type { SceneFocus, SceneQuality } from "../contract";
 import { PAWN_BASE } from "../scene/characters";
 import type { Figure, FigureClip, LoadFigures } from "../scene/figures/types";
@@ -44,6 +45,7 @@ const EVENTS: Partial<Record<TurkiyeEventKind, Partial<TurkiyeEvent>>> = {
     offer: { id: 1, from: 1, to: 0, give: [5, 6], giveMoney: 120, want: [10], wantMoney: 0 },
   },
   bankrupt: { seat: 3, other: 0 },
+  left: { seat: 1 },
   over: { seat: 2 },
 };
 
@@ -66,6 +68,8 @@ const CLIPS: Record<FigureClip, { color: string; seconds: number; loop: boolean 
   sad: { color: "#5b4b8a", seconds: 1.6, loop: false },
   stuck: { color: "#cf9420", seconds: 2, loop: true },
   wave: { color: "#ef4f6f", seconds: 1.2, loop: false },
+  throw: { color: "#8d5524", seconds: 1.1, loop: false },
+  fly: { color: "#35b3c4", seconds: 0.8, loop: true },
   win: { color: "#ffc933", seconds: 1, loop: true },
   lose: { color: "#22303a", seconds: 1.9, loop: false },
 };
@@ -126,29 +130,30 @@ function standIn(seat: number): Figure {
   };
 }
 
-const loadStandIns: LoadFigures = async (count) => {
+const loadStandIns: LoadFigures = async () => {
   await new Promise((done) => {
     window.setTimeout(done, Number(params.get("late") ?? 0));
   });
   if (params.get("figures") === "fail") {
     throw new Error("no figures today");
   }
-  return Array.from({ length: count }, (_, seat) => standIn(seat));
+  return TURKIYE_PAWNS.map((_, seat) => standIn(seat));
 };
 
 const open = (): TurkiyeStage => {
   const stage = new TurkiyeStage({
     canvas,
-    seats,
     quality: (params.get("quality") ?? "high") as SceneQuality,
     reducedMotion: params.has("reduced"),
     onTile: (id) => clicks.push(`tile:${id}`),
     onDeck: (deck) => clicks.push(`deck:${deck}`),
+    onLost: (lost) => clicks.push(`lost:${lost}`),
   }, params.has("figures") ? loadStandIns : undefined);
   const board = sampleBoard("roll", seats);
   if (params.get("view") === "pawns") {
     board.seats = board.seats.map((seat) => ({ ...seat, pos: 0, bankrupt: false }));
   }
+  stage.seat(seats);
   stage.setBoard({ ...board, events: [event("turn", { seat: 0 })] });
   return stage;
 };

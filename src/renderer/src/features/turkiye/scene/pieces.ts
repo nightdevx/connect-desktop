@@ -14,7 +14,7 @@ import {
   Vector3,
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import type { TurkiyeDeck } from "@shared/turkiye";
+import { TURKIYE_PAWNS, type TurkiyeDeck } from "@shared/turkiye";
 import { type Shared, canvasTexture } from "./board";
 import { PAWN_BASE, character } from "./characters";
 import type { Figure, FigureClip } from "./figures/types";
@@ -43,8 +43,9 @@ interface PawnView {
 
 /** Board units per unit of a figure. */
 const FIGURE_SCALE = 0.98;
-/** Board units a figure covers in one second of its walk as it was drawn. */
-const WALK_SPEED = 1.3;
+/** Short legs cannot keep up with the pace along the board: the clip runs this
+    much faster than drawn, more would be a blur, and the base slides the rest. */
+const WALK_RATE = 2.3;
 
 /** The shortest way round from one heading to another. */
 const turned = (from: number, to: number, t: number): number =>
@@ -55,10 +56,11 @@ export class PawnsView {
   private readonly pawns: PawnView[] = [];
   private readonly ring: Mesh;
   private mover = -1;
+  private figures: Figure[] = [];
 
   /** `still`: figures change pose, but do not move (reduced motion). */
-  public constructor(shared: Shared, seats: number, private readonly still: boolean) {
-    for (let seat = 0; seat < seats; seat += 1) {
+  public constructor(shared: Shared, private readonly still: boolean) {
+    for (const seat of TURKIYE_PAWNS.keys()) {
       const simple = new Mesh(character(seat), shared.paint);
       simple.castShadow = true;
       simple.receiveShadow = true;
@@ -66,7 +68,7 @@ export class PawnsView {
       body.add(simple);
       const group = new Group();
       group.add(body);
-      this.pawns.push({ group, body, figure: null, clip: "idle", shown: 0, rate: 1, tile: 0, out: false, stuck: false });
+      this.pawns.push({ group, body, figure: null, clip: "idle", shown: 0, rate: 1, tile: 0, out: true, stuck: false });
       this.group.add(group);
     }
     this.ring = new Mesh(
@@ -77,12 +79,25 @@ export class PawnsView {
     this.group.add(this.ring);
   }
 
+  /** The first `count` are at the table; whoever is new says hello. */
+  public fill(count: number): void {
+    this.pawns.forEach((view, seat) => {
+      const out = seat >= count;
+      if (view.out && !out) {
+        this.show(view, this.still ? "idle" : "wave");
+      }
+      view.out = out;
+    });
+    this.arrange();
+  }
+
   public position(seat: number): Vector3 | null {
     return this.pawns[seat]?.group.position ?? null;
   }
 
   /** The animated figures take the places of the simple pawns. */
   public adopt(figures: Figure[]): void {
+    this.figures = figures;
     this.pawns.forEach((view, seat) => {
       const figure = figures.at(seat);
       if (figure === undefined) {
@@ -112,7 +127,7 @@ export class PawnsView {
   /** Somebody does something short: worth every frame. What goes on for minutes,
    *  such as standing in traffic or the winner's dance, is not. */
   public get lively(): boolean {
-    return this.playing(["walk", "cheer", "sad", "wave", "lose"]);
+    return this.playing(["walk", "wave", "throw", "cheer", "sad", "fly", "lose"]);
   }
 
   /** Somebody moves enough for the shadow to show it. */
@@ -140,7 +155,7 @@ export class PawnsView {
     }
   }
 
-  /** The winner dances until the next game; -1 for a game that is still on. */
+  /** The winner dances until this says -1. */
   public crown(winner: number): void {
     this.pawns.forEach((view, seat) => {
       if (seat === winner ? view.clip !== "win" : view.clip === "win") {
@@ -175,7 +190,7 @@ export class PawnsView {
     }
     const mine = view.shown;
     const over = figure.play(clip);
-    if (clip === "cheer" || clip === "sad" || clip === "wave") {
+    if (clip === "cheer" || clip === "sad" || clip === "wave" || clip === "throw") {
       void over.then(() => {
         // Another clip may have taken over: then it is not ours to end.
         if (view.shown === mine) {
@@ -189,11 +204,12 @@ export class PawnsView {
     for (const view of this.pawns) {
       if (view.figure !== null) {
         view.body.clear();
-        view.figure.dispose();
         view.figure = null;
         view.shown += 1;
       }
     }
+    this.figures.forEach((figure) => figure.dispose());
+    this.figures = [];
   }
 
   public setMover(seat: number): void {
@@ -296,9 +312,7 @@ export class PawnsView {
     const length = ends[ends.length - 1];
     const headings = stops.slice(1).map((to, i) => Math.atan2(to.x - stops[i].x, to.z - stops[i].z));
     this.show(view, "walk");
-    const pace = (length * 1000) / walkTime(stops.length - 1) / (WALK_SPEED * scale);
-    // Faster feet than this are a blur; the base slides the rest.
-    view.rate = clamp(pace, 1, 2.3);
+    view.rate = WALK_RATE;
     let heading = view.body.rotation.y;
     const size = view.group.scale.x;
     let before = 0;
@@ -333,6 +347,9 @@ export class PawnsView {
     }
     view.tile = tile;
     const last = this.slot(seat);
+    if (view.figure !== null) {
+      this.show(view, "fly");
+    }
     return this.together(this.hops(view, [view.group.position.clone(), last.at], 1.3, last.scale), seat);
   }
 
@@ -341,6 +358,9 @@ export class PawnsView {
     const { group, body } = view;
     return (t) => {
       if (t === 1) {
+        if (view.clip === "fly") {
+          this.show(view, this.rest(view));
+        }
         this.arrange();
         return;
       }
@@ -356,9 +376,12 @@ export class PawnsView {
         heading = turned(heading, 0, easeInOut(clamp(part * 2.4 - 1.4, 0, 1)));
       }
       // The waddle: over to one foot and then the other, squashed on landing.
-      const air = Math.sin(part * Math.PI);
+      // An animated figure has its own way to fly.
+      const air = view.figure === null ? Math.sin(part * Math.PI) : 0;
       body.rotation.set(0, heading, air * (leg % 2 === 0 ? 0.2 : -0.2), "YXZ");
-      body.scale.set(1.07 - air * 0.12, 0.9 + air * 0.16, 1.07 - air * 0.12);
+      if (view.figure === null) {
+        body.scale.set(1.07 - air * 0.12, 0.9 + air * 0.16, 1.07 - air * 0.12);
+      }
       this.placeRing();
     };
   }
@@ -447,7 +470,10 @@ export class DiceView {
   }
 
   public throw(values: number[], seed: number): (t: number) => void {
-    this.shown = values.join();
+    // The board only ever names the two dice of a roll. A single die stays until the next one.
+    if (values.length === 2) {
+      this.shown = values.join();
+    }
     const rolls = this.dice.slice(0, values.length).map((mesh, index) => {
       const to = this.spot(index, values.length);
       return {

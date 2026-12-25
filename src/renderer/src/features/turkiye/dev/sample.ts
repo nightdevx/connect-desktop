@@ -11,6 +11,7 @@ const seat = (pos: number, money: number, more: Partial<TurkiyeSeat> = {}): Turk
   stuck: false,
   freeCards: 0,
   bankrupt: false,
+  left: false,
   away: false,
   online: true,
   vote: false,
@@ -30,11 +31,12 @@ export function sampleBoard(phase: TurkiyePhase = "roll", seats = 4): TurkiyeBoa
   const all = [
     seat(14, 1240, { freeCards: 1, vote: true, worth: 2410 }),
     seat(6, 860, { worth: 1740 }),
-    seat(25, 1510, { vote: true, worth: 3120 }),
+    seat(25, 1510, { worth: 3120 }),
     seat(31, 320, { online: false, worth: 1550 }),
     seat(0, 90, { away: true, worth: 90 }),
     seat(18, 0, { bankrupt: true, worth: 0 }),
   ].slice(0, seats);
+  const voters = all.filter((player) => player.online && !player.bankrupt).length;
   return {
     phase,
     seats: all,
@@ -46,7 +48,7 @@ export function sampleBoard(phase: TurkiyePhase = "roll", seats = 4): TurkiyeBoa
     dice: [4, 3],
     doubles: 0,
     round: 7,
-    roundLimit: 20,
+    roundLimit: 25,
     pot: 210,
     remainingMs: 42_000,
     paused: false,
@@ -61,7 +63,7 @@ export function sampleBoard(phase: TurkiyePhase = "roll", seats = 4): TurkiyeBoa
             ],
           }
         : null,
-    tradeVote: { needed: 2, open: true, pending: false },
+    tradeVote: { needed: Math.floor(voters / 2) + 1, open: true, pending: false },
     events: [],
   };
 }

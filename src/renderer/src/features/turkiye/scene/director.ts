@@ -102,6 +102,11 @@ export class Director {
         const values = event.dice ?? [];
         if (values.length > 0) {
           pawns.setMover(seat);
+          if (pawns.animated) {
+            // The dice show up when the hand lets go of them.
+            this.react(run, seat, "throw");
+            await this.run(run, 330, wait);
+          }
           await this.run(run, 900, dice.throw(values, event.id));
           await this.run(run, 160, wait);
         }
@@ -146,6 +151,8 @@ export class Director {
       case "trade": {
         const { offer } = event;
         if (offer !== undefined) {
+          this.react(run, offer.from, "cheer");
+          this.react(run, offer.to, "cheer");
           await this.change(run, [
             ...offer.give.map((id): [number, Partial<TurkiyeTile>] => [id, { owner: offer.to }]),
             ...offer.want.map((id): [number, Partial<TurkiyeTile>] => [id, { owner: offer.from }]),
@@ -191,9 +198,10 @@ export class Director {
         await this.say(run, seat, amount);
         return;
       case "bankrupt":
+      case "left":
         if (pawns.animated) {
-          this.react(run, seat, "lose");
-          await this.run(run, 2100, wait);
+          this.react(run, seat, event.kind === "left" ? "wave" : "lose");
+          await this.run(run, event.kind === "left" ? 1300 : 2100, wait);
         }
         await this.run(run, 500, pawns.leave(seat));
         return;

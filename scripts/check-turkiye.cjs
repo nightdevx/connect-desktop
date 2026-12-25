@@ -29,7 +29,7 @@ const event = (id, kind, more = {}) => ({
 
 const board = (events, more = {}) => ({
   phase: "roll",
-  seats: [0, 1].map(() => ({ pos: 0, money: 1000, bankrupt: false, stuck: false, freeCards: 0, worth: 1000 })),
+  seats: [0, 1].map(() => ({ pos: 0, money: 1000, bankrupt: false, left: false, stuck: false, freeCards: 0, worth: 1000 })),
   tiles: Array.from({ length: 40 }, () => ({ owner: -1, level: 0, mortgaged: false })),
   dice: [],
   pot: 0,
@@ -222,6 +222,21 @@ const main = async () => {
       assert.equal(log.skips, 1);
       playback.dispose();
     }
+    // --- whoever walks away stays on the board until that is told --------------
+    {
+      const { playback, log, last, step } = rig(createPlayback);
+      playback.push(board([]));
+      const live = board([event(1, "move", { from: 0, tile: 2 }), event(2, "left", { seat: 1 })]);
+      live.seats[1] = { ...live.seats[1], left: true, money: 0 };
+      playback.push(live);
+      await step();
+      assert.deepEqual(log.played, [1, 2]);
+      assert.equal(log.placed.at(-1).seats[1].left, false, "gone before their event");
+      await step();
+      assert.equal(log.placed.at(-1).seats[1].left, true);
+      assert.equal(last().settled, true);
+    }
+
     // --- fines feed the festival pot, the bank keeps the rest ------------------
     {
       const after = [

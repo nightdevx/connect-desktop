@@ -18,6 +18,7 @@ import { TurkiyeResult } from "./result/turkiye-result";
 import { TurkiyeTrade } from "./trade/turkiye-trade";
 import { useTurkiyeTable } from "./use-turkiye-table";
 import { multiplayerService } from "@/features/minigames";
+import { onWindowShownChange, windowShown } from "@/features/screen-engine";
 
 /** The app's own microphone and deafen state; null outside a voice room. */
 export interface TurkiyeVoice {
@@ -114,7 +115,7 @@ export function TurkiyeShell({
   }, []);
 
   useEffect(() => {
-    if (!canvas || seatCount === 0) return;
+    if (!canvas || !tableId) return;
     let cancelled = false;
     let made: TurkiyeScene | null = null;
     void import("./scene")
@@ -122,7 +123,6 @@ export function TurkiyeShell({
         if (cancelled) return;
         made = createTurkiyeScene({
           canvas,
-          seats: seatCount,
           quality: qualityRef.current,
           reducedMotion,
           onTile: selectTile,
@@ -132,6 +132,7 @@ export function TurkiyeShell({
             deckDraw.current = null;
             draw?.();
           },
+          onLost: setSceneFailed,
         });
         sceneRef.current = made;
         setScene(made);
@@ -151,7 +152,7 @@ export function TurkiyeShell({
         console.warn("turkiye: scene dispose failed", failure);
       }
     };
-  }, [canvas, seatCount, reducedMotion]);
+  }, [canvas, tableId, reducedMotion]);
 
   // --- playback --------------------------------------------------------------
   const playback = useRef<Playback | null>(null);
@@ -168,7 +169,7 @@ export function TurkiyeShell({
         onScene((live) => live.setBoard(board));
       },
       reveal: setReveal,
-      hidden: () => document.hidden,
+      hidden: () => !windowShown(),
     });
     playback.current = made;
     return () => {
@@ -200,19 +201,29 @@ export function TurkiyeShell({
 
   useEffect(() => {
     const sync = (): void => {
-      onScene((current) => current.setActive(!document.hidden));
-      if (document.hidden) playback.current?.jump();
+      const shown = windowShown();
+      onScene((current) => current.setActive(shown));
+      if (!shown) playback.current?.jump();
     };
     sync();
-    document.addEventListener("visibilitychange", sync);
-    return () => document.removeEventListener("visibilitychange", sync);
+    return onWindowShownChange(sync);
   }, [scene, onScene]);
 
-  // A new scene knows nothing yet.
+  // A new scene knows nothing yet; before the start, players come and go.
   useEffect(() => {
-    const where = placed.current;
-    if (where) onScene((current) => current.setBoard(where));
-  }, [scene, onScene]);
+    onScene((current) => {
+      current.seat(seatCount);
+      if (placed.current) current.setBoard(placed.current);
+    });
+  }, [scene, seatCount, onScene]);
+
+  // Before the start everybody stands on the first corner, which the lobby covers.
+  const waiting = table ? !table.started : false;
+  useEffect(() => {
+    if (!waiting) return;
+    onScene((current) => current.focus({ kind: "start" }));
+    return () => onScene((current) => current.focus({ kind: "overview" }));
+  }, [scene, waiting, onScene]);
 
   const invited: TurkiyeDeck | null =
     board && settled && board.phase === "draw" && mySeat >= 0 && table?.turn === mySeat
@@ -284,6 +295,11 @@ export function TurkiyeShell({
   // --- drawing ---------------------------------------------------------------
   const finished = table ? isTableFinished(table) : false;
   const running = Boolean(table?.started) && !finished;
+  // The server names the winner of a walkover without an event to play.
+  const champion = finished && settled ? (table?.winner ?? -1) : -1;
+  useEffect(() => {
+    onScene((current) => current.crown(champion));
+  }, [scene, champion, onScene]);
   // Whose turn it is belongs to the story too: the next player must not light up
   // while the last one's piece is still on its way.
   const turn = settled ? undefined : board?.events.filter((event) => event.kind === "turn").at(-1)?.seat;
@@ -304,8 +320,8 @@ export function TurkiyeShell({
 
   return (
     <div ref={rootRef} className="tt-root tt-shell" role="dialog" aria-label="Türkiye Turu" tabIndex={-1}>
-      {/* A new seat count is a new scene, on a canvas no old context has held. */}
-      <canvas key={seatCount} ref={setCanvas} className="tt-shell-canvas" aria-hidden="true" />
+      {/* A new table is a new scene, on a canvas no old context has held. */}
+      <canvas key={tableId} ref={setCanvas} className="tt-shell-canvas" aria-hidden="true" />
 
       {table && !table.started ? (
         <TurkiyeLobby

@@ -111,6 +111,8 @@ export interface TurkiyeSeat {
   /** "Leave Trafik free" cards in hand. */
   freeCards: number;
   bankrupt: boolean;
+  /** Walked away from the table. */
+  left: boolean;
   /** Missed too many decisions; played automatically until `back`. */
   away: boolean;
   online: boolean;

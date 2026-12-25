@@ -1,0 +1,166 @@
+// The six animated players: model and clips of each in one GLB, made in Blender.
+import {
+  type AnimationAction,
+  AnimationMixer,
+  LoopOnce,
+  LoopRepeat,
+  Mesh,
+  type Object3D,
+  SkinnedMesh,
+  Sphere,
+  Vector3,
+} from "three";
+import { type GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { TURKIYE_PAWNS } from "@shared/turkiye";
+import emlakci from "@/assets/turkiye/emlakci.glb?url";
+import esnaf from "@/assets/turkiye/esnaf.glb?url";
+import girisimci from "@/assets/turkiye/girisimci.glb?url";
+import mudur from "@/assets/turkiye/mudur.glb?url";
+import muteahhit from "@/assets/turkiye/muteahhit.glb?url";
+import patron from "@/assets/turkiye/patron.glb?url";
+import { clamp, easeInOut } from "../motion";
+import type { Figure, FigureClip, LoadFigures } from "./types";
+
+const MODELS: Record<(typeof TURKIYE_PAWNS)[number]["id"], string> = {
+  patron, muteahhit, esnaf, girisimci, emlakci, mudur,
+};
+
+/** These go on until something else takes over. */
+const LOOPS: ReadonlySet<FigureClip> = new Set<FigureClip>(["idle", "walk", "stuck", "fly", "win"]);
+
+/** Seconds in which one clip passes into the next. */
+const FADE = 0.18;
+
+/** The part of each clip that says most when nothing moves. */
+const STILL: Record<FigureClip, number> = {
+  idle: 0, walk: 0, wave: 0.5, throw: 0.3, cheer: 0.45, sad: 0.5, stuck: 0.25, fly: 0.5, win: 0.4, lose: 1,
+};
+
+class Player implements Figure {
+  public readonly object: Object3D;
+  private readonly mixer: AnimationMixer;
+  private readonly actions = new Map<FigureClip, AnimationAction[]>();
+  private now: AnimationAction | null = null;
+  /** Clips on their way out, with the share each had when the new one began. */
+  private leaving: { action: AnimationAction; share: number }[] = [];
+  private fade = 1;
+  /** Settles the promise of the clip that plays. */
+  private settle: (() => void) | null = null;
+
+  public constructor(private readonly model: GLTF, private readonly seat: number) {
+    this.object = model.scene;
+    this.mixer = new AnimationMixer(this.object);
+    this.object.traverse((part) => {
+      if (part instanceof SkinnedMesh) {
+        // Measuring it would go through every point; it only has to hold every clip.
+        part.boundingSphere = new Sphere(new Vector3(0, 0.55, 0), 1.2);
+      }
+    });
+  }
+
+  public play(clip: FigureClip, options?: { loop?: boolean }): Promise<void> {
+    this.end();
+    const loop = options?.loop ?? LOOPS.has(clip);
+    const going = this.now;
+    if (!loop || going?.getClip().name !== clip) {
+      const next = this.spare(clip);
+      const first = going === null;
+      if (going !== null) {
+        this.leaving.push({ action: going, share: 0 });
+        for (const old of this.leaving) {
+          old.share = old.action.getEffectiveWeight();
+        }
+      }
+      this.fade = first ? 1 : 0;
+      next.reset().setLoop(loop ? LoopRepeat : LoopOnce, Infinity).play();
+      next.clampWhenFinished = true;
+      next.setEffectiveWeight(first ? 1 : 0);
+      if (first) {
+        // Six people on one tile must not breathe as one.
+        next.time = ((this.seat * 0.37) % 1) * next.getClip().duration;
+      }
+      this.now = next;
+    }
+    return new Promise((resolve) => {
+      this.settle = resolve;
+    });
+  }
+
+  public update(seconds: number): void {
+    const { now } = this;
+    if (now === null) {
+      return;
+    }
+    if (this.fade < 1) {
+      this.fade = clamp(this.fade + seconds / FADE, 0, 1);
+      const left = 1 - easeInOut(this.fade);
+      for (const { action, share } of this.leaving) {
+        action.setEffectiveWeight(share * left);
+      }
+      now.setEffectiveWeight(1 - left);
+      if (this.fade === 1) {
+        this.leaving.forEach(({ action }) => action.stop());
+        this.leaving = [];
+      }
+    }
+    this.mixer.update(seconds);
+    if (now.loop === LoopOnce && now.time >= now.getClip().duration) {
+      this.end();
+    }
+  }
+
+  public still(clip: FigureClip): void {
+    this.end();
+    this.mixer.stopAllAction();
+    this.leaving = [];
+    this.fade = 1;
+    const action = this.spare(clip).reset().play();
+    action.setEffectiveWeight(1);
+    action.time = STILL[clip] * action.getClip().duration;
+    this.mixer.update(0);
+    this.now = action;
+  }
+
+  public dispose(): void {
+    this.end();
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.object);
+    this.object.traverse((part) => {
+      if (part instanceof SkinnedMesh) {
+        part.skeleton.dispose();
+      }
+      if (part instanceof Mesh) {
+        part.geometry.dispose();
+        part.material.dispose();
+      }
+    });
+  }
+
+  private end(): void {
+    this.settle?.();
+    this.settle = null;
+  }
+
+  /** A clip asked for again while it still shows passes into its own beginning:
+   *  that takes a second copy of it. */
+  private spare(clip: FigureClip): AnimationAction {
+    const own = this.actions.get(clip) ?? [];
+    this.actions.set(clip, own);
+    let action = own.find((one) => one !== this.now && !this.leaving.some((old) => old.action === one));
+    if (action === undefined) {
+      const drawn = this.model.animations.find(({ name }) => name === clip);
+      if (drawn === undefined) {
+        throw new Error(`figure ${String(this.seat)} has no clip ${clip}`);
+      }
+      action = this.mixer.clipAction(own.length === 0 ? drawn : drawn.clone());
+      own.push(action);
+    }
+    return action;
+  }
+}
+
+export const loadFigures: LoadFigures = async () => {
+  const loader = new GLTFLoader();
+  const models = await Promise.all(TURKIYE_PAWNS.map(({ id }) => loader.loadAsync(MODELS[id])));
+  return models.map((model, seat) => new Player(model, seat));
+};
