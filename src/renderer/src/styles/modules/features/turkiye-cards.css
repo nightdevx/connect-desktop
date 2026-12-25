@@ -136,6 +136,10 @@
   font: 700 27px/1.05 var(--tt-display);
 }
 
+.ttk-head h2[data-long] {
+  font-stretch: 80%;
+}
+
 .ttk-head p {
   font-size: 14px;
   line-height: 1.15;
@@ -493,6 +497,16 @@
 }
 
 @container (max-width: 292px) {
+  .ttk-region ul {
+    gap: 3px 9px;
+  }
+
+  .ttk-acts {
+    grid-auto-flow: row;
+  }
+}
+
+@container (max-width: 262px) {
   .ttk-head h2 {
     font-size: 23px;
   }
@@ -521,14 +535,6 @@
 
   .ttk-dice > div {
     padding-inline: 8px;
-  }
-
-  .ttk-region ul {
-    gap: 3px 9px;
-  }
-
-  .ttk-acts {
-    grid-auto-flow: row;
   }
 }
 
@@ -1015,6 +1021,17 @@
 
   .ttk-rent > div {
     height: 21px;
+  }
+}
+
+/* Too low for the card's fixed parts: then all of it scrolls. */
+@media (max-height: 560px) {
+  .ttk-deed {
+    overflow-y: auto;
+  }
+
+  .ttk-body {
+    flex: none;
   }
 }
 

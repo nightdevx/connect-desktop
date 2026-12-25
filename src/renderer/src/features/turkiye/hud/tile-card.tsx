@@ -290,7 +290,7 @@ export function TileCard(props: Props) {
           </button>
         )}
         <div>
-          <h2>{rule.name}</h2>
+          <h2 data-long={rule.name.length > 11 || undefined}>{rule.name}</h2>
           {owned && <p>{region?.name ?? (rule.kind === "transport" ? "Ulaşım" : "Enerji")}</p>}
         </div>
         {rule.plate ? <Plate code={rule.plate} /> : <PlaceIcon of={rule.prop || rule.deck} size={34} />}
