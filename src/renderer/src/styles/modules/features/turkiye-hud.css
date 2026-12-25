@@ -303,7 +303,7 @@
   width: calc(100% - 288px);
 }
 
-.tt-root:has(.tt-shell-strip > .is-icon:nth-child(2)) .tth-bar {
+.tt-root:has(.tt-shell-strip > .is-icon:first-child) .tth-bar {
   width: calc(100% - 384px);
 }
 
@@ -1765,7 +1765,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
     width: calc(100% - 240px);
   }
 
-  .tt-root:has(.tt-shell-strip > .is-icon:nth-child(2)) .tth-bar {
+  .tt-root:has(.tt-shell-strip > .is-icon:first-child) .tth-bar {
     width: calc(100% - 268px);
   }
 

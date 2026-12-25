@@ -758,8 +758,11 @@
   .tt-shell:has(.tt-trade) .tth-seat {
     height: 46px;
   }
-  .tt-shell:has(.tt-trade) :is(.tth-seat-text > span, .tth-seat-tag) {
+  .tt-shell:has(.tt-trade) :is(.tth-team h3, .tth-seat-tag) {
     display: none;
+  }
+  .tt-shell:has(.tt-trade) .tth-team {
+    padding-top: 4px;
   }
   .tt-trade {
     top: 66px;
