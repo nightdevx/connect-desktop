@@ -32,7 +32,7 @@ import { DoublesView } from "./doubles";
 import { loadFigures } from "./figures";
 import type { LoadFigures } from "./figures/types";
 import { LandmarksView } from "./landmarks";
-import { TILE_COUNT, TILE_TOP, tileRect } from "./layout";
+import { TILE_COUNT, TILE_TOP, lineSlot, tileRect } from "./layout";
 import { MapView } from "./map";
 import { menuSlot } from "./menu";
 import { Pace, Timeline, steady } from "./motion";
@@ -101,6 +101,8 @@ export class TurkiyeStage implements TurkiyeScene {
   private followed = -1;
   /** When the next figure there greets, in `seconds`. */
   private greeting = 0;
+  /** The winners are on: when the next one jumps for joy, in `seconds`; and which. */
+  private joy: { at: number; turn: number } | null = null;
   private viewChanged = true;
   /** The button that is down: the left one turns the board, the right one slides it. */
   private press: { x: number; y: number; dragged: boolean; slide: boolean } | null = null;
@@ -258,9 +260,18 @@ export class TurkiyeStage implements TurkiyeScene {
       this.press = null;
       this.hover(null);
     }
-    const waiting = this.picking || target.kind === "start" || menu;
+    const won = target.kind === "win";
+    const waiting = this.picking || target.kind === "start" || menu || won;
+    if (!won) {
+      this.joy = null;
+    } else if (this.joy === null) {
+      this.joy = { at: this.seconds + 5, turn: 0 };
+      this.director.shower(lineSlot(1, 0, START_TURN));
+    }
     if (menu) {
       this.pawns.lineUp(MENU_TURN, menuSlot);
+    } else if (won) {
+      this.pawns.lineUp(START_TURN, lineSlot, target.seats);
     } else {
       this.pawns.lineUp(waiting ? START_TURN : null);
     }
@@ -273,6 +284,8 @@ export class TurkiyeStage implements TurkiyeScene {
     if (menu || target.kind === "overview" || target.kind === "top" || target.kind === "start" || target.kind === "pick") {
       this.rig.rested(target.kind, target.kind === "overview" && target.glance === true);
       this.openOnMenu();
+    } else if (target.kind === "win") {
+      this.rig.rested("win", false, target.seats.length);
     } else if (target.kind === "follow") {
       const at = this.pawns.position(target.seat);
       if (at !== null) {
@@ -297,8 +310,8 @@ export class TurkiyeStage implements TurkiyeScene {
     this.changed();
   }
 
-  public crown(seat: number): void {
-    this.pawns.crown(seat);
+  public crown(seats: readonly number[]): void {
+    this.pawns.crown(seats);
     this.changed();
   }
 
@@ -652,6 +665,10 @@ export class TurkiyeStage implements TurkiyeScene {
       if (this.menu && this.seconds > this.greeting) {
         this.greeting = this.seconds + 3.5 + steady(this.seconds) * 3;
         this.pawns.act(Math.floor(steady(this.greeting) * TURKIYE_PAWNS.length), "wave");
+      }
+      if (this.joy !== null && this.seconds > this.joy.at) {
+        this.pawns.rejoice(this.joy.turn);
+        this.joy = { at: this.seconds + 5 + steady(this.seconds) * 3, turn: this.joy.turn + 1 };
       }
       this.pawns.update(dt);
       this.decks.breathe(this.seconds);

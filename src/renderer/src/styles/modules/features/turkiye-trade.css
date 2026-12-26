@@ -1348,6 +1348,10 @@
   /* The board behind stays draggable around the sign and the table. */
   pointer-events: none;
 }
+/* Whoever won dances in the room on the right. */
+.tt-shell-canvas[data-on] ~ .tt-result[data-won] {
+  right: 31%;
+}
 .tt-result-sign,
 .tt-result-panel {
   pointer-events: auto;
@@ -1588,6 +1592,22 @@
   }
   .tt-result-actions .tt-tr-btn {
     min-height: 44px;
+  }
+}
+
+/* Beside the winner a small window has little left for the names. */
+@media (max-width: 900px) {
+  .tt-result[data-won] :is(th, td) {
+    padding-inline: 4px;
+  }
+  .tt-result[data-won] .tt-result-who {
+    gap: 7px;
+  }
+  .tt-result[data-won] tbody td {
+    font-size: 14px;
+  }
+  .tt-result[data-won] .tt-result-worth {
+    font-size: 17px;
   }
 }
 

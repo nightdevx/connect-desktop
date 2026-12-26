@@ -65,6 +65,9 @@ export class PawnsView {
   /** Turn of the camera the players line up for; null: they stand on their tiles. */
   private line: number | null = null;
   private lined = lineSlot;
+  /** The only ones in that line; null: everybody. */
+  private only: readonly number[] | null = null;
+  private winners: readonly number[] = [];
   /** Both in the order of TURKIYE_PAWNS; the simple ones until the figures are here. */
   private readonly simple: Mesh[];
   private figures: Figure[] = [];
@@ -179,13 +182,21 @@ export class PawnsView {
     }
   }
 
-  /** The winner dances until this says -1. */
-  public crown(winner: number): void {
+  /** These have won: they dance until this says nobody. */
+  public crown(seats: readonly number[]): void {
+    this.winners = seats;
     this.pawns.forEach((view, seat) => {
-      if (seat === winner ? view.clip !== "win" : view.clip === "win") {
-        this.show(view, seat === winner ? "win" : this.rest(view));
+      if (seats.includes(seat) !== (view.clip === "win")) {
+        this.show(view, this.rest(view));
       }
     });
+  }
+
+  /** The next of the winners jumps for joy and dances on. */
+  public rejoice(turn: number): void {
+    if (this.winners.length > 0) {
+      this.act(this.winners[turn % this.winners.length], "cheer");
+    }
   }
 
   public hold(seat: number, stuck: boolean): void {
@@ -197,6 +208,9 @@ export class PawnsView {
   }
 
   private rest(view: PawnView): FigureClip {
+    if (this.winners.includes(this.pawns.indexOf(view))) {
+      return "win";
+    }
     return view.stuck ? "stuck" : "idle";
   }
 
@@ -261,18 +275,20 @@ export class PawnsView {
   private slot(seat: number): { at: Vector3; scale: number } {
     const { tile } = this.pawns[seat];
     const waiting = this.line !== null;
-    const here = this.pawns.flatMap((view, index) => (!view.out && (waiting || view.tile === tile) ? [index] : []));
+    const here = this.pawns.flatMap((view, index) =>
+      !view.out && (waiting ? this.only?.includes(index) !== false : view.tile === tile) ? [index] : []);
     const [count, index] = [Math.max(1, here.length), Math.max(0, here.indexOf(seat))];
     const slot = this.line === null ? pawnSlot(tile, count, index) : this.lined(count, index, this.line);
     return { at: new Vector3(slot.x, TILE_TOP, slot.z), scale: slot.scale };
   }
 
   /** Before the start everybody stands in a line, facing a camera turned this
-   *  far; null: on their tiles again. */
-  public lineUp(turn: number | null, lined = lineSlot): void {
-    if (this.line !== turn || this.lined !== lined) {
+   *  far; null: on their tiles again. `only`: the others are out of the picture. */
+  public lineUp(turn: number | null, lined = lineSlot, only: readonly number[] | null = null): void {
+    if (this.line !== turn || this.lined !== lined || this.only !== only) {
       this.line = turn;
       this.lined = lined;
+      this.only = only;
       this.arrange();
     }
   }
@@ -293,7 +309,7 @@ export class PawnsView {
   /** Everybody to their own place on their tile, at once, facing the players. */
   public arrange(): void {
     this.pawns.forEach((view, seat) => {
-      view.group.visible = !view.out;
+      view.group.visible = !view.out && this.only?.includes(seat) !== false;
       const { at, scale } = this.slot(seat);
       view.group.position.copy(at);
       view.group.scale.setScalar(scale);

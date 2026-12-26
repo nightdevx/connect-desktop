@@ -19,6 +19,8 @@ export type SceneFocus =
   | { kind: "start" }
   /** The same corner, close to the one figure that is being chosen. */
   | { kind: "pick" }
+  /** The same corner once more, with nobody there but whoever won. */
+  | { kind: "win"; seats: readonly number[] }
   /** A player's figure; `glance` as for a tile. */
   | { kind: "seat"; seat: number; glance?: boolean }
   /** Locked to this player: in the middle wherever the figure goes, until the next focus. */
@@ -58,8 +60,8 @@ export interface TurkiyeScene {
   cover(right: number, bottom: number, top?: number): void;
   /** The deck that waits for a click glows and lifts a little; null for none. */
   invite(deck: TurkiyeDeck | null): void;
-  /** The winner dances until this says -1. */
-  crown(seat: number): void;
+  /** These have won: they dance until this says nobody. */
+  crown(seats: readonly number[]): void;
   /** Outlines tiles, for the trade table and the property list. */
   highlight(tiles: number[]): void;
   setQuality(quality: SceneQuality): void;
