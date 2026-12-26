@@ -11,11 +11,6 @@
   font-variant-numeric: tabular-nums;
   zoom: var(--ttm-size, 1);
 }
-.tt-trade ::selection,
-.tt-result ::selection {
-  background: var(--tt-go);
-  color: var(--tt-ink);
-}
 .tt-trade ::-webkit-scrollbar-thumb,
 .tt-result ::-webkit-scrollbar-thumb {
   background-color: var(--tt-line);

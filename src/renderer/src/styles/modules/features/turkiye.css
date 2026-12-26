@@ -24,6 +24,19 @@
   --tt-radius-s: 8px;
   --tt-shadow: 0 10px 26px -10px rgb(60 30 10 / 0.45);
   --tt-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* A game, not a page: dragging over a card must not mark its words. What is
+     typed into a field can still be marked. */
+  user-select: none;
+}
+
+.tt-root input {
+  user-select: text;
+}
+
+.tt-root input::selection {
+  background: #bcd6f5;
+  color: var(--tt-ink);
 }
 
 /* --- entry: the cover on the games page ----------------------------------- */
