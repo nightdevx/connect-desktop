@@ -343,9 +343,11 @@
     var(--tt-shadow);
 }
 
+/* Two rings: the board under it is light here and dark there. */
 .ttm-views button:focus-visible {
-  outline: 3px solid var(--tt-ink);
+  outline: 3px solid var(--tt-paper);
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--tt-ink);
 }
 
 /* What the server refused is said beside the panel it was asked from. */
@@ -438,11 +440,14 @@
 /* All four end above one's own cards. */
 @media (max-height: 560px) {
   .ttm-views {
+    top: 78px;
+    left: 8px;
     gap: 4px;
   }
 
   .ttm-views button {
     gap: 0;
+    width: 50px;
     height: 46px;
   }
 
