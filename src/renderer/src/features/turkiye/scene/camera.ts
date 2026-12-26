@@ -49,6 +49,11 @@ const HELD = { air: 2.7, least: 1.1, most: 7, el: 0.84, smooth: 0.4 };
 const INWARDS = { x: 0.94, z: 0.86 };
 /** The dice or a deck that comes into that picture needs less around it. */
 const BESIDE = 0.95;
+/** Without the lock, what shows on each side of a figure that walks. */
+const ALONG = 3.6;
+/** The view goes along behind a figure, never ahead of it: by this many seconds,
+ *  which rounds the corners, and by no more than this many board units. */
+const TRAIL = { time: 0.1, most: 0.8 };
 /** CSS pixels the player bar and the usual dock take from the canvas. */
 const BAR = 104;
 const DOCK = 130;
@@ -101,6 +106,9 @@ export class CameraRig {
   private held: { at: Vector3; air: number } | null = null;
   /** What has to be in that picture as well, for as long as it matters. */
   private beside: Vector3 | null = null;
+  /** A figure on its way: `at` is its own place, which changes as it walks, and
+   *  `seen` where the view has got to. */
+  private walker: { at: Vector3; seen: Vector3 } | null = null;
   /** The view that a glance at a place or a player comes back to; null without one. */
   private before: { rest: View; fitted: Fitted | null; slid: boolean } | null = null;
   /** Which fitted view the rest follows when the canvas changes size. */
@@ -288,29 +296,60 @@ export class CameraRig {
     if (held === null) {
       return;
     }
-    // Ahead by as much as the camera lags behind: who walks stays in the middle.
-    const lead = at.clone().sub(held.at).multiplyScalar(HELD.smooth / dt).clampLength(0, 2);
-    held.at.copy(at);
-    const other = this.beside ?? also;
-    const middle = new Vector3(at.x * INWARDS.x, at.y, at.z * INWARDS.z);
-    const view = this.fit(rest.el, rest.az, [
-      ...around(middle, held.air, rest),
-      ...(other === null ? [] : around(other, BESIDE, rest)),
-    ]);
-    this.rest = { ...view, x: view.x + lead.x, z: view.z + lead.z };
+    this.carry(held.at, at, dt);
+    this.rest = this.close(held.at, held.air, this.beside ?? also);
     this.settle();
+  }
+
+  /** The view at the resting angle with a figure in its middle. */
+  private close({ x, y, z }: Vector3, air: number, also: Vector3 | null = null): View {
+    const { rest } = this;
+    return this.fit(rest.el, rest.az, [
+      ...around(new Vector3(x * INWARDS.x, y, z * INWARDS.z), air, rest),
+      ...(also === null ? [] : around(also, BESIDE, rest)),
+    ]);
+  }
+
+  /** Moves the picture by as much as the figure moved. What it still lacks to have
+   *  the figure in its middle is up to `update`. */
+  private carry(seen: Vector3, at: Vector3, dt: number): void {
+    const { x, z } = seen;
+    seen.sub(at).multiplyScalar(Math.exp(-dt / TRAIL.time)).clampLength(0, TRAIL.most).add(at);
+    this.current.x += (seen.x - x) * INWARDS.x;
+    this.current.z += (seen.z - z) * INWARDS.z;
+  }
+
+  /** Nothing pulls at a view from above, nor at what is being looked at. */
+  private get stays(): boolean {
+    return this.still || this.rest.el > 1.45 || this.before !== null;
+  }
+
+  /** Goes to a figure and along with it on its way; `release` goes back. Returns
+   *  whether it takes a moment to get there. */
+  public escort(at: Vector3): boolean {
+    const { held, current } = this;
+    if (held === null && this.stays) {
+      return false;
+    }
+    this.beside = null;
+    this.walker = { at, seen: at.clone() };
+    const goal = this.close(at, held?.air ?? ALONG);
+    if (held === null) {
+      this.detour = goal;
+    }
+    return !this.still && (Math.hypot(goal.x - current.x, goal.z - current.z) > 0.8 || current.dist > goal.dist * 1.2);
   }
 
   /** Leans towards what is happening; `release` goes back to the resting view. A
    *  locked view keeps its figure and opens until this is in the picture too. */
   public follow(at: Vector3): void {
     const { rest } = this;
+    this.walker = null;
     if (this.held !== null) {
       this.beside = at;
       return;
     }
-    // Nor does it take the eye off what is being looked at.
-    if (this.still || rest.el > 1.45 || this.before !== null) {
+    if (this.stays) {
       return;
     }
     const near = clamp(rest.dist * 0.8, MIN_DIST, rest.dist);
@@ -325,6 +364,7 @@ export class CameraRig {
   public release(): void {
     this.detour = null;
     this.beside = null;
+    this.walker = null;
   }
 
   private settle(): void {
@@ -421,9 +461,17 @@ export class CameraRig {
 
   /** Returns true while the camera is still on its way. */
   public update(dt: number): boolean {
+    const { held, walker } = this;
+    // A hand on the board ends the detour, and this with it.
+    if (held === null && walker !== null && this.detour !== null) {
+      this.carry(walker.seen, walker.at, dt);
+      const view = this.close(walker.seen, ALONG);
+      this.detour = { ...view, dist: Math.min(view.dist, this.rest.dist) };
+    }
     const goal = this.detour ?? this.rest;
     let moving = false;
-    const omega = 2 / (this.held === null ? SMOOTH : HELD.smooth);
+    // Whoever is about to walk does not wait for long.
+    const omega = 2 / (held === null || walker !== null ? SMOOTH : HELD.smooth);
     const x = omega * dt;
     const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
     for (const key of KEYS) {

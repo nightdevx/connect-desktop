@@ -693,17 +693,48 @@ const main = async () => {
           middle(dice, 1, 1, `the dice, thrown from ${tile},`);
           rig.release();
         }
-        // Along the lower edge at full pace, around the corner and on.
-        rig.lock(stand(0));
-        wait(stand(0), null, 4);
+        // Along the lower edge at full pace, around the corner and on. The view goes
+        // along with the walker: it does not run ahead to where the walk ends.
         const way = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(stand);
-        for (let along = 0; along < way.length - 1; along += 4.8 * FRAME / 1.2) {
-          const at = way[Math.floor(along)].clone().lerp(way[Math.floor(along) + 1], along % 1);
-          rig.hold(at, null, FRAME);
-          rig.update(FRAME);
-          middle(at, 0.3, 0.4, "the walker");
-        }
         const last = way.at(-1);
+        const place = new Vector();
+        // The view that is there at once, to tell how far off the other one is.
+        const exact = new CameraRig(true);
+        exact.resize(width, height);
+        exact.cover(right, bottom, bar);
+        const walk = (step, what, slack = 0) => {
+          for (let along = 0; along < way.length + 1; along += (4 * FRAME) / 1.2) {
+            const leg = Math.min(way.length - 2, Math.floor(along));
+            const before = place.clone();
+            place.lerpVectors(way[leg], way[leg + 1], Math.min(1, along - leg));
+            step();
+            rig.update(FRAME);
+            middle(place, 0.45, 0.45, what);
+            const ahead = (dx, dz) => {
+              const [now, goal] = [rig, exact].map(({ camera }) => place.clone().project(camera));
+              return Math.max((goal.x - now.x) * free.x * Math.sign(dx), (now.y - goal.y) * free.y * Math.sign(dz));
+            };
+            exact.lock(place);
+            exact.hold(place, null, FRAME);
+            const run = ahead(place.x - before.x, place.z - before.z);
+            // Coming from the middle of the board there is a little left of the way.
+           
+            assert.ok(run < 3 + slack * free.x, `${what} at ${width}x${height}: the view runs ${Math.round(run)} pixels ahead`);
+          }
+        };
+        place.copy(way[0]);
+        rig.lock(place);
+        wait(place, null, 4);
+        walk(() => rig.hold(place, null, FRAME), "the walker");
+        // The dice were in the picture: it is back at the figure before that sets off.
+        place.copy(way[0]);
+        rig.lock(place);
+        rig.follow(dice);
+        wait(place, null, 1.3);
+        rig.escort(place);
+        wait(place, null, 0.42);
+        walk(() => rig.hold(place, null, FRAME), "the walker after the dice", 0.1);
+        rig.release();
         wait(last, null, 3);
         // By hand: turned and closer it stays in the middle, slid aside it comes back.
         rig.orbit(-120, 60);
@@ -716,6 +747,52 @@ const main = async () => {
         middle(last, 0.3, 0.4, "the player after the board was let go");
         rig.rested("overview");
         assert.equal(rig.locked, false);
+
+        // Without the lock the view goes along with a walk as well, and back after it.
+        const settled = () => {
+          for (let t = 0; t < 4; t += FRAME) rig.update(FRAME);
+          return [...rig.camera.position.toArray(), ...rig.camera.quaternion.toArray()].map((n) => Math.round(n * 1000) / 1000);
+        };
+        const whole = settled();
+        for (const [name, start] of Object.entries({
+          "the whole board": () => rig.rested("overview"),
+          "one's own pawn": () => rig.look(new Vector(-5, 0, 3), 13, 0.92, 0),
+        })) {
+          start();
+          const was = settled();
+          place.copy(way[0]);
+          assert.equal(rig.escort(place), true, `no way to the walker from ${name}`);
+          for (let t = 0; t < 0.42; t += FRAME) rig.update(FRAME);
+          walk(() => undefined, `the walker seen from ${name}`, 0.15);
+          rig.release();
+          assert.deepEqual(settled(), was, `${name} does not come back after a walk`);
+        }
+        // Not from above, where the whole board is wanted, nor away from a glance.
+        rig.rested("top");
+        const top = settled();
+        assert.equal(rig.escort(place), false);
+        assert.deepEqual(settled(), top, "a walk moves the view from above");
+        rig.rested("overview");
+        rig.look(new Vector(-5, 0, 3), 11, 0.88, 0, true);
+        const there = settled();
+        assert.equal(rig.escort(place), false);
+        assert.deepEqual(settled(), there, "a walk pulls a glance away");
+        rig.back();
+        assert.deepEqual(settled(), whole);
+        // A hand on the board has the last word.
+        rig.escort(place);
+        for (let t = 0; t < 0.2; t += FRAME) rig.update(FRAME);
+        rig.orbit(-60, 0);
+        const turned = settled();
+        place.copy(way[4]);
+        assert.deepEqual(settled(), turned, "a walk takes the view out of the hand");
+        rig.release();
+        // Without motion there is none here either.
+        exact.rested("overview");
+        const calm = exact.camera.position.toArray();
+        assert.equal(exact.escort(place), false);
+        exact.update(FRAME);
+        assert.deepEqual(exact.camera.position.toArray(), calm);
       }
     }
 

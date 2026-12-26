@@ -1,5 +1,5 @@
 // Turns one event of the server into one short piece of animation.
-import { type Mesh, type Scene, Vector3 } from "three";
+import type { Mesh, Scene, Vector3 } from "three";
 import type { TurkiyeEvent, TurkiyeTile } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import type { BoardView } from "./board";
@@ -7,7 +7,7 @@ import type { CameraRig } from "./camera";
 import { DOUBLE_HOLD, DOUBLE_MS, type DoublesView } from "./doubles";
 import type { FigureClip } from "./figures/types";
 import { LABEL_SCALE, ScreenLabel, type Viewport, amountTag } from "./labels";
-import { TILE_COUNT, TILE_TOP, tileRect } from "./layout";
+import { TILE_TOP } from "./layout";
 import { clamp, easeOut, pop, type Timeline } from "./motion";
 import { type CoinsView, type ConfettiView, type DecksView, type DiceView, type PawnsView, walkTime } from "./pieces";
 
@@ -27,6 +27,8 @@ export interface World {
 }
 
 const wait = (): void => undefined;
+/** The view gets to a figure before that sets off, in milliseconds. */
+const MEET_MS = 420;
 
 export class Director {
   private latest = 0;
@@ -135,16 +137,18 @@ export class Director {
       }
       case "move": {
         pawns.setMover(seat);
+        if (event.from !== tile) {
+          await this.meet(run, seat);
+        }
         const walk = pawns.walk(seat, event.from, tile);
         if (walk.steps > 0) {
-          this.watchTile(tile);
           await this.run(run, pawns.animated ? walkTime(walk.steps) : clamp(260 + walk.steps * 175, 600, 2200), walk.step);
           this.goHomeSoon();
         }
         return;
       }
       case "jump":
-        this.watchTile(tile);
+        await this.meet(run, seat);
         await this.run(run, 800, pawns.leap(seat, tile));
         this.goHomeSoon();
         return;
@@ -280,14 +284,16 @@ export class Director {
     }
   }
 
-  private watchTile(tile: number): void {
-    if (this.world.rig.locked) {
-      // It goes along with the figure anyway.
-      this.goHome();
+  /** The view goes to a figure first, and then along with it. */
+  private async meet(run: number, seat: number): Promise<void> {
+    const at = this.world.pawns.position(seat);
+    if (at === null || run <= this.skipped) {
       return;
     }
-    const { x, z } = tileRect(((tile % TILE_COUNT) + TILE_COUNT) % TILE_COUNT);
-    this.watch(new Vector3(x, 0, z));
+    window.clearTimeout(this.homeward);
+    if (this.world.rig.escort(at)) {
+      await this.run(run, MEET_MS, wait);
+    }
   }
 
   private async change(run: number, tiles: [number, Partial<TurkiyeTile>][]): Promise<void> {
