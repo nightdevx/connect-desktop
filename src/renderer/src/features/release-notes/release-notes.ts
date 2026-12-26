@@ -40,6 +40,16 @@ export const RELEASE_HIGHLIGHT_LABELS: Record<ReleaseHighlightKind, string> = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.5.1",
+    date: "2026-12-26",
+    highlights: [
+      {
+        kind: "fixed",
+        text: "Türkiye Turu'nda beyaz görünen ejderha artık kendi renkleriyle görünüyor.",
+      },
+    ],
+  },
+  {
     version: "0.5.0",
     date: "2026-12-26",
     summary: "Türkiye Turu'nda yeni karakterler, ayrı oyun penceresi ve daha kolay takas.",
