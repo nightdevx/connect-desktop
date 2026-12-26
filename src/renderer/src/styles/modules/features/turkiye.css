@@ -20,6 +20,24 @@
   --tt-good: #12784f;
   --tt-bad: #b3261e;
 
+  /* Under another name, what changes in the dark look: a fill keeps its paint
+     there, what is written or drawn thin in that paint does not. */
+  --tt-card: #fff;
+  --tt-sign-ink: var(--tt-sign);
+  --tt-good-ink: var(--tt-good);
+  --tt-bad-ink: var(--tt-bad);
+  --tt-on-ink: #fff;
+  --tt-on-fill: #fffaf0;
+  --tt-print: #1d2b36;
+  --tt-mute: #55636e;
+  --tt-good-wash: #dff1e4;
+  --tt-bad-wash: #fbe3dd;
+  --tt-cash: #e3f0e6;
+  --tt-steel: #e6edf2;
+  --tt-steel-line: #cfdbe5;
+  --tt-steel-ink: #31506b;
+  --tt-select: #bcd6f5;
+
   --tt-radius: 14px;
   --tt-radius-s: 8px;
   --tt-shadow: 0 10px 26px -10px rgb(60 30 10 / 0.45);
@@ -35,7 +53,7 @@
 }
 
 .tt-root input::selection {
-  background: #bcd6f5;
+  background: var(--tt-select);
   color: var(--tt-ink);
 }
 
@@ -263,10 +281,10 @@
 
 /* The app's volume slider in the game's paint. */
 .tt-sound-level {
-  --odak-accent: var(--tt-sign);
+  --odak-accent: var(--tt-sign-ink);
   --odak-border-strong: var(--tt-line);
   --odak-muted: var(--tt-ink-2);
-  --odak-text: var(--tt-sign);
+  --odak-text: var(--tt-sign-ink);
 
   display: grid;
   gap: 6px;
@@ -288,7 +306,7 @@
 }
 
 :root[data-odak] .tt-sound-level .ct-volume input:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 3px var(--tt-paper), 0 0 0 6px var(--tt-sign);
+  box-shadow: 0 0 0 3px var(--tt-paper), 0 0 0 6px var(--tt-sign-ink);
 }
 
 .tt-shell-button {
@@ -340,7 +358,7 @@
 
 .tt-shell-button.is-bad {
   background: var(--tt-bad);
-  color: var(--tt-paper);
+  color: var(--tt-on-fill);
 }
 
 .tt-shell-button.is-go {
@@ -353,7 +371,7 @@
 }
 
 .tt-shell-button:focus-visible {
-  outline: 3px solid var(--tt-sign);
+  outline: 3px solid var(--tt-sign-ink);
   outline-offset: 2px;
 }
 
@@ -381,7 +399,7 @@
   padding: 10px 16px;
   border-radius: var(--tt-radius);
   background: var(--tt-sign);
-  color: var(--tt-paper);
+  color: var(--tt-on-fill);
   font-weight: 700;
   box-shadow: var(--tt-shadow);
 }
@@ -465,4 +483,99 @@
   margin: 0 0 6px;
   font-size: 18px;
   font-weight: 700;
+}
+
+/* ---- The dark look -----------------------------------------------------
+   The player's own choice in the game's menu; the map stays in daylight. A thing
+   in its own paint keeps it: the blue sign, the yellow button, the white plate.
+   Paper, ink and what is written in a colour change. */
+.tt-root[data-tt-theme="dark"] {
+  --tt-paper: #17222c;
+  --tt-paper-2: #111a22;
+  --tt-card: #202e3b;
+  --tt-line: #364a5c;
+  --tt-ink: #f3ead9;
+  --tt-ink-2: #a9b6c0;
+  --tt-sign-ink: #8dbcf5;
+  --tt-good-ink: #58c794;
+  --tt-bad-ink: #ff8f80;
+  --tt-on-ink: #17222c;
+  --tt-good-wash: #284347;
+  --tt-bad-wash: #3f3c45;
+  --tt-cash: #263f3e;
+  --tt-steel: #2a3d50;
+  --tt-steel-line: #3e566c;
+  --tt-steel-ink: #a9c4dc;
+  --tt-select: #2c5a94;
+  --tt-shadow: 0 10px 26px -10px rgb(0 0 0 / 0.7);
+}
+
+.tt-root[data-tt-theme="dark"] .tt-result {
+  color-scheme: dark;
+}
+
+/* Bright things stay bright, and what is printed on them stays dark. */
+.tt-root[data-tt-theme="dark"] :is(
+  .tth-plate,
+  .ttk-mini:not([data-badge="in"]) .ttk-mini-badge,
+  .tth-seat-tag[data-turn],
+  :is(.ttk-rent, .ttk-dice) > [data-now],
+  .tth-button[data-tone="main"]:not([aria-disabled]),
+  .tth-quick[data-tone="main"]:not([aria-disabled]),
+  .ttm-home nav button[data-tone="go"],
+  .ttr-tab[data-calls]:not([aria-pressed="true"]),
+  .tt-tr-btn.is-go:not([aria-disabled]),
+  .tt-shell-button.is-go,
+  .tt-result-plate
+) {
+  --tt-ink: #1d2b36;
+  --tt-ink-2: #55636e;
+  --tt-line: #dccfb8;
+  --tt-sign-ink: var(--tt-sign);
+  --tt-good-ink: var(--tt-good);
+  --tt-bad-ink: var(--tt-bad);
+  --tt-on-ink: #fff;
+  --tt-card: #fff;
+  color: var(--tt-ink);
+}
+
+.tt-root[data-tt-theme="dark"] .tt-result-plate {
+  --tt-paper: var(--tt-on-fill);
+}
+
+/* Yellow woven into dark paper turns to mud at the strength it has on cream. */
+.tt-root[data-tt-theme="dark"] .tt-result tr.is-winner {
+  background: color-mix(in srgb, var(--tt-go) 20%, var(--tt-paper));
+}
+
+.tt-root[data-tt-theme="dark"] .tt-result tr.is-side.is-winner > * {
+  background: color-mix(in srgb, var(--tt-go) 28%, var(--tt-paper));
+}
+
+/* What stood out by being dark on cream, or light on blue, needs another way here. */
+.tt-root[data-tt-theme="dark"] .tth-seat-tag:not([data-turn]) {
+  background: var(--tt-card);
+  color: var(--tt-ink);
+}
+
+.tt-root[data-tt-theme="dark"] .tth-seat-places::before {
+  background: linear-gradient(var(--tt-seat) 45%, var(--tt-ink) 45%);
+}
+
+.tt-root[data-tt-theme="dark"] .tth-hud button.ttr-tab[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--tt-sign-ink);
+}
+
+@media (max-width: 920px) {
+  .tt-root[data-tt-theme="dark"] .tth-hud button.ttr-tab[aria-pressed="true"] {
+    box-shadow: 0 0 0 3px var(--tt-sign-ink);
+  }
+}
+
+.tt-root[data-tt-theme="dark"] .ttr-empty {
+  background: color-mix(in srgb, var(--tt-paper) 82%, transparent);
+}
+
+.tt-root[data-tt-theme="dark"] .tt-result tr.is-side:not(.is-winner) > * {
+  background: var(--tt-card);
 }

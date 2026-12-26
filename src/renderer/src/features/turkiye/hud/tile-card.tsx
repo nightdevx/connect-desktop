@@ -124,7 +124,7 @@ const PROPS = R.tiles.filter(({ kind }) => kind === "transport").map(({ prop }) 
 
 const Die = () => (
   <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
-    <rect x="1.5" y="1.5" width="21" height="21" rx="5" fill="#fff" stroke="currentColor" strokeWidth="1.8" />
+    <rect x="1.5" y="1.5" width="21" height="21" rx="5" style={{ fill: "var(--tt-card)" }} stroke="currentColor" strokeWidth="1.8" />
     {[[7, 7], [17, 7], [12, 12], [7, 17], [17, 17]].map(([x, y]) => (
       <circle key={`${x}${y}`} cx={x} cy={y} r="2.1" fill="currentColor" />
     ))}

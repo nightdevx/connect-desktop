@@ -34,6 +34,7 @@ import { press } from "./press";
 import { TurkiyeResult } from "./result/turkiye-result";
 import { createSoarSender, type SoarFlight } from "./soar-sender";
 import { useTurkiyeSounds } from "./sounds";
+import { readTheme, saveTheme, type TurkiyeTheme } from "./theme";
 import { useTurkiyeTable } from "./use-turkiye-table";
 import { isMyTurkiyeTurn, multiplayerService, useGameActivityByUser } from "@/features/minigames";
 
@@ -242,6 +243,7 @@ export function TurkiyeShell({
   const [scene, setScene] = useState<TurkiyeScene | null>(null);
   const [sceneFailed, setSceneFailed] = useState(false);
   const [quality, setQuality] = useState(readQuality);
+  const [theme, setTheme] = useState(readTheme);
   const [reducedMotion] = useState(() => win.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const sceneRef = useRef<TurkiyeScene | null>(null);
   const soarOut = useRef<(flight: SoarFlight) => void>(() => undefined);
@@ -519,6 +521,11 @@ export function TurkiyeShell({
     onScene((current) => current.setQuality(next));
   };
 
+  const chooseTheme = (next: TurkiyeTheme): void => {
+    setTheme(next);
+    saveTheme(next);
+  };
+
   // --- keyboard and focus ----------------------------------------------------
   useEffect(() => {
     const root = rootRef.current;
@@ -651,6 +658,7 @@ export function TurkiyeShell({
     <div
       ref={rootRef}
       className="tt-root tt-shell"
+      data-tt-theme={theme}
       data-behind={behind || undefined}
       inert={behind}
       role="dialog"
@@ -725,6 +733,8 @@ export function TurkiyeShell({
             seat={game.table && game.mySeat >= 0 ? { myTurn: isMyTurkiyeTurn(game.table, currentUserId) } : null}
             quality={quality}
             onQuality={chooseQuality}
+            theme={theme}
+            onTheme={chooseTheme}
             sounds={sounds}
             onReturn={() => enter(() => undefined)}
             onOpen={() => enter(game.open)}
@@ -809,6 +819,17 @@ export function TurkiyeShell({
                       <option value="auto">Otomatik</option>
                       <option value="high">Yüksek</option>
                       <option value="low">Düşük</option>
+                    </select>
+                  </label>
+                  <label>
+                    Görünüm
+                    <select
+                      className="tt-shell-button"
+                      value={theme}
+                      onChange={(event) => chooseTheme(event.target.value as TurkiyeTheme)}
+                    >
+                      <option value="light">Açık</option>
+                      <option value="dark">Koyu</option>
                     </select>
                   </label>
                   <SoundLevelControl sounds={sounds} />

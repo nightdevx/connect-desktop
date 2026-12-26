@@ -185,9 +185,9 @@
   justify-content: center;
   gap: 12px;
   padding: 0 20px;
-  border: 2px dashed rgb(29 43 54 / 0.5);
+  border: 2px dashed color-mix(in srgb, var(--tt-ink) 50%, transparent);
   border-radius: 18px;
-  background: rgb(255 250 240 / 0.5);
+  background: color-mix(in srgb, var(--tt-paper) 50%, transparent);
   font: 600 18px/1.25 var(--tt-display);
   text-align: center;
 }
@@ -343,7 +343,7 @@
 
 /* The one whose places and deal lie open, whatever else there is to say. */
 .tth-hud button.ttr-tab[aria-pressed="true"] {
-  background: #fff;
+  background: var(--tt-card);
   color: var(--tt-ink);
 }
 
@@ -377,14 +377,14 @@
   min-width: 52px;
   padding: 7px 9px 5px;
   border-radius: 9px;
-  background: #fff;
+  background: var(--tt-card);
   color: var(--tt-ink);
   font: 700 21px/1.1 var(--tt-display);
   text-align: center;
 }
 
 .ttr-clock[data-low] {
-  color: var(--tt-bad);
+  color: var(--tt-bad-ink);
 }
 
 .tth-hud button.ttr-done {
@@ -395,7 +395,7 @@
   height: 38px;
   padding: 0 9px 0 10px;
   border-radius: 9px;
-  background: #fff;
+  background: var(--tt-card);
   color: var(--tt-ink);
   font: 700 17px/1 var(--tt-display);
   white-space: nowrap;
@@ -419,7 +419,7 @@
   padding: 4px 6px 3px;
   border-radius: 6px;
   background: var(--tt-ink);
-  color: #fff;
+  color: var(--tt-on-ink);
   font-size: 14px;
 }
 
@@ -519,9 +519,9 @@
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 0 3px var(--tt-sign);
-  color: var(--tt-sign);
+  background: var(--tt-card);
+  box-shadow: 0 0 0 3px var(--tt-sign-ink);
+  color: var(--tt-sign-ink);
   transform: translateX(-50%);
 }
 
@@ -624,9 +624,9 @@
   width: 4.6em;
   height: 5.25em;
   overflow: hidden;
-  border: 2px solid #fff;
+  border: 2px solid var(--tt-card);
   border-radius: 0.44em;
-  background: #e3f0e6;
+  background: var(--tt-cash);
   box-shadow:
     0 0 0 1px rgb(40 24 10 / 0.28),
     0 3px 7px -2px rgb(40 24 10 / 0.5);
@@ -664,14 +664,14 @@
   outline: 0;
   background: transparent;
   color: inherit;
-  caret-color: var(--tt-sign);
+  caret-color: var(--tt-sign-ink);
   font: inherit;
   font-variant-numeric: tabular-nums;
 }
 
 .ttr-cash label:focus-within {
-  background: #fff;
-  box-shadow: inset 0 0 0 2px var(--tt-sign);
+  background: var(--tt-card);
+  box-shadow: inset 0 0 0 2px var(--tt-sign-ink);
 }
 
 .tth-hud .ttr-cash input:focus-visible {
@@ -687,21 +687,21 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 2px;
-  background: #fff;
+  background: var(--tt-card);
 }
 
 .ttr-cash-steps > button {
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--tt-good) 22%, #fff);
+  background: color-mix(in srgb, var(--tt-good) 22%, var(--tt-card));
 }
 
 .ttr-cash-steps > button:hover:not([aria-disabled]) {
-  background: color-mix(in srgb, var(--tt-good) 38%, #fff);
+  background: color-mix(in srgb, var(--tt-good) 38%, var(--tt-card));
 }
 
 .ttr-cash-steps > button[aria-disabled] {
-  color: rgb(29 43 54 / 0.35);
+  color: color-mix(in srgb, var(--tt-ink) 35%, transparent);
   cursor: default;
 }
 
@@ -718,7 +718,7 @@
   padding: 0 12px 3px;
   border-bottom: 2px dashed color-mix(in srgb, var(--tt-seat) 55%, transparent);
   background: color-mix(in srgb, var(--tt-seat) 16%, var(--tt-paper));
-  color: var(--tt-bad);
+  color: var(--tt-bad-ink);
   font-size: 15px;
   font-weight: 600;
   line-height: 19px;
@@ -727,7 +727,7 @@
 }
 
 .ttr-note[data-good] {
-  color: var(--tt-good);
+  color: var(--tt-good-ink);
 }
 
 .ttr-sheet > h4 {
@@ -1140,7 +1140,7 @@
 
   /* A face covers its whole tab: what a tab says lies around it. */
   .tth-hud button.ttr-tab[aria-pressed="true"] {
-    box-shadow: 0 0 0 3px #fff;
+    box-shadow: 0 0 0 3px var(--tt-card);
   }
 
   .tth-hud .ttr-tab[data-calls]:not([aria-pressed="true"]) {
@@ -1271,7 +1271,7 @@
   background-color: var(--tt-line);
 }
 .tt-result :focus-visible {
-  outline: 3px solid var(--tt-sign);
+  outline: 3px solid var(--tt-sign-ink);
   outline-offset: 2px;
 }
 
@@ -1366,9 +1366,9 @@
   background: var(--tt-sign);
   box-shadow:
     inset 0 0 0 4px var(--tt-sign),
-    inset 0 0 0 6px var(--tt-paper),
+    inset 0 0 0 6px var(--tt-on-fill),
     var(--tt-shadow);
-  color: var(--tt-paper);
+  color: var(--tt-on-fill);
   text-align: center;
   animation: tt-result-hang 0.7s var(--tt-ease) backwards;
 }
@@ -1379,7 +1379,7 @@
   background: linear-gradient(
     105deg,
     transparent 40%,
-    color-mix(in srgb, var(--tt-paper) 45%, transparent) 50%,
+    color-mix(in srgb, var(--tt-on-fill) 45%, transparent) 50%,
     transparent 60%
   );
   content: "";
@@ -1424,7 +1424,7 @@
   align-self: stretch;
   padding: 0 6px 4px;
   background: var(--tt-sign);
-  color: var(--tt-paper);
+  color: var(--tt-on-fill);
   font-size: 14px;
   font-style: normal;
 }
@@ -1487,7 +1487,7 @@
 }
 .tt-result-who small {
   flex: none;
-  color: var(--tt-bad);
+  color: var(--tt-bad-ink);
   font-size: 13px;
   font-weight: 500;
 }

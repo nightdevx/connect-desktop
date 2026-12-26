@@ -46,6 +46,7 @@ function Preview() {
   return (
     <div
       className="tt-root"
+      data-tt-theme={query.get("theme") ?? undefined}
       data-sent={sent}
       style={{
         position: "fixed",
