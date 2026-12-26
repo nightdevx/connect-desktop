@@ -1057,6 +1057,8 @@ const main = async () => {
       const opener = fs.readFileSync(path.join(projectRoot, "src/renderer/src/features/turkiye/game-window.ts"), "utf8");
       const [, url, name] = /window\.open\("([^"]*)", "([^"]*)"\)/.exec(opener);
       assert.equal(asks(url, name), true, "main refuses the window the page asks for");
+      // Without it a table in that window has the app's own text colour: white on cream.
+      assert.match(opener, /document\.write\("<!doctype html>/, "the game's own window must be a standards page");
 
       const view = await bundle("src/renderer/src/store/turkiye-view.ts");
       const place = () => view.useTurkiyeView.getState().place;
