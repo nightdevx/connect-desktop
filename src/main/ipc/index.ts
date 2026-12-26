@@ -42,6 +42,7 @@ const IPC_INVOKE_CHANNELS = [
   "desktop:window-toggle-maximize",
   "desktop:window-close",
   "desktop:window-attention",
+  "desktop:window-show",
   "desktop:window-state",
   "desktop:auth-register",
   "desktop:auth-change-password",

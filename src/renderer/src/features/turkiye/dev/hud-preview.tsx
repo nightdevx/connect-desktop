@@ -75,7 +75,7 @@ if (query.has("doubles")) board.doubles = number("doubles", 1);
 if (board.debt && query.has("debtor")) {
   board.debt = { seat: number("debtor", 2), creditor: 1, amount: board.seats[number("debtor", 2)]!.money + 120 };
 }
-if (query.get("bid") === "none") Object.assign(board.auction!, { bid: 0, bidder: -1, folded: [] });
+if (query.get("bid") === "none") Object.assign(board.auction!, { bid: 120, bidder: -1, folded: [1] });
 
 const event = (
   id: number,
@@ -125,6 +125,11 @@ function selfCheck(): string[] {
   return failed;
 }
 
+/** What the HUD makes of a click on the deck, as in the game. */
+let draw: (() => void) | null = null;
+const onDeck = (next: typeof draw): void => {
+  draw = next;
+};
 /** The real board, so that what lies over it shows. */
 let scene: TurkiyeScene | null = null;
 const mountScene = (canvas: HTMLCanvasElement): (() => void) => {
@@ -133,7 +138,7 @@ const mountScene = (canvas: HTMLCanvasElement): (() => void) => {
     quality: query.has("double") ? "high" : "low",
     reducedMotion: !query.has("double"),
     onTile: (tile) => pressed(tile),
-    onDeck: () => undefined,
+    onDeck: () => draw?.(),
     onLost: () => undefined,
   });
   scene.seat(board.seats.map(({ pawn }) => pawn), -1);
@@ -266,6 +271,7 @@ function Preview() {
           focus={focus}
           cover={cover}
           highlight={highlight}
+          onDeck={onDeck}
           rules={query.has("rules")}
         />
       )}

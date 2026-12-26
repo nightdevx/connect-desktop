@@ -662,6 +662,11 @@ export class DecksView {
     return DECK_AT[deck];
   }
 
+  /** Where the deck lies that waits for a click. */
+  public get waiting(): Vector3 | null {
+    return this.invited === null ? null : DECK_AT[this.invited];
+  }
+
   public invite(deck: TurkiyeDeck | null): void {
     this.invited = deck;
     for (const id of ["sans", "fon"] as const) {

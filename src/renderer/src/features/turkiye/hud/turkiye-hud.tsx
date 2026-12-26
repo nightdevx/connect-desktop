@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { turkiyeMove } from "@shared/turkiye";
 import type { TurkiyeHudProps } from "../contract";
+import { useGameWindow } from "../game-window";
 import { TradeTable, TradeWatch } from "../trade/trade-table";
 import { useTrade } from "../trade/use-trade";
 
@@ -8,8 +10,8 @@ import { ActionDock } from "./action-dock";
 import { Auction } from "./auction";
 import { CardReveal } from "./card-reveal";
 import { EventFeed } from "./event-feed";
-import { arrivalOf, nameOf } from "./helpers";
-import { SeatBadge } from "./icons";
+import { arrivalOf } from "./helpers";
+import { Icon } from "./icons";
 import { MyPlaces } from "./my-places";
 import { Places } from "./places";
 import { PlayerBar } from "./player-bar";
@@ -20,19 +22,24 @@ import { TradeButton } from "./trade-button";
 const AIR = 10;
 /** Where the lowest tag under the player bar ends, with some air. */
 const BAR = 104;
+/** The same where the view buttons lie in a row under it, and how high the line over
+ *  the card stands that says what has just happened. */
+const SPLIT = { bar: 128, line: 26 };
 
 interface Props extends TurkiyeHudProps {
   /** How many pixels the panels take from the board: on the right, at the bottom and at the top. */
   cover: (right: number, bottom: number, top?: number) => void;
   /** Outlines places on the board. */
   highlight: (tiles: number[]) => void;
+  /** What a click on the deck on the board does; null while there is nothing to draw. */
+  onDeck: (draw: (() => void) | null) => void;
   /** The rules are open, in the place of the side panels. */
   rules: boolean;
 }
 
 export function TurkiyeHud(props: Props) {
   const { table, board, mySeat, busy, act, selectedTile, selectTile } = props;
-  const { reveal, onRevealDone, focus, cover, highlight, rules } = props;
+  const { reveal, onRevealDone, focus, cover, highlight, onDeck, rules } = props;
   // A card being read counts as an animation still running.
   const settled = props.settled && reveal === null;
   const [openSeat, setOpenSeat] = useState<number | null>(null);
@@ -40,13 +47,25 @@ export function TurkiyeHud(props: Props) {
   const { phase } = board;
   const trading = phase === "trade";
   const trade = useTrade(props);
-  // To whoever trades, what somebody owns lies in their own corner.
-  if (trade && openSeat !== null) setOpenSeat(null);
+  // Whoever trades has the board on the left, a card under it, and the trade on
+  // the right.
+  const split = trade !== null;
+  // What somebody owns lies in their half.
+  if (split && openSeat !== null) setOpenSeat(null);
+  // A card that was looked at for the trade goes with it: the next one to show is
+  // of the place somebody comes to.
+  const wasSplit = useRef(split);
+  useEffect(() => {
+    if (wasSplit.current && !split) selectTile(null);
+    wasSplit.current = split;
+  }, [split, selectTile]);
 
-  /** The place under the pointer, in a hand or in the trays: found on the map. */
+  /** The place under the pointer, among somebody's places or in the deal: found on
+   *  the map. Without one it is the place whose card is open, then the whole deal. */
   const [looked, setLooked] = useState<number | null>(null);
   if (!trade && looked !== null) setLooked(null);
-  const outlined = trade ? (looked !== null ? [looked] : [...trade.draft.give, ...trade.draft.want]).join() : "";
+  const eyed = looked ?? selectedTile;
+  const outlined = trade ? (eyed !== null ? [eyed] : [...trade.draft.give, ...trade.draft.want]).join() : "";
   useEffect(() => {
     highlight(outlined ? outlined.split(",").map(Number) : []);
   }, [outlined, highlight]);
@@ -75,7 +94,27 @@ export function TurkiyeHud(props: Props) {
     selectTile(tile);
     if (!trading) focus({ kind: "tile", tile });
   };
-  /** From a hand into the trays: its card opens beside them. */
+  // The camera stays with what is open and goes back once that is closed.
+  useEffect(() => {
+    if (trading || selectedTile !== null) return;
+    if (openSeat === null || openSeat === mySeat) focus({ kind: "back" });
+    else focus({ kind: "seat", seat: openSeat, glance: true });
+  }, [trading, selectedTile, openSeat, mySeat, focus]);
+  useEffect(() => () => focus({ kind: "back" }), [focus]);
+  /** The game goes on: the eye belongs on the board again. */
+  const goOn = (move: string) => {
+    setOpenSeat(null);
+    selectTile(null);
+    act(move);
+  };
+  // The deck on the board is the button in the dock once more.
+  const draws = settled && !busy && phase === "draw" && mySeat >= 0 && table.turn === mySeat;
+  const draw = useEffectEvent(() => goOn(turkiyeMove.draw()));
+  useEffect(() => {
+    onDeck(draws ? () => draw() : null);
+    return () => onDeck(null);
+  }, [draws, onDeck]);
+  /** From somebody's places into the deal; its card opens under the map. */
   const pickTile = (tile: number) => {
     selectTile(tile);
     const part = trade?.part(tile);
@@ -104,7 +143,7 @@ export function TurkiyeHud(props: Props) {
   const tileProps = { table, board, mySeat, settled, busy, act };
   let side = null;
   let shown: number | null = null;
-  if (rules) {
+  if (rules && !trade) {
     // Nothing: the rules lie there.
   } else if (selectedTile !== null) {
     shown = selectedTile;
@@ -139,6 +178,7 @@ export function TurkiyeHud(props: Props) {
     );
   }
 
+  const win = useGameWindow();
   const hud = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
@@ -148,55 +188,47 @@ export function TurkiyeHud(props: Props) {
     if (!hud.current || !column.current || !foot.current) return;
     // The HUD is zoomed in big windows, the canvas is not.
     const room = hud.current.getBoundingClientRect();
+    const zoom = room.width / hud.current.clientWidth;
     cover(
       room.right - column.current.getBoundingClientRect().left + AIR,
-      room.bottom - foot.current.getBoundingClientRect().top + AIR,
-      (BAR * room.width) / hud.current.clientWidth,
+      room.bottom - foot.current.getBoundingClientRect().top + AIR + (split ? SPLIT.line * zoom : 0),
+      (split ? SPLIT.bar : BAR) * zoom,
     );
-  }, [cover]);
+  }, [cover, split]);
   useEffect(() => {
     measure();
-    window.addEventListener("resize", measure);
+    win.addEventListener("resize", measure);
     return () => {
-      window.removeEventListener("resize", measure);
+      win.removeEventListener("resize", measure);
       cover(0, 0);
     };
-  }, [measure, cover, trading]);
+  }, [win, measure, cover, trading]);
 
-  /** What a player can put into the trade, in their own corner. */
-  const hand = (seat: number, side: "left" | "right") => (
-    <div className="ttr-hand" data-side={side}>
-      <p title={table.players[seat]?.username}>
-        <SeatBadge seat={seat} size={22} />
-        <b>
-          {side === "right" ? (
-            nameOf(table, mySeat, seat)
-          ) : (
-            // The narrowest window has room for the first word only.
-            <>
-              Sen<span>in yerlerin</span>
-            </>
-          )}
-        </b>
-      </p>
-      <MyPlaces
-        key={seat}
-        {...{ table, board, mySeat, settled, seat, shown }}
-        badge={(tile) => {
-          const part = trade?.part(tile);
-          return part === "add" && trade?.deal ? undefined : (part ?? undefined);
-        }}
-        onOpen={pickTile}
-        onLook={setLooked}
-      />
-    </div>
+  /** What a player can put into the trade. */
+  const hand = (seat: number) => (
+    <MyPlaces
+      key={seat}
+      {...{ table, board, mySeat, settled, seat, shown }}
+      badge={(tile) => {
+        const part = trade?.part(tile);
+        return part === "add" && trade?.deal ? undefined : (part ?? undefined);
+      }}
+      spread
+      onOpen={pickTile}
+      onLook={setLooked}
+    />
+  );
+  const feed = (
+    <EventFeed table={table} events={board.events} mySeat={mySeat} brief={rules || trading}>
+      <TradeButton {...props} />
+    </EventFeed>
   );
 
   return (
     <div
       ref={hud}
       className="tth-hud"
-      data-trade={trade ? "" : undefined}
+      data-trade={split ? "" : undefined}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || (selectedTile === null && openSeat === null)) return;
         event.stopPropagation();
@@ -208,9 +240,9 @@ export function TurkiyeHud(props: Props) {
         {...{ table, board, mySeat }}
         openSeat={openSeat}
         onSeat={(seat) => {
-          // My own places lie on the table already.
+          // My own places lie on the table already: that is "Piyonum".
           if (seat !== mySeat) toggleSeat(seat);
-          if (!trading) focus({ kind: "seat", seat });
+          else if (!trading) focus({ kind: "seat", seat });
         }}
       />
       <div ref={foot} className="tth-foot">
@@ -219,9 +251,13 @@ export function TurkiyeHud(props: Props) {
         )}
         {trade ? (
           <>
-            {hand(mySeat, "left")}
-            <TradeTable {...props} settled={settled} trade={trade} onOpen={openTile} onLook={setLooked} />
-            {trade.partner >= 0 && hand(trade.partner, "right")}
+            {side ?? (
+              <p className="ttr-empty">
+                <Icon name="card" size={26} />
+                Bir yere tıkla, kartı burada açılsın
+              </p>
+            )}
+            {feed}
           </>
         ) : trading ? (
           <TradeWatch {...props} />
@@ -230,6 +266,7 @@ export function TurkiyeHud(props: Props) {
         ) : (
           <ActionDock
             {...props}
+            act={goOn}
             settled={settled}
             placesOpen={openSeat === mySeat && selectedTile === null}
             onPlaces={() => toggleSeat(mySeat)}
@@ -238,10 +275,14 @@ export function TurkiyeHud(props: Props) {
         )}
       </div>
       <div ref={column} className="tth-column">
-        {side}
-        <EventFeed table={table} events={board.events} mySeat={mySeat} brief={rules || trading}>
-          <TradeButton {...props} />
-        </EventFeed>
+        {trade ? (
+          <TradeTable {...props} settled={settled} trade={trade} hand={hand} onOpen={openTile} onLook={setLooked} />
+        ) : (
+          <>
+            {side}
+            {feed}
+          </>
+        )}
       </div>
       {reveal && (
         <CardReveal

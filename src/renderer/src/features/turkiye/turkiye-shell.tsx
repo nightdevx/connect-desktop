@@ -4,17 +4,20 @@ import {
   AudioOutlined,
   CloseOutlined,
   CustomerServiceOutlined,
+  ExportOutlined,
+  ImportOutlined,
   LogoutOutlined,
   MenuOutlined,
-  MinusOutlined,
 } from "@ant-design/icons";
 import { isTableFinished } from "@shared/minigames";
-import { TURKIYE_PAWNS, turkiyeMove, type TurkiyeBoard, type TurkiyeDeck } from "@shared/turkiye";
+import { TURKIYE_PAWNS, type TurkiyeBoard, type TurkiyeDeck } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import { closeTurkiye, setTurkiyeDressed, takeTurkiyeJoin, useTurkiyeView } from "@/store/turkiye-view";
 import { useUiStore } from "@/store/ui-store";
 import { asText } from "./as-text";
+import { useCarried } from "./carried";
 import type { SceneFocus, SceneQuality, TurkiyePanelProps, TurkiyeScene } from "./contract";
+import { gameShown, onGameShownChange, takeIn, takeOut, useGameKeys, useGameWindow } from "./game-window";
 import { HowTo } from "./hud/how-to";
 import { Confirm } from "./hud/parts";
 import { OWN_PAWN, SeatPawns, useOwnFigure } from "./hud/seat-pawns";
@@ -28,7 +31,6 @@ import { press } from "./press";
 import { TurkiyeResult } from "./result/turkiye-result";
 import { useTurkiyeTable } from "./use-turkiye-table";
 import { isMyTurkiyeTurn, multiplayerService, useGameActivityByUser } from "@/features/minigames";
-import { onWindowShownChange, windowShown } from "@/features/screen-engine";
 
 /** The app's own microphone and deafen state; null outside a voice room. */
 export interface TurkiyeVoice {
@@ -42,6 +44,7 @@ export interface TurkiyeVoice {
 
 const QUALITY_KEY = "ct.turkiye.quality";
 const ERROR_MS = 6000;
+const WHOLE_BOARD: { look: TurkiyeLook | null; aside: boolean } = { look: "overview", aside: false };
 /** Between a panel on the left and the line of figures: a raised arm needs it. */
 const AIR = 24;
 /** Pointer travel, in CSS pixels, with which the scene turns the board. */
@@ -83,13 +86,16 @@ export function TurkiyeShell({
   currentUserId: string;
   voice: TurkiyeVoice | null;
 }) {
+  const win = useGameWindow();
+  const behind = useTurkiyeView(({ place }) => place === "behind");
   const game = useTurkiyeTable(currentUserId);
   const { act, join, loading, dismissError, error } = game;
   /** The start screen is up although this account sits at a table. */
   const [home, setHome] = useState(false);
   /** The table to sit down at once the list is there: only the list says whether
    *  a game elsewhere would be lost for it. */
-  const [asked, setAsked] = useState(() => useTurkiyeView.getState().joining);
+  const joining = useTurkiyeView((state) => state.joining);
+  const [asked, setAsked] = useState(joining);
   const here = useGameActivityByUser().get(currentUserId);
   /** Opened for a table that is still on its way: not the start screen first. */
   const [arriving, setArriving] = useState(
@@ -98,6 +104,12 @@ export function TurkiyeShell({
       useUiStore.getState().watchedTableId !== null ||
       (here?.game === "turkiye" && here.role === "playing"),
   );
+  // Asked for from the app while the game was up already.
+  if (joining && joining !== asked) {
+    setAsked(joining);
+    setArriving(true);
+    setHome(false);
+  }
   // Until the seat there is given, the table watched or left for it is not drawn once more.
   const away = home || asked !== null || (arriving && game.busy);
   const table = away ? null : game.table;
@@ -113,6 +125,17 @@ export function TurkiyeShell({
   // --- the way in and out ----------------------------------------------------
   if (arriving && (table || !(loading || game.busy || asked))) setArriving(false);
   const atStart = !table && !arriving;
+  // Nothing to go on with: only a table is kept behind the app.
+  const over = behind && atStart && !game.table && !loading;
+  useEffect(() => {
+    if (over) closeTurkiye();
+  }, [over]);
+  // Whoever comes back comes back to the table.
+  const [wasBehind, setWasBehind] = useState(behind);
+  if (wasBehind !== behind) {
+    setWasBehind(behind);
+    setHome(false);
+  }
 
   useEffect(() => {
     if (loading || !asked) return;
@@ -139,14 +162,16 @@ export function TurkiyeShell({
     if (error) leaving.current = false;
   }, [error]);
 
+  const [stuck, setStuck] = useState(false);
   useEffect(() => {
-    if (!error && !closed) return;
+    if (!error && !closed && !stuck) return;
     const timer = window.setTimeout(() => {
       dismissError();
       setClosed(false);
+      setStuck(false);
     }, ERROR_MS);
     return () => window.clearTimeout(timer);
-  }, [error, closed, dismissError]);
+  }, [error, closed, stuck, dismissError]);
 
   /** To a table, from the start screen. */
   const enter = (go: () => void): void => {
@@ -190,7 +215,7 @@ export function TurkiyeShell({
   /** Back on the character screen from the lobby. */
   const [changing, setChanging] = useState(false);
   const choosing = waiting && mySeat >= 0 && (!dressed || changing);
-  const [browsed, setBrowsed] = useState<{ tableId: string; pawn: number } | null>(null);
+  const [browsed, setBrowsed] = useCarried<{ tableId: string; pawn: number } | null>("browsed", null);
   const shown = browsed?.tableId === tableId ? browsed.pawn : ownFigure.on ? OWN_PAWN : held;
   /** On the character screen the figure being looked at stands there alone. */
   const onStage = useMemo(
@@ -215,7 +240,7 @@ export function TurkiyeShell({
   const [scene, setScene] = useState<TurkiyeScene | null>(null);
   const [sceneFailed, setSceneFailed] = useState(false);
   const [quality, setQuality] = useState(readQuality);
-  const [reducedMotion] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [reducedMotion] = useState(() => win.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const sceneRef = useRef<TurkiyeScene | null>(null);
   const qualityRef = useRef(quality);
   const [selectedTile, selectTile] = useState<number | null>(null);
@@ -290,7 +315,7 @@ export function TurkiyeShell({
         onScene((live) => live.setBoard(board));
       },
       reveal: setReveal,
-      hidden: () => !windowShown(),
+      hidden: () => !gameShown(win),
     });
     playback.current = made;
     return () => {
@@ -306,7 +331,7 @@ export function TurkiyeShell({
         live.highlight([]);
       });
     };
-  }, [tableId, onScene]);
+  }, [tableId, onScene, win]);
 
   const live = table?.turkiye;
   useLayoutEffect(() => {
@@ -329,13 +354,13 @@ export function TurkiyeShell({
 
   useEffect(() => {
     const sync = (): void => {
-      const shown = windowShown();
+      const shown = gameShown(win);
       onScene((current) => current.setActive(shown));
       if (!shown) playback.current?.jump();
     };
     sync();
-    return onWindowShownChange(sync);
-  }, [scene, onScene]);
+    return onGameShownChange(win, sync);
+  }, [scene, onScene, win]);
 
   const covered = useRef<Parameters<TurkiyeScene["cover"]>>([0, 0]);
   const cover = useCallback(
@@ -383,13 +408,13 @@ export function TurkiyeShell({
     };
     makeRoom();
     onScene((current) => current.focus({ kind: corner }));
-    window.addEventListener("resize", makeRoom);
+    win.addEventListener("resize", makeRoom);
     return () => {
-      window.removeEventListener("resize", makeRoom);
+      win.removeEventListener("resize", makeRoom);
       cover(0, 0);
       onScene((current) => current.focus({ kind: "overview" }));
     };
-  }, [scene, corner, atStart, onScene, cover]);
+  }, [scene, corner, atStart, onScene, cover, win]);
 
   const invited: TurkiyeDeck | null =
     board && settled && board.phase === "draw" && mySeat >= 0 && table?.turn === mySeat
@@ -398,42 +423,77 @@ export function TurkiyeShell({
   useEffect(() => {
     onScene((current) => current.invite(invited));
   }, [scene, invited, onScene]);
-  useEffect(() => {
-    deckDraw.current = invited !== null && !busy ? () => act(turkiyeMove.draw()) : null;
-  }, [invited, busy, act]);
+  const onDeck = useCallback((draw: (() => void) | null): void => {
+    deckDraw.current = draw;
+  }, []);
 
-  /** The view that is on; a game begins with the whole board. */
-  const [turned, setTurned] = useState<{ tableId: string; look: TurkiyeLook | null } | null>(null);
-  const look = turned?.tableId === tableId ? turned.look : "overview";
+  /** The view that is on; a game begins with the whole board. `aside`: the camera
+   *  glances at a place or a player and comes back to it. */
+  const [turned, setTurned] = useCarried<{ tableId: string; look: TurkiyeLook | null; aside: boolean } | null>(
+    "view",
+    null,
+  );
+  const { look, aside } = turned?.tableId === tableId ? turned : WHOLE_BOARD;
+  // So does the next one at this table; only the lock stays.
+  if (waiting && turned && turned.look !== "follow") setTurned(null);
   const focus = useCallback(
     (target: SceneFocus) => {
-      const kind =
-        target.kind === "overview" || target.kind === "top" || (target.kind === "seat" && target.seat === mySeat)
+      const next =
+        target.kind === "top" || ((target.kind === "overview" || target.kind === "seat") && !target.glance)
           ? target.kind
           : null;
-      setTurned({ tableId, look: kind });
+      setTurned((now) => {
+        if (next) return { tableId, look: next, aside: false };
+        const glances = target.kind !== "back";
+        const { look, aside } = now?.tableId === tableId ? now : WHOLE_BOARD;
+        return aside === glances ? now : { tableId, look, aside: glances };
+      });
       onScene((current) => current.focus(target));
     },
-    [tableId, mySeat, onScene],
+    [tableId, onScene, setTurned],
   );
-  // Everybody trades with the whole map before them.
+  /** What the screens over the scene ask of the camera; the lock is not opened by
+   *  it. Always the same function: with a new one they would ask once more. */
+  const lookRef = useRef(look);
+  useLayoutEffect(() => {
+    lookRef.current = look;
+  }, [look]);
+  const glance = useCallback(
+    (target: SceneFocus): void => {
+      if (lookRef.current !== "follow") focus(target);
+    },
+    [focus],
+  );
+  // The scene shows the whole board when it is new or comes from another corner,
+  // and there is no going back to a view turned by hand.
+  const showLook = useEffectEvent(() => {
+    if (look === "top" || look === null) focus({ kind: look ?? "overview" });
+  });
+  useEffect(() => {
+    if (scene && !corner) showLook();
+  }, [scene, corner]);
+  // Everybody trades with the whole map before them; after it the HUD asks for
+  // the view from before.
   const trading = board?.phase === "trade";
   const showMap = useEffectEvent(() => {
-    if (look !== "top") focus({ kind: "overview" });
+    if (look === "follow") return;
+    focus(look === "overview" || look === "top" ? { kind: "back" } : { kind: "overview", glance: true });
   });
   useEffect(() => {
     if (trading) showMap();
   }, [trading]);
   const turnByHand = (): void => {
-    // What is moved while waiting does not count: the game begins with the whole board.
-    if (look && !corner) setTurned({ tableId, look: null });
+    // What is moved while waiting does not count: the game begins with the whole
+    // board. Nor does it during a glance, and the lock is not opened by it.
+    if (look && look !== "follow" && !corner && !aside) setTurned({ tableId, look: null, aside: false });
   };
   const pressedAt = useRef<{ x: number; y: number } | null>(null);
   // "Piyonum" stays with the pawn after a move.
   const myTile = settled ? (board.seats[mySeat]?.pos ?? -1) : -1;
   useEffect(() => {
-    if (look === "seat" && myTile >= 0) onScene((current) => current.focus({ kind: "seat", seat: mySeat }));
-  }, [look, myTile, mySeat, onScene]);
+    if (look !== "seat" || aside || trading || myTile < 0) return;
+    onScene((current) => current.focus({ kind: "seat", seat: mySeat }));
+  }, [scene, look, aside, trading, myTile, mySeat, onScene]);
   const viewRef = useRef<HTMLDivElement>(null);
   const closeMenu = useCallback((): void => {
     setMenu(false);
@@ -452,7 +512,7 @@ export function TurkiyeShell({
   useEffect(() => {
     const root = rootRef.current;
     const parent = root?.parentElement;
-    if (!root || !parent) return;
+    if (behind || !root || !parent) return;
     // Keep the keyboard out of the app underneath, including what mounts while
     // the game is open. The call card stays usable.
     const covered = new Set<Element>();
@@ -467,19 +527,18 @@ export function TurkiyeShell({
     const watcher = new MutationObserver(cover);
     watcher.observe(parent, { childList: true });
     // The start screen has already given it to its first button.
-    if (!root.contains(document.activeElement)) root.focus();
+    if (!root.contains(root.ownerDocument.activeElement)) root.focus();
     return () => {
       watcher.disconnect();
       covered.forEach((element) => element.removeAttribute("inert"));
     };
-  }, []);
+  }, [behind]);
 
   // One step back: what is open, then the screens before the start.
-  useEffect(() => {
-    if (!menu && !rules && selectedTile === null && !waiting) return;
-    const onKey = (event: KeyboardEvent): void => {
+  useGameKeys(
+    (event) => {
       // An open dialog closes itself.
-      if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      if (event.key !== "Escape" || win.document.querySelector("dialog[open]")) return;
       event.preventDefault();
       event.stopPropagation();
       if (menu) closeMenu();
@@ -487,19 +546,19 @@ export function TurkiyeShell({
       else if (selectedTile !== null) selectTile(null);
       else if (choosing && dressed) change(false);
       else askToLeave();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  });
+    },
+    menu || rules || selectedTile !== null || waiting,
+    true,
+  );
 
   useEffect(() => {
     if (!menu) return;
     const onPointer = (event: PointerEvent): void => {
       if (!viewRef.current?.contains(event.target as Node)) setMenu(false);
     };
-    window.addEventListener("pointerdown", onPointer, true);
-    return () => window.removeEventListener("pointerdown", onPointer, true);
-  }, [menu]);
+    win.addEventListener("pointerdown", onPointer, true);
+    return () => win.removeEventListener("pointerdown", onPointer, true);
+  }, [menu, win]);
 
   // --- drawing ---------------------------------------------------------------
   const finished = table ? isTableFinished(table) : false;
@@ -528,12 +587,34 @@ export function TurkiyeShell({
       : null;
 
   const ended = finished && settled;
+  // The lock goes with whoever plays; a trade and the end need the whole board.
+  const locked = look === "follow" && !corner;
+  const followed = trading || ended ? -1 : (turn ?? table?.turn ?? -1);
+  useEffect(() => {
+    if (!locked) return;
+    onScene((current) => current.focus(followed < 0 ? { kind: "overview" } : { kind: "follow", seat: followed }));
+  }, [scene, locked, followed, onScene]);
   const micOn = voice !== null && voice.micEnabled && !voice.micLocked;
   const micLabel = micOn ? "Mikrofonu kapat" : "Mikrofonu aç";
   const soundLabel = voice?.headphoneEnabled ? "Sesi kapat" : "Sesi aç";
+  const outside = win !== window;
+  const moveLabel = outside ? "Oyunu Connect penceresine geri al" : "Oyunu ayrı pencereye al";
+  // The taskbar says whose turn it is while another window is in front.
+  const called = game.table !== null && isMyTurkiyeTurn(game.table, currentUserId);
+  useEffect(() => {
+    if (outside) win.document.title = called ? "Sıra sende - Türkiye Turu" : "Türkiye Turu";
+  }, [win, outside, called]);
 
   return (
-    <div ref={rootRef} className="tt-root tt-shell" role="dialog" aria-label="Türkiye Turu" tabIndex={-1}>
+    <div
+      ref={rootRef}
+      className="tt-root tt-shell"
+      data-behind={behind || undefined}
+      inert={behind}
+      role="dialog"
+      aria-label="Türkiye Turu"
+      tabIndex={-1}
+    >
       {/* One scene for as long as the window is up, whatever table is on it. */}
       <canvas
         ref={setCanvas}
@@ -587,7 +668,8 @@ export function TurkiyeShell({
               {...panel}
               reveal={reveal}
               onRevealDone={revealDone}
-              focus={focus}
+              focus={glance}
+              onDeck={onDeck}
               cover={cover}
               highlight={highlight}
               rules={rules}
@@ -617,9 +699,13 @@ export function TurkiyeShell({
 
       {scene && panel && table?.started && !ended ? (
         <ViewButtons
-          look={look}
+          look={aside ? null : look}
           pawn={mySeat >= 0 && !panel.board.seats[mySeat]?.bankrupt}
-          onLook={(next) => focus(next === "seat" ? { kind: "seat", seat: mySeat } : { kind: next })}
+          onLook={(next) => {
+            if (next !== "follow") focus(next === "seat" ? { kind: "seat", seat: mySeat } : { kind: next });
+            else if (look === next) focus({ kind: "overview" });
+            else setTurned({ tableId, look: next, aside: false });
+          }}
         />
       ) : null}
 
@@ -648,7 +734,6 @@ export function TurkiyeShell({
         ) : null}
         {/* The start screen has these among its own buttons. */}
         {atStart ? null : (
-          <>
             <div className="tt-shell-view" ref={viewRef}>
               <button
                 type="button"
@@ -688,11 +773,16 @@ export function TurkiyeShell({
                 </div>
               ) : null}
             </div>
-            <button type="button" className="tt-shell-button is-icon" aria-label="Küçült" title="Küçült" onClick={closeTurkiye}>
-              <MinusOutlined />
-            </button>
-          </>
         )}
+        <button
+          type="button"
+          className="tt-shell-button is-short"
+          aria-label={moveLabel}
+          title={moveLabel}
+          onClick={outside ? takeIn : () => setStuck(!takeOut())}
+        >
+          {outside ? <ImportOutlined /> : <ExportOutlined />} <b>{outside ? "Connect'e al" : "Ayrı pencere"}</b>
+        </button>
         {/* The result screen has its own way out. */}
         {ended ? null : mySeat >= 0 ? (
           <button type="button" className="tt-shell-button is-short" title="Masadan ayrıl" onClick={askToLeave}>
@@ -714,6 +804,7 @@ export function TurkiyeShell({
       <div className="tt-shell-notes">
         {offline ? <p role="alert">Bağlantı koptu, yeniden bağlanılıyor.</p> : null}
         {sceneFailed ? <p role="alert">3B sahne açılamadı. Oyuna buradaki ekranlardan devam edebilirsin.</p> : null}
+        {stuck ? <p role="alert">Ayrı pencere açılamadı. Oyun burada devam ediyor.</p> : null}
         {error ? (
           <p role="alert" className="is-error">
             {error}

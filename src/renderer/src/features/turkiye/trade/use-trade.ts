@@ -1,9 +1,8 @@
 // The trade round from one player's chair: who they trade with, and what lies on
 // the table between the two. That is one offer at a time: whoever changes it
 // sends it back, and the other one answers.
-import { useState } from "react";
-
 import type { TurkiyeOffer } from "@shared/turkiye";
+import { useCarried } from "../carried";
 import type { TurkiyePanelProps } from "../contract";
 import {
   type Draft,
@@ -66,10 +65,10 @@ export function useTrade({
   mySeat,
   busy,
 }: Pick<TurkiyePanelProps, "table" | "board" | "mySeat" | "busy">): Trade | null {
-  const [chosen, setChosen] = useState(-1);
-  const [written, setWritten] = useState(NOTHING_WRITTEN);
+  const [chosen, setChosen] = useCarried(`${table.id}:chosen`, -1);
+  const [written, setWritten] = useCarried(`${table.id}:written`, NOTHING_WRITTEN);
   /** The viewer's newest offer to every other seat, open or not. */
-  const [sent, setSent] = useState(NOTHING_SENT);
+  const [sent, setSent] = useCarried(`${table.id}:sent`, NOTHING_SENT);
 
   if (board.phase !== "trade" || !inGame(table, board, mySeat)) {
     if (chosen !== -1) setChosen(-1);

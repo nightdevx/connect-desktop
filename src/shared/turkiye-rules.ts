@@ -87,7 +87,7 @@ export const TURKIYE_RULES: TurkiyeRules = {
   "houseSellPercent": 50,
   "quickRounds": 25,
   "classicRoundCap": 60,
-  "auctionStart": 10,
+  "auctionOpenPercent": 50,
   "auctionStep": 10,
   "seconds": {"decision": 60, "auto": 5, "auctionFirst": 10, "auctionBid": 8, "tradeIdle": 300, "tradeLast": 60, "bootGrace": 60},
   "timeoutsBeforeAway": 2

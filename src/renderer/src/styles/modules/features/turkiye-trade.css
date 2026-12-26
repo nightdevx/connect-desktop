@@ -2,125 +2,278 @@
 
 /* ---- The trade round ---------------------------------------------------- */
 
-/* It lies where the dock lies: the board stays above it, the card of any place
-   beside it, and everybody's places at their own end of the table. */
-.tth-hud {
-  --ttr-table: 760px;
-  --ttr-mid: 146px;
-  --ttr-tall: 212px;
-  --ttr-hand: 176px;
+/* Two halves. On the left the board, which can still be turned, moved and zoomed,
+   and under it the card of whatever place is clicked. On the right the trade. */
+.tth-hud[data-trade] {
+  --tth-side: clamp(384px, 48%, 780px);
 }
 
-.tth-foot:has(> :is(.ttr-table, .ttr-watch)) {
-  grid-template-columns: minmax(0, 1fr) minmax(0, var(--ttr-table)) minmax(0, 1fr);
-  height: var(--ttr-tall);
+.tth-hud[data-trade] .tth-foot {
+  grid-template: 100% / 100%;
+  right: calc(var(--tth-side) + 24px);
+  height: clamp(208px, 28%, 280px);
 }
 
-/* The other player's hand lies under the column. */
-.tth-hud[data-trade] .tth-column {
-  bottom: calc(12px + var(--ttr-hand) + 8px);
-}
-
-/* A card needs all of it. */
-.tth-hud[data-trade] .tth-panel + .tth-feed {
+/* The faces on the right say the same. */
+.tth-hud[data-trade] .tth-seat-tag {
   display: none;
 }
 
-.ttr-hand {
-  display: grid;
-  grid-template: 26px minmax(0, 1fr) / minmax(0, 1fr);
-  gap: 2px;
-  min-width: 0;
-  height: var(--ttr-hand);
-  animation: ttr-hand 0.45s var(--tt-ease);
+/* The view buttons would cover the left edge of the board: here they lie over it,
+   in a row. */
+.tt-shell:has(.tth-hud[data-trade]) .ttm-views {
+  top: 84px;
+  left: 12px;
+  grid-auto-flow: column;
+  gap: 6px;
 }
 
-@keyframes ttr-hand {
-  from {
-    opacity: 0;
-    transform: translateY(40px);
-  }
-}
-
-.ttr-hand > p {
-  display: flex;
+.tt-shell:has(.tth-hud[data-trade]) .ttm-views button {
+  grid-auto-flow: column;
   align-items: center;
-  gap: 7px;
-  justify-self: start;
-  max-width: 100%;
-  padding: 2px 10px 2px 2px;
-  border-radius: 7px;
-  background: rgb(255 250 240 / 0.92);
+  gap: 5px;
+  width: auto;
+  height: 38px;
+  padding: 0 11px 0 8px;
   font-size: 14px;
 }
 
-.ttr-hand > p > b {
-  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+.tt-shell:has(.tth-hud[data-trade]) .ttm-views svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* The card of a place, lying on its side */
+
+.tth-hud[data-trade] .tth-foot > .ttk-deed {
+  position: relative;
+  inset: auto;
+  display: grid;
+  grid-template: 44px minmax(0, 1fr) 38px / minmax(176px, 0.62fr) minmax(0, 2fr);
+  align-self: stretch;
+  width: auto;
+  max-height: none;
+}
+
+.tth-foot > .ttk-deed > .ttk-head {
+  grid-column: 1 / -1;
+  min-height: 0;
+  padding-block: 0;
+}
+
+.tth-foot > .ttk-deed > .ttk-head > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.tth-foot > .ttk-deed > .ttk-head h2 {
+  font-size: 26px;
+}
+
+.tth-foot > .ttk-deed > .ttk-head p {
+  font-size: 16px;
+}
+
+.tth-foot > .ttk-deed > .ttk-scene {
+  grid-column: 1;
+  width: 100%;
+  height: 100%;
+}
+
+.tth-foot > .ttk-deed > .ttk-owner {
+  grid-column: 1;
+}
+
+.tth-foot > .ttk-deed > .ttk-body {
+  grid-row: 2 / -1;
+  grid-column: 2;
+  grid-template: auto auto minmax(0, 1fr) / minmax(0, 1.15fr) minmax(0, 1fr);
+  align-content: stretch;
+  gap: 8px 12px;
+}
+
+/* A square nobody can own has a sentence, and no owner under its picture. */
+.tth-foot > .ttk-deed:not(:has(> .ttk-owner)) > .ttk-scene {
+  grid-row: 2 / -1;
+}
+
+.tth-foot .ttk-body > :is(.ttk-rent, .ttk-dice) {
+  grid-row: 1 / -1;
+  grid-column: 1;
+}
+
+.tth-foot .ttk-body > .ttk-rent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.tth-foot .ttk-body > .ttk-rent > div {
+  height: auto;
+}
+
+.tth-foot .ttk-body > .ttk-dice {
+  grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr);
+}
+
+.tth-foot .ttk-dice > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-content: center;
+  align-items: center;
+  gap: 4px 7px;
+  padding: 0 12px;
+}
+
+.tth-foot .ttk-dice dd {
+  display: contents;
+}
+
+.tth-foot .ttk-dice dd > b {
+  white-space: nowrap;
+}
+
+.tth-foot .ttk-dice dd > span {
+  grid-column: 1 / -1;
+  font-size: 14px;
+}
+
+/* A sentence about a square, or about the die that is thrown for a place. */
+.tth-foot .ttk-body > .ttk-text {
+  grid-column: 1 / -1;
+}
+
+.tth-foot .ttk-body:has(> .ttk-dice) > .ttk-text {
+  grid-row: 2;
+  grid-column: 2;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.tth-foot .ttk-body > :is(.ttk-facts, .ttk-region, .ttk-acts, .ttk-note) {
+  grid-column: 2;
+}
+
+.tth-foot .ttk-body > :is(.ttk-acts, .ttk-note) {
+  grid-row: 3;
+  align-self: end;
+}
+
+.tth-foot .ttk-body > .ttk-acts {
+  position: static;
+  margin: 0;
+  padding: 0;
+}
+
+/* The sum goes under the word where both do not fit, and a second word under the first. */
+.tth-foot .ttk-acts .tth-button-label {
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 0;
+  white-space: normal;
+}
+
+/* Until something is clicked */
+
+.ttr-empty {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 20px;
+  border: 2px dashed rgb(29 43 54 / 0.5);
+  border-radius: 18px;
+  background: rgb(255 250 240 / 0.5);
+  font: 600 18px/1.25 var(--tt-display);
+  text-align: center;
+}
+
+.ttr-empty > svg {
+  flex: none;
+}
+
+/* What has just happened, between the board and the card. */
+.tth-hud[data-trade] .tth-feed {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  max-width: 100%;
+}
+
+.tth-hud[data-trade] .tth-corner {
+  display: none;
+}
+
+/* The rules lie over the board, not over the trade. */
+.tth-hud[data-trade] ~ .tth-hud > .tth-rules {
+  top: 130px;
+  right: auto;
+  bottom: calc(clamp(208px, 28%, 280px) + 24px);
+  left: 12px;
+  width: min(360px, 100% - 420px);
+  max-height: none;
+}
+
+/* The trade */
+
+.tth-column > .ttr-table {
+  flex: 1;
+}
+
+.ttr-table {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px;
+  min-height: 0;
+  padding: 13px 13px 12px;
+  pointer-events: auto;
+  animation: ttr-come 0.45s var(--tt-ease);
+}
+
+@keyframes ttr-come {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+
+.ttr-top {
+  display: grid;
+  grid-template: "ask clock done" 38px "who who who" auto / minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ttr-top > h2 {
+  grid-area: ask;
   overflow: hidden;
-  margin-top: -3px;
-  padding-top: 3px;
-  font-weight: 600;
+  padding-left: 4px;
+  font: 700 24px/1.2 var(--tt-display);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.ttr-hand[data-side="right"] > p {
-  justify-self: end;
-}
-
-.ttr-hand[data-side="right"] .tth-mine > ul {
-  margin-left: auto;
-}
-
-.ttr-hand[data-side="right"] .tth-mine > p {
-  margin-left: auto;
-}
-
-/* The table */
-
-.ttr-table {
-  display: grid;
-  grid-template-rows: 38px minmax(0, 1fr);
-  gap: 11px;
-  height: 100%;
-  padding: 10px 11px 11px;
-  pointer-events: auto;
-  animation: tth-lift 0.45s var(--tt-ease);
-}
-
-.ttr-top {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.ttr-top h2 {
-  flex: none;
-  padding-left: 4px;
-  font: 700 19px/1.1 var(--tt-display);
-}
-
-/* The faces under it ask the same. */
-.ttr-top h2:has(+ .ttr-who > :nth-child(4)) {
-  display: none;
-}
-
 .ttr-who {
   display: flex;
-  flex: 1;
+  grid-area: who;
   gap: 6px;
   min-width: 0;
 }
 
 .ttr-tab {
   display: grid;
-  flex: 0 1 148px;
-  grid-template: "face name" minmax(20px, 1fr) "face state" auto / 34px minmax(0, 1fr);
+  flex: 1 1 0;
+  grid-template: "face name" minmax(20px, 1fr) "face state" auto / 42px minmax(0, 1fr);
   align-items: center;
-  column-gap: 7px;
-  min-width: 34px;
-  height: 38px;
+  column-gap: 8px;
+  min-width: 42px;
+  max-width: 260px;
+  height: 44px;
   overflow: hidden;
   padding-right: 8px;
   border-radius: 9px;
@@ -131,7 +284,7 @@
 
 /* Every letter counts there. */
 .ttr-who:has(> :nth-child(4)) > .ttr-tab {
-  column-gap: 5px;
+  column-gap: 6px;
   padding-right: 4px;
 }
 
@@ -141,8 +294,8 @@
 
 .ttr-tab > i > .tth-badge {
   display: grid;
-  width: 34px !important;
-  height: 38px !important;
+  width: 42px !important;
+  height: 44px !important;
   place-items: end center;
   border-radius: 0;
 }
@@ -157,7 +310,7 @@
   grid-area: name;
   /* Room for the dot of a capital İ. */
   padding-top: 3px;
-  font: 700 15px/17px var(--tt-text);
+  font: 700 17px/19px var(--tt-text);
 }
 
 .ttr-tab > b > svg {
@@ -170,8 +323,8 @@
   grid-area: state;
   margin-top: -3px;
   padding-bottom: 3px;
-  font-size: 13px;
-  line-height: 15px;
+  font-size: 14px;
+  line-height: 16px;
 }
 
 .ttr-tab:hover:not([aria-disabled]) {
@@ -188,7 +341,7 @@
   background: var(--tt-go-hover);
 }
 
-/* The one whose places and trays lie open, whatever else there is to say. */
+/* The one whose places and deal lie open, whatever else there is to say. */
 .tth-hud button.ttr-tab[aria-pressed="true"] {
   background: #fff;
   color: var(--tt-ink);
@@ -220,7 +373,7 @@
 }
 
 .ttr-clock {
-  flex: none;
+  grid-area: clock;
   min-width: 52px;
   padding: 7px 9px 5px;
   border-radius: 9px;
@@ -236,7 +389,7 @@
 
 .tth-hud button.ttr-done {
   display: flex;
-  flex: none;
+  grid-area: done;
   align-items: center;
   gap: 8px;
   height: 38px;
@@ -244,7 +397,7 @@
   border-radius: 9px;
   background: #fff;
   color: var(--tt-ink);
-  font: 700 16px/1 var(--tt-display);
+  font: 700 17px/1 var(--tt-display);
   white-space: nowrap;
   transition: background-color 0.15s;
 }
@@ -283,42 +436,57 @@
 }
 
 .ttr-mat {
+  position: relative;
   display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr) var(--ttr-mid) minmax(0, 1fr);
-  gap: 9px;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
   min-height: 0;
 }
 
-/* What one player puts down, under a band in their colour. */
-.ttr-tray {
+/* One player's half, under a band in their colour: what they give, and the places
+   it is picked from. */
+.ttr-sheet {
+  /* How large the writing on a card is, which all of it goes by, and the air over
+     and under the cards of the deal. */
+  --ttr-card: 19px;
+  --ttr-air: 24px;
   display: grid;
-  grid-template-rows: 30px minmax(0, 1fr) 21px;
+  grid-template-rows: 38px auto 24px 26px minmax(0, 1fr);
   min-width: 0;
+  min-height: 0;
   border-radius: 10px;
   background: var(--tt-paper);
   color: var(--tt-ink);
 }
 
-.ttr-tray > h3 {
+.ttr-sheet > h3 {
   position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 2px 10px 0 54px;
+  padding: 3px 28px 0 64px;
   border-radius: 10px 10px 0 0;
   background: var(--tt-seat);
   color: var(--on);
-  font: 700 18px/1 var(--tt-display);
+  font: 700 22px/1 var(--tt-display);
 }
 
-.ttr-tray > h3 > .tth-pawn {
+.ttr-sheet[data-side="want"] > h3 {
+  padding: 3px 12px 0 78px;
+}
+
+.ttr-sheet > h3 > .tth-pawn {
   position: absolute;
   bottom: 0;
-  left: 7px;
+  left: 9px;
 }
 
-.ttr-tray > h3 > span {
+.ttr-sheet[data-side="want"] > h3 > .tth-pawn {
+  left: 24px;
+}
+
+.ttr-sheet > h3 > span {
   /* Room for the dot of a capital İ, which overflow: hidden would cut. */
   overflow: hidden;
   margin-top: -3px;
@@ -327,29 +495,49 @@
   white-space: nowrap;
 }
 
-.ttr-tray > h3 > span + span {
+.ttr-sheet > h3 > span + span {
   flex: none;
   /* A word space instead of the gap. */
   margin-left: -3px;
 }
 
-.ttr-tray > h3 > small {
+.ttr-sheet > h3 > small {
   flex: none;
   margin-left: auto;
-  font-size: 16px;
+  font-size: 19px;
   font-weight: 600;
 }
 
+/* Between the two bands: one for the other. */
+.ttr-swap {
+  position: absolute;
+  z-index: 1;
+  top: -2px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 3px var(--tt-sign);
+  color: var(--tt-sign);
+  transform: translateX(-50%);
+}
+
+/* The deal lies on their colour, the rest on paper. */
 .ttr-cards {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  padding: 6px 9px 0;
+  height: calc(var(--ttr-card) * 5.25 + var(--ttr-air));
+  padding: 0 12px;
+  background: color-mix(in srgb, var(--tt-seat) 16%, var(--tt-paper));
 }
 
-/* Mirrored: the money of both lies inside, next to the decision. */
-.ttr-tray[data-side="want"] .ttr-cards {
+/* Mirrored: the money of both lies inside, where the two meet. */
+.ttr-sheet[data-side="want"] .ttr-cards {
   flex-direction: row-reverse;
 }
 
@@ -359,9 +547,9 @@
   min-width: 0;
 }
 
-/* Cards that do not fit side by side lie over one another. */
+/* Two that do not fit side by side lie over one another. */
 .ttr-cards li {
-  flex: 0 1 70px;
+  flex: 0 1 calc(var(--ttr-card) * 4.5);
   min-width: 0;
 }
 
@@ -369,9 +557,33 @@
   flex-shrink: 0;
 }
 
-/* From three on they do, and only the last one's sign is whole. */
-.ttr-cards ul:has(li:nth-child(3)) li:not(:last-child) .ttk-mini-badge {
-  display: none;
+/* From three on only the heads show, in columns: whoever says yes has read them all. */
+.ttr-cards > ul:has(> :nth-child(3)) {
+  --head: var(--ttr-card);
+  display: grid;
+  grid-template-rows: repeat(3, auto);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, calc(var(--head) * 4));
+  align-content: center;
+  gap: calc(var(--head) * 0.14) 9px;
+}
+
+.ttr-cards > ul:has(> :nth-child(7)) {
+  --head: calc(var(--ttr-card) * 0.72);
+  grid-template-rows: repeat(4, auto);
+  column-gap: 7px;
+}
+
+.ttr-cards > ul:has(> :nth-child(13)) {
+  --head: calc(var(--ttr-card) * 0.58);
+  grid-template-rows: repeat(5, auto);
+}
+
+.ttr-cards > ul:has(> :nth-child(3)) .ttk-mini {
+  display: block;
+  width: 100%;
+  height: 1.88em;
+  font-size: var(--head);
 }
 
 .ttr-cards li > .ttk-mini {
@@ -385,16 +597,19 @@
   }
 }
 
+.tth-hud .ttr-sheet .ttk-mini {
+  font-size: var(--ttr-card);
+}
+
 .ttr-cards > p {
   display: grid;
   flex: 1;
   place-items: center;
-  height: 84px;
+  height: calc(var(--ttr-card) * 5.25);
   padding: 0 10px;
-  border: 2px dashed color-mix(in srgb, var(--tt-ink-2) 55%, transparent);
-  border-radius: 8px;
-  color: var(--tt-ink-2);
-  font-size: 14.5px;
+  border: 2px dashed color-mix(in srgb, var(--tt-ink-2) 60%, transparent);
+  border-radius: 9px;
+  font-size: 16px;
   line-height: 1.25;
   text-align: center;
   text-wrap: balance;
@@ -415,10 +630,10 @@
   box-shadow:
     0 0 0 1px rgb(40 24 10 / 0.28),
     0 3px 7px -2px rgb(40 24 10 / 0.5);
-  font-size: 16px;
+  font-size: var(--ttr-card);
 }
 
-.ttr-tray[data-side="want"] .ttr-cash {
+.ttr-sheet[data-side="want"] .ttr-cash {
   margin: 0 auto 0 0;
 }
 
@@ -500,11 +715,13 @@
 
 .ttr-note {
   overflow: hidden;
-  padding: 2px 10px 0;
+  padding: 0 12px 3px;
+  border-bottom: 2px dashed color-mix(in srgb, var(--tt-seat) 55%, transparent);
+  background: color-mix(in srgb, var(--tt-seat) 16%, var(--tt-paper));
   color: var(--tt-bad);
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 18px;
+  line-height: 19px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -513,58 +730,62 @@
   color: var(--tt-good);
 }
 
+.ttr-sheet > h4 {
+  margin: 0;
+  padding: 7px 12px 0;
+  color: var(--tt-ink-2);
+  font: 600 15px/19px var(--tt-text);
+}
+
+.ttr-sheet > .tth-mine {
+  align-items: flex-start;
+  margin: 0;
+  padding: 14px 12px 10px;
+}
+
+.ttr-sheet .tth-mine > ul {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+/* What there is to do, and the buttons for it */
+
 .ttr-mid {
-  display: grid;
-  align-content: center;
-  gap: 7px;
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
-}
-
-.ttr-swap {
-  display: grid;
-  justify-self: center;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  background: #fff;
-  color: var(--tt-sign);
-}
-
-.tth-hud .ttr-mid .tth-button {
-  min-height: 38px;
-  padding: 4px 6px;
-  font-size: 17px;
-}
-
-.tth-hud .ttr-mid .ttr-go {
-  min-height: 52px;
-  font-size: 19px;
-}
-
-.ttr-mid .tth-button-label {
-  white-space: normal;
-}
-
-.ttr-mid > small {
-  min-height: 32px;
-  font-size: 13px;
-  line-height: 16px;
-  text-align: center;
-  text-wrap: balance;
+  min-height: 54px;
 }
 
 .ttr-mid > p {
-  display: grid;
-  font-size: 15px;
-  text-align: center;
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+  font: 600 18px/1.2 var(--tt-display);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
-.ttr-mid > p > b {
-  font: 700 20px/1.2 var(--tt-display);
+.tth-hud .ttr-mid .tth-button {
+  flex: none;
+  min-height: 54px;
+  padding: 4px 16px;
+  font-size: 18px;
 }
 
-/* For whoever only watches */
+.tth-hud .ttr-mid .ttr-go {
+  min-width: 170px;
+  font-size: 21px;
+}
+
+/* For whoever only watches: a sign where the dock lies, as in the rest of the game */
+
+.tth-foot:has(> .ttr-watch) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 760px) minmax(0, 1fr);
+  height: 212px;
+}
 
 .ttr-watch {
   display: grid;
@@ -610,200 +831,430 @@
   overflow-wrap: anywhere;
 }
 
+/* ---- Larger windows ---- */
+
+@media (min-width: 1500px) and (min-height: 860px) {
+  .ttr-sheet {
+    --ttr-card: 22px;
+  }
+
+  .ttr-cards > p {
+    font-size: 17px;
+  }
+}
+
 /* ---- Narrower and lower windows ---- */
 
-/* The other player's hand takes the column's width, so that neither the card
-   nor the hand reaches over the table. */
 @media (max-width: 1399px) {
-  .tth-hud {
-    --ttr-table: 700px;
+  .tth-foot:has(> .ttr-watch) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 700px) var(--tth-side);
+  }
+}
+
+@media (max-width: 1239px), (max-height: 679px) {
+  .ttr-sheet {
+    --ttr-card: 16px;
+    --ttr-air: 18px;
+    grid-template-rows: 34px auto 22px 24px minmax(0, 1fr);
   }
 
-  .tth-foot:has(> :is(.ttr-table, .ttr-watch)) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, var(--ttr-table)) var(--tth-side);
+  .ttr-sheet > h3 {
+    font-size: 19px;
   }
 
-  .ttr-top h2:has(+ .ttr-who > :nth-child(3)) {
+  .ttr-sheet > h3 > small {
+    font-size: 17px;
+  }
+
+  .ttr-swap {
+    width: 38px;
+    height: 38px;
+  }
+
+  .ttr-cards {
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .ttr-cards > p {
+    font-size: 15px;
+  }
+
+  .ttr-top > h2 {
+    font-size: 21px;
+  }
+
+  .tth-hud .ttr-mid .tth-button {
+    min-height: 48px;
+    padding: 4px 12px;
+    font-size: 16px;
+  }
+
+  .tth-hud .ttr-mid .ttr-go {
+    min-width: 140px;
+    font-size: 19px;
+  }
+
+  .ttr-mid {
+    min-height: 48px;
+  }
+
+  .ttr-mid > p {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 1099px) {
+  /* What there is to do on a line of its own, over the buttons. */
+  .ttr-mid {
+    flex-wrap: wrap;
+  }
+
+  .ttr-mid > p {
+    flex-basis: 100%;
+  }
+
+  .tth-hud .ttr-mid .tth-button {
+    flex: 1 1 auto;
+  }
+
+  .ttr-who:has(> :nth-child(4)) > .ttr-tab {
+    grid-template-columns: 34px minmax(0, 1fr);
+    column-gap: 5px;
+  }
+
+  .ttr-who:has(> :nth-child(4)) > .ttr-tab > i {
+    margin-left: -4px;
+  }
+
+  .ttr-who:has(> :nth-child(4)) > .ttr-tab > small {
+    font-size: 13px;
+  }
+
+  /* The faces alone, as they stand in the bar above; the rest is read aloud. */
+  .ttr-who:has(> :nth-child(5)) > .ttr-tab:not([aria-pressed="true"]) {
+    flex: none;
+    width: 42px;
+    padding: 0;
+  }
+
+  .ttr-who:has(> :nth-child(5)) > .ttr-tab:not([aria-pressed="true"]) > i {
+    margin: 0;
+  }
+
+  .ttr-who:has(> :nth-child(5)) > .ttr-tab:not([aria-pressed="true"]) > :is(b, small) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .tth-hud .ttr-who:has(> :nth-child(5)) > .ttr-tab[data-calls]:not([aria-pressed="true"]) {
+    box-shadow: 0 0 0 3px var(--tt-go);
+  }
+
+  .ttr-sheet > h3 {
+    padding-inline: 58px 24px;
+  }
+
+  .ttr-sheet[data-side="want"] > h3 {
+    padding-left: 72px;
+  }
+
+  .ttr-sheet > h3 > small {
     display: none;
   }
 }
 
-/* The cards are small ones there. */
-@media (max-width: 1279px), (max-height: 719px) {
-  .tth-hud {
-    --ttr-mid: 122px;
-    --ttr-tall: 200px;
-    --ttr-hand: 164px;
+@media (max-height: 640px) {
+  .tth-hud[data-trade] .tth-foot {
+    height: 180px;
+  }
+
+  .tth-hud[data-trade] ~ .tth-hud > .tth-rules {
+    top: 112px;
+    bottom: 12px;
+  }
+
+  .tth-foot > .ttk-deed {
+    grid-template-rows: 38px minmax(0, 1fr) 34px;
+  }
+}
+
+/* The faces and the button alone say what is asked. */
+@media (max-height: 560px) {
+  .tt-shell:has(.tth-hud[data-trade]) .ttm-views {
+    top: 72px;
+  }
+
+  .tt-shell:has(.tth-hud[data-trade]) .ttm-views button {
+    height: 32px;
+  }
+
+  .tth-hud[data-trade] .tth-foot {
+    height: 156px;
+  }
+
+  .tth-hud[data-trade] .tth-foot > .ttk-deed {
+    grid-template-rows: 34px minmax(0, 1fr) 32px;
+    overflow: hidden;
+  }
+
+  .tth-foot > .ttk-deed > .ttk-head h2 {
+    font-size: 21px;
+  }
+
+  .tth-hud .tth-foot .ttk-acts .tth-button {
+    min-height: 34px;
+    font-size: 15px;
+  }
+
+  .ttr-table {
+    gap: 7px;
+    padding: 10px;
+  }
+
+  .ttr-top {
+    grid-template: "who clock done" 38px / minmax(0, 1fr) auto auto;
+    gap: 6px;
+  }
+
+  .ttr-top > h2 {
+    display: none;
+  }
+
+  .ttr-tab,
+  .ttr-tab > i > .tth-badge {
+    height: 38px !important;
   }
 
   .ttr-mat {
     gap: 7px;
   }
 
-  .ttr-tray {
-    grid-template-rows: 28px minmax(0, 1fr) 20px;
+  .ttr-sheet {
+    --ttr-card: 13px;
+    --ttr-air: 10px;
+    grid-template-rows: 28px auto 19px minmax(0, 1fr);
   }
 
-  .ttr-tray > h3 {
+  .ttr-sheet > h3 {
     font-size: 17px;
   }
 
-  .ttr-cards li {
-    flex-basis: 57px;
+  .ttr-swap {
+    width: 32px;
+    height: 32px;
   }
 
   .ttr-cards > p {
-    height: 74px;
-    font-size: 14px;
+    padding: 0 4px;
+    font-size: 13.5px;
   }
 
-  .ttr-cash {
-    grid-template-rows: 22px minmax(0, 1fr) 24px;
-    width: 66px;
-    height: 74px;
-    font-size: 14px;
+  .ttr-note {
+    padding-bottom: 0;
+    font-size: 13.5px;
+    line-height: 17px;
+  }
+
+  /* The places need the room more than their heading, which is still read aloud. */
+  .ttr-sheet > h4 {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    clip-path: inset(50%);
+  }
+
+  .ttr-sheet > .tth-mine {
+    padding: 10px 10px 6px;
+  }
+
+  .ttr-mid {
+    min-height: 42px;
   }
 
   .tth-hud .ttr-mid .tth-button {
-    min-height: 36px;
-    font-size: 16px;
+    min-height: 42px;
+    padding-inline: 9px;
+    font-size: 15px;
   }
 
   .tth-hud .ttr-mid .ttr-go {
-    min-height: 46px;
+    min-width: 116px;
     font-size: 17px;
   }
 
   .ttr-mid > p {
-    font-size: 14px;
-  }
-
-  .ttr-mid > p > b {
-    font-size: 18px;
-    font-stretch: 86%;
-  }
-
-  .ttr-swap {
-    width: 34px;
-    height: 34px;
+    font-size: 14.5px;
   }
 }
 
-@media (max-width: 1199px) {
-  .tth-hud {
-    --ttr-table: clamp(384px, 100vw - var(--tth-side) - 238px, 700px);
-  }
-
-  .ttr-top h2,
-  .ttr-tray > h3 > small {
-    display: none;
-  }
-
-  .ttr-cards > p {
-    padding: 0 3px;
-    font-size: 13.5px;
-  }
-}
-
-/* The faces alone, as they stand in the bar above. */
-@media (max-width: 1099px) {
-  .ttr-tab:not([aria-pressed="true"]) {
-    flex: none;
-    width: 34px;
-    padding: 0;
-  }
-
-  .ttr-tab:not([aria-pressed="true"]) > :is(b, small) {
-    display: none;
-  }
-
-  .tth-hud .ttr-tab[data-calls]:not([aria-pressed="true"]) {
-    box-shadow: 0 0 0 3px var(--tt-go);
-  }
-}
-
-/* And the name in the tray only. */
+/* The name of whom one trades with stands over their half. */
 @media (max-width: 920px) {
-  .tth-hud {
-    --ttr-mid: 104px;
+  .tt-shell:has(.tth-hud[data-trade]) .ttm-views button {
+    padding: 0 9px;
+    font-size: 0;
   }
 
-  .ttr-top {
-    gap: 7px;
-  }
-
-  .ttr-tab[aria-pressed="true"] {
-    flex: none;
-    width: 34px;
+  .ttr-tab {
+    flex: 0 1 42px;
+    min-width: 20px;
     padding: 0;
   }
 
-  .ttr-tab > :is(b, small),
-  .ttr-tray > h3 > .tth-pawn {
-    display: none;
+  .ttr-done > span {
+    max-width: 6ch;
+    white-space: normal;
   }
 
   .tth-hud button.ttr-done {
     font-size: 15px;
   }
 
-  .ttr-mid > p > b {
-    font-size: 17px;
-    font-stretch: 75%;
+  .ttr-clock {
+    min-width: 0;
+    font-size: 18px;
   }
 
-  .ttr-hand > p > b > span {
+  .ttr-tab > :is(b, small) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .ttr-sheet[data-side] > h3 > .tth-pawn {
     display: none;
   }
 
-  .ttr-tray {
-    grid-template-rows: 25px minmax(0, 1fr) 19px;
+  .ttr-sheet[data-side] > h3 {
+    padding-inline: 10px 18px;
   }
 
-  .ttr-tray > h3 {
-    padding-left: 9px;
+  .ttr-sheet[data-side="want"] > h3 {
+    padding-inline: 20px 8px;
   }
 
-  /* No room side by side: the money is a strip under lower cards. */
-  .ttr-tray[data-side] .ttr-cards {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-    padding: 5px 7px 0;
+  /* A face covers its whole tab: what a tab says lies around it. */
+  .tth-hud button.ttr-tab[aria-pressed="true"] {
+    box-shadow: 0 0 0 3px #fff;
   }
 
-  .tth-hud .ttr-cards .ttk-mini {
-    height: 46px;
+  .tth-hud .ttr-tab[data-calls]:not([aria-pressed="true"]) {
+    box-shadow: 0 0 0 3px var(--tt-go);
   }
 
-  .ttr-cards .ttk-mini:not([data-mortgaged]) .ttk-mini-foot {
+  .ttr-cards {
+    gap: 5px;
+    padding: 0 7px;
+  }
+}
+
+/* The card of a place in what is left of a narrow window */
+
+/* The marked line says it without the word. */
+@container (max-width: 640px) {
+  .tth-foot .ttk-rent small {
+    display: none;
+  }
+}
+
+@container (max-width: 560px) {
+  .tth-foot .ttk-dice > div {
+    padding: 0 9px;
+    font-stretch: 85%;
+  }
+
+  .tth-foot .ttk-dice dd > b {
+    font-size: 22px;
+  }
+
+  .tth-foot .ttk-dice dd > svg {
     display: none;
   }
 
-  .ttr-cards > p {
-    height: auto;
-    padding: 0 4px;
+  .tth-foot .ttk-dice dd > span {
     font-size: 13px;
   }
 
-  .ttr-tray[data-side] .ttr-cash {
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr) 54px;
-    width: auto;
-    height: 28px;
-    margin: 0;
+  /* As low as they get: the cities of the region stand over them. */
+  .tth-hud .tth-foot .ttk-acts .tth-button {
+    padding: 1px 5px;
+    font-size: 15px;
+    font-stretch: 80%;
+    line-height: 1;
   }
 
-  .ttr-cash > b {
+  .tth-foot .ttk-region ul {
+    gap: 2px 5px;
+    font-stretch: 75%;
+  }
+
+  .tth-foot .ttk-region li {
+    gap: 3px;
+  }
+
+  /* The names say as much as the little pictures do. */
+  .tth-foot .ttk-rent {
+    font-stretch: 85%;
+  }
+
+  .tth-foot .ttk-rent dt > i {
+    display: none;
+  }
+}
+
+/* The rents and the button before all else. */
+@container (max-width: 440px) {
+  .tth-foot > .ttk-deed > :is(.ttk-scene, .ttk-owner),
+  .tth-foot > .ttk-deed > .ttk-head p,
+  .tth-foot .ttk-body:not(:has(> .ttk-text:only-child)) > :is(.ttk-facts, .ttk-region) {
     display: none;
   }
 
-  .ttr-cash > strong {
-    grid-area: 1 / 1 / -1 / -1;
+  .tth-foot > .ttk-deed > .ttk-body {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    grid-column: 1 / -1;
   }
 
-  .ttr-note {
+  .tth-foot .ttk-body > :is(.ttk-rent, .ttk-dice, .ttk-acts, .ttk-note) {
+    grid-row: auto;
+    grid-column: 1;
+  }
+
+  .tth-foot .ttk-body > .ttk-rent {
+    grid: repeat(3, minmax(0, 1fr)) / auto-flow minmax(0, 1fr);
+  }
+
+  /* Without a house the one of the two rents that holds. */
+  .tth-foot .ttk-rent[data-kind="city"] > :nth-child(2):not([data-now]),
+  .tth-foot .ttk-rent[data-kind="city"]:has(> :nth-child(2)[data-now]) > :first-child {
+    display: none;
+  }
+
+  .tth-foot .ttk-body > .ttk-rent[data-kind="transport"] {
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  .tth-foot .ttk-body > .ttk-rent > div {
     padding-inline: 7px;
-    font-stretch: 75%;
+  }
+
+  .tth-foot .ttk-body:has(> .ttk-dice) > .ttk-text {
+    display: none;
+  }
+
+  /* All of it on one line. */
+  .tth-foot .ttk-dice > div {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .tth-foot .ttk-dice dd > span {
+    grid-row: 1;
+    grid-column: 2;
   }
 }
 

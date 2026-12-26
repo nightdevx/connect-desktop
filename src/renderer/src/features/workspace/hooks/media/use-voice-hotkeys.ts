@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { DesktopAppPreferences } from "@shared/desktop-api-types";
 import { parsePushToTalkKeys } from "@shared/push-to-talk-keys";
 import { isHotkeyCapturing } from "@/store/hotkey-capture";
+import { useTurkiyeView } from "@/store/turkiye-view";
 
 interface UseVoiceHotkeysParams {
   preferences: DesktopAppPreferences | null;
@@ -14,14 +15,9 @@ interface UseVoiceHotkeysParams {
 }
 
 const isTypingTarget = (target: EventTarget | null): boolean => {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  return (
-    target.isContentEditable ||
-    target.tagName === "INPUT" ||
-    target.tagName === "TEXTAREA"
-  );
+  // Not instanceof: the game's own window has classes of its own.
+  const { isContentEditable, tagName } = (target ?? {}) as Partial<HTMLElement>;
+  return isContentEditable === true || tagName === "INPUT" || tagName === "TEXTAREA";
 };
 
 // A binding of keys used while writing (Space, V, Shift+V, Enter, the arrows)
@@ -115,6 +111,7 @@ export const useVoiceHotkeys = ({
   // Holding Space over a focused button would also press the button. Only a
   // single-key binding needs this: a chord's keys are ordinary keys on their
   // own, and a text field always gets its keys.
+  const gameWindow = useTurkiyeView((state) => state.own);
   useEffect(() => {
     const codes = parsePushToTalkKeys(pushToTalkKey);
     if (!pushToTalk || codes.length !== 1) {
@@ -125,11 +122,12 @@ export const useVoiceHotkeys = ({
         event.preventDefault();
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
+    const windows = [window, gameWindow];
+    windows.forEach((win) => win?.addEventListener("keydown", handleKeyDown));
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
+      windows.forEach((win) => win?.removeEventListener("keydown", handleKeyDown));
     };
-  }, [pushToTalk, pushToTalkKey]);
+  }, [pushToTalk, pushToTalkKey, gameWindow]);
 
   // Turning push-to-talk on closes the mic: the whole point is that it is shut
   // until you hold the key. With no key bound yet it stays shut too; leaving it

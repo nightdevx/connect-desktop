@@ -6,6 +6,8 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Some modules ask for it while they load, before the stand-in server is there. -->
+    <script>window.desktopApi = { platform: "win32" };</script>
     <script type="module" src="/src/features/turkiye/dev/hud-preview.tsx"></script>
   </body>
 </html>

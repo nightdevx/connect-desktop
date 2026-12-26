@@ -1,5 +1,6 @@
-// Rules for the main window that need no Electron: where it reopens, when a
-// crashed page is reloaded and when a page counts as frozen. Kept import-free
+// Rules for the app's windows that need no Electron: where they reopen, which
+// one the page may open, when a crashed page is reloaded and when a page counts
+// as frozen. Kept import-free
 // so scripts/check-desktop-shell.cjs can run them under plain Node.
 
 export interface WindowRect {
@@ -88,6 +89,10 @@ export const restoreWindowState = (
     isMaximized: record.isMaximized === true,
   };
 };
+
+/** The one window the page may open: the game's, empty, by its name. */
+export const isGameWindowRequest = ({ url, frameName }: { url: string; frameName: string }): boolean =>
+  frameName === "turkiye-turu" && (url === "" || url === "about:blank");
 
 /**
  * Decides, crash by crash, whether a page that died should be reloaded. A page

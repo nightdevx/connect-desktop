@@ -91,8 +91,10 @@ export function RegionDot({ region }: { region: TurkiyeRegionId }) {
 export function useAdoptFocus<T extends HTMLElement>(key: unknown, idle = ".tt-shell") {
   const ref = useRef<T>(null);
   useEffect(() => {
-    const held = document.activeElement;
-    if (!held || held === document.body || held.matches(idle)) ref.current?.focus({ preventScroll: true });
+    const box = ref.current;
+    if (!box) return;
+    const { activeElement: held, body } = box.ownerDocument;
+    if (!held || held === body || held.matches(idle)) box.focus({ preventScroll: true });
   }, [key, idle]);
   return ref;
 }

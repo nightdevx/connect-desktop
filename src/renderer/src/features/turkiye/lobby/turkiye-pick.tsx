@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import { TURKIYE_PAWNS } from "@shared/turkiye";
 import type { TurkiyePickProps } from "../contract";
+import { useGameKeys } from "../game-window";
 import { nameOf } from "../hud/helpers";
 import { Icon } from "../hud/icons";
 import { Button, useAdoptFocus } from "../hud/parts";
@@ -43,18 +44,16 @@ export function TurkiyePick(props: TurkiyePickProps) {
 
   const turn = (step: number): void =>
     onShow(choices[(choices.indexOf(shown) + step + choices.length) % choices.length]!);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
-      if (!step || event.altKey || event.ctrlKey || event.metaKey || document.querySelector("dialog[open]")) return;
-      if (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]")) return;
-      event.preventDefault();
-      turn(step);
-      // Enter now takes this one, not the face the keyboard was on.
-      if (document.activeElement?.closest(".tth-pick")) main.current?.focus({ preventScroll: true });
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+  useGameKeys((event) => {
+    const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+    if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+    const target = event.target as Element;
+    if (target.ownerDocument.querySelector("dialog[open]")) return;
+    if (target.closest("input, textarea, [contenteditable]")) return;
+    event.preventDefault();
+    turn(step);
+    // Enter now takes this one, not the face the keyboard was on.
+    if (target.ownerDocument.activeElement?.closest(".tth-pick")) main.current?.focus({ preventScroll: true });
   });
 
   return (

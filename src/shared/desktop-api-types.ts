@@ -1041,6 +1041,8 @@ export interface DesktopApi {
   setWindowAttention: (payload: {
     enabled: boolean;
   }) => Promise<DesktopResult<{ attention: boolean }>>;
+  /** Brings the app's window, or the one the game is in, to the front. */
+  showWindow: (payload: { window: "app" | "game" }) => Promise<DesktopResult<{ shown: boolean }>>;
   setPresence: (payload: {
     status: SelectablePresenceStatus;
   }) => Promise<DesktopResult<{ presence: PresenceStatus }>>;
