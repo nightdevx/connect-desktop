@@ -75,7 +75,7 @@ if (query.has("doubles")) board.doubles = number("doubles", 1);
 if (board.debt && query.has("debtor")) {
   board.debt = { seat: number("debtor", 2), creditor: 1, amount: board.seats[number("debtor", 2)]!.money + 120 };
 }
-if (query.get("bid") === "none") Object.assign(board.auction!, { bid: 0, bidder: -1, folded: [1] });
+if (query.get("bid") === "none") Object.assign(board.auction!, { bid: 120, bidder: -1, folded: [1] });
 
 const event = (
   id: number,

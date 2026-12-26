@@ -65,7 +65,7 @@ export interface TurkiyeRules {
   quickRounds: number;
   /** 0 means Klasik has no round limit. */
   classicRoundCap: number;
-  auctionStart: number;
+  auctionOpenPercent: number;
   auctionStep: number;
   seconds: {
     decision: number;
@@ -213,8 +213,10 @@ export interface TurkiyeBoard {
   remainingMs: number;
   /** Everybody is offline: the game waits. */
   paused: boolean;
-  /** `folded` holds who may not bid any more. Whoever landed on the place and did
-   *  not buy it is in there from the start, as the first. */
+  /** The next bid is `bid` and a step at least; until somebody bids, `bid` is a
+   *  step below the opening price and `bidder` -1. `folded` holds who may not bid
+   *  any more: whoever did not buy the place is in there from the start, as the
+   *  first. */
   auction: { tile: number; bid: number; bidder: number; folded: number[] } | null;
   debt: { seat: number; amount: number; creditor: number } | null;
   trade: { offers: TurkiyeOffer[] } | null;

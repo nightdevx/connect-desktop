@@ -9,6 +9,8 @@ import { SeatBadge } from "./icons";
 import { Button, IDLE_FOCUS, Plate, RegionDot, TimeBar, useAdoptFocus } from "./parts";
 
 const STEPS = [10, 50, 100];
+/** Over the opening price, which may be bid as it is. */
+const OPENING = [0, 50, 100];
 
 function Bid({
   amount,
@@ -44,7 +46,7 @@ function Bid({
       }}
     >
       <span className="tth-button-label">{money(amount)}</span>
-      <small>+{step}</small>
+      <small>{step > 0 ? `+${step}` : "yarı fiyat"}</small>
     </button>
   );
 }
@@ -60,7 +62,8 @@ export function Auction(props: TurkiyePanelProps) {
   const rule = tileRule(auction.tile);
   const leading = auction.bidder === mySeat && mySeat >= 0;
   const cash = me?.money ?? 0;
-  const lowest = Math.max(TURKIYE_RULES.auctionStart, auction.bid + TURKIYE_RULES.auctionStep);
+  const opening = auction.bidder < 0;
+  const lowest = auction.bid + TURKIYE_RULES.auctionStep;
 
   let note = "";
   if (me && !me.bankrupt) {
@@ -113,11 +116,11 @@ export function Auction(props: TurkiyePanelProps) {
       </div>
       {!out && (
         <div className="tth-auction-acts">
-          {STEPS.map((step) => {
-            const amount = auction.bid + step;
+          {(opening ? OPENING : STEPS).map((step, index) => {
+            const amount = (opening ? lowest : auction.bid) + step;
             return (
               <Bid
-                key={step}
+                key={index}
                 amount={amount}
                 step={step}
                 off={busy || !settled || leading || amount > cash}
