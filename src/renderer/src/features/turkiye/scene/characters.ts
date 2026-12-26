@@ -256,6 +256,44 @@ const CHARACTERS: Record<CharacterId, (kit: Kit, color: string) => void> = {
     kit.add(ellipsoid(0.105, 0.05, 0.04), dark, { y: 0.6, z: 0.095 });
     kit.box(0.03, 0.012, 0.16, box, { y: 0.737, z: -0.11 });
   },
+
+  // The dragon: a chunky black toy with folded wings, a long tail and green eyes, on the seat's colour.
+  ejderha(kit) {
+    const [hide, soft, wing, eye, glow] = ["#1c1f26", "#2a2f3a", "#14171c", "#9be564", "#59b7ff"];
+    // Four stubby legs and paws on the base.
+    for (const z of [0.085, -0.075]) {
+      for (const side of [-1, 1]) {
+        kit.cylinder(0.04, 0.052, 0.1, hide, { x: side * 0.1, y: 0.05, z }, 12);
+        kit.add(ellipsoid(0.062, 0.03, 0.078), hide, { x: side * 0.1, y: 0.066, z: z + 0.022 });
+      }
+    }
+    // Body and soft belly.
+    kit.add(ellipsoid(0.155, 0.135, 0.235), hide, { y: 0.205, z: -0.025 });
+    kit.add(ellipsoid(0.105, 0.09, 0.17), soft, { y: 0.175, z: 0.035 });
+    // Tail sweeping back and up, with its fin and a glow.
+    kit.cone(0.062, 0.32, hide, { y: 0.175, z: -0.2, rx: -Math.PI / 2 + 0.28 }, 14);
+    kit.add(ellipsoid(0.075, 0.085, 0.022), hide, { y: 0.33, z: -0.5, rx: -0.3 });
+    kit.add(ellipsoid(0.035, 0.045, 0.014), glow, { y: 0.33, z: -0.475, rx: -0.3 });
+    // Folded wings and ears behind the shoulders.
+    for (const side of [-1, 1]) {
+      kit.add(ellipsoid(0.04, 0.17, 0.13), wing, { x: side * 0.16, y: 0.42, z: -0.11, rz: side * -0.45, rx: -0.3 });
+      kit.cone(0.035, 0.16, hide, { x: side * 0.1, y: 0.44, z: 0.045, rx: -0.25, rz: side * -0.38 }, 10);
+    }
+    // Big head, snout, bright eyes and a small brow mark.
+    kit.add(ellipsoid(0.16, 0.135, 0.16), hide, { y: 0.385, z: 0.135 });
+    kit.add(ellipsoid(0.105, 0.082, 0.105), hide, { y: 0.345, z: 0.255 });
+    kit.add(ellipsoid(0.03, 0.05, 0.016), glow, { y: 0.47, z: 0.175, rx: -0.5 });
+    for (const side of [-1, 1]) {
+      kit.ball(0.04, eye, { x: side * 0.08, y: 0.403, z: 0.232 });
+      kit.add(ellipsoid(0.014, 0.036, 0.014), INK, { x: side * 0.08, y: 0.403, z: 0.267 });
+      kit.add(ellipsoid(0.05, 0.035, 0.06), soft, { x: side * 0.16, y: 0.36, z: 0.11 });
+      kit.ball(0.012, INK, { x: side * 0.035, y: 0.36, z: 0.345 });
+    }
+    // A few spines down the back of the neck.
+    for (const [y, z] of [[0.32, 0.02], [0.3, -0.07], [0.275, -0.15]] as const) {
+      kit.cone(0.028, 0.075, wing, { y, z, rx: -0.45 }, 8);
+    }
+  },
 };
 
 export const PAWN_BASE = 0.215;

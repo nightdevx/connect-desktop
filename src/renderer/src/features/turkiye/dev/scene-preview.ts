@@ -7,7 +7,7 @@
 // puts everybody on that square; "cover" is what the panel and the dock take.
 // "figures" puts simple stand-ins on the board in place of the real players;
 // they write down which clip runs.
-// "city" and "tile" both go to a tile; view=pawns lines all six up on Yola Çık;
+// "city" and "tile" both go to a tile; view=pawns lines all eight up on Yola Çık;
 // view=menu is the picture behind the start screen;
 // view=map goes close to the landscape: &x=0&z=0&dist=18&el=0.75&az=0.
 // window.sahne has the scene, the events and check(), which returns what is wrong.
@@ -158,7 +158,7 @@ const open = (): TurkiyeStage => {
   }, params.has("figures") ? loadStandIns : undefined);
   if (params.get("view") === "menu") {
     // As the start screen does it: no board yet, and its panel on the left.
-    stage.seat([...TURKIYE_PAWNS.keys()], -1);
+    stage.seat([...TURKIYE_PAWNS.keys()]);
     stage.cover(-0.42 * window.innerWidth, 0);
     return stage;
   }
@@ -190,7 +190,7 @@ const open = (): TurkiyeStage => {
       };
     });
   }
-  stage.seat(cast ?? [...Array(seats).keys()], Number(params.get("mine") ?? -1));
+  stage.seat(cast ?? [...Array(seats).keys()]);
   stage.setBoard({ ...board, events: [event("turn", { seat: 0 })] });
   return stage;
 };

@@ -141,7 +141,7 @@ const mountScene = (canvas: HTMLCanvasElement): (() => void) => {
     onDeck: () => draw?.(),
     onLost: () => undefined,
   });
-  scene.seat(board.seats.map(({ pawn }) => pawn), -1);
+  scene.seat(board.seats.map(({ pawn }) => pawn));
   scene.setBoard(board);
   scene.cover(...covered);
   scene.setActive(true);

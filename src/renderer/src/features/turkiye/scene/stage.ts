@@ -29,7 +29,7 @@ import { BoardView, canvasTexture, sharedMaterials, type Shared } from "./board"
 import { CameraRig, MENU_TURN, START_TURN } from "./camera";
 import { Director } from "./director";
 import { DoublesView } from "./doubles";
-import { loadFigures, loadOwnFigure } from "./figures";
+import { loadFigures } from "./figures";
 import type { LoadFigures } from "./figures/types";
 import { LandmarksView } from "./landmarks";
 import { TILE_COUNT, TILE_TOP, tileRect } from "./layout";
@@ -166,13 +166,12 @@ export class TurkiyeStage implements TurkiyeScene {
   /** The board does not wait for them; should they fail, simple pawns stand in. */
   private async bringFigures(load: LoadFigures): Promise<void> {
     try {
-      const [figures, own] = await Promise.all([load(), loadOwnFigure()]);
+      const figures = await load();
       if (this.disposed) {
         figures.forEach((figure) => figure.dispose());
-        own?.dispose();
         return;
       }
-      this.pawns.adopt(figures, own);
+      this.pawns.adopt(figures);
     } catch (error) {
       console.error("Türkiye Turu: figures not loaded", asText(error));
     }
@@ -180,9 +179,9 @@ export class TurkiyeStage implements TurkiyeScene {
     this.changed();
   }
 
-  public seat(pawns: readonly number[], mine: number): void {
-    void this.board.seat(pawns, mine).then(() => this.look());
-    const fresh = this.pawns.fill(pawns, mine);
+  public seat(pawns: readonly number[]): void {
+    void this.board.seat(pawns).then(() => this.look());
+    const fresh = this.pawns.fill(pawns);
     if (this.picking && fresh.includes(0) && !this.options.reducedMotion) {
       void this.timeline.run(360, this.pawns.enter(0));
     }

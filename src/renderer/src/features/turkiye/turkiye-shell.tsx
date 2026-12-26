@@ -20,7 +20,7 @@ import type { SceneFocus, SceneQuality, TurkiyePanelProps, TurkiyeScene } from "
 import { gameShown, onGameShownChange, takeIn, takeOut, useGameKeys, useGameWindow } from "./game-window";
 import { HowTo } from "./hud/how-to";
 import { Confirm } from "./hud/parts";
-import { OWN_PAWN, SeatPawns, useOwnFigure } from "./hud/seat-pawns";
+import { SeatPawns } from "./hud/seat-pawns";
 import { TurkiyeHud } from "./hud/turkiye-hud";
 import { TurkiyeLobby } from "./lobby/turkiye-lobby";
 import { TurkiyePick } from "./lobby/turkiye-pick";
@@ -198,7 +198,6 @@ export function TurkiyeShell({
   };
 
   // --- the characters --------------------------------------------------------
-  const ownFigure = useOwnFigure();
   // One this version does not know plays as the first.
   // The board of a table that is only watched comes a moment after the table.
   const pawnKey =
@@ -216,16 +215,14 @@ export function TurkiyeShell({
   const [changing, setChanging] = useState(false);
   const choosing = waiting && mySeat >= 0 && (!dressed || changing);
   const [browsed, setBrowsed] = useCarried<{ tableId: string; pawn: number } | null>("browsed", null);
-  const shown = browsed?.tableId === tableId ? browsed.pawn : ownFigure.on ? OWN_PAWN : held;
+  const shown = browsed?.tableId === tableId ? browsed.pawn : held;
   /** On the character screen the figure being looked at stands there alone. */
   const onStage = useMemo(
-    () => (!tableId ? CAST : choosing ? [shown === OWN_PAWN ? held : shown] : pawns),
-    [tableId, choosing, shown, held, pawns],
+    () => (!tableId ? CAST : choosing ? [shown] : pawns),
+    [tableId, choosing, shown, pawns],
   );
-  const ownAt = choosing ? (shown === OWN_PAWN ? 0 : -1) : ownFigure.on ? mySeat : -1;
   const show = (pawn: number): void => {
     setBrowsed({ tableId, pawn });
-    ownFigure.choose(pawn === OWN_PAWN);
   };
   const change = (on: boolean): void => {
     if (!on) setTurkiyeDressed(tableId);
@@ -383,12 +380,12 @@ export function TurkiyeShell({
   // A new scene knows nothing yet; before the start, players come and go.
   useEffect(() => {
     onScene((current) => {
-      current.seat(onStage, ownAt);
+      current.seat(onStage);
       current.setBoard(placed.current ?? FRESH);
       current.cover(...covered.current);
       current.highlight(outlined.current);
     });
-  }, [scene, onStage, ownAt, onScene]);
+  }, [scene, onStage, onScene]);
 
   // Behind the start screen and in the lobby everybody lines up on the first
   // corner, right of the panel; the figure being chosen stands there alone, over
@@ -634,13 +631,12 @@ export function TurkiyeShell({
         }}
       />
 
-      <SeatPawns value={{ pawns, own: ownFigure.on ? mySeat : -1 }}>
+      <SeatPawns value={{ pawns }}>
         {table && choosing ? (
           <TurkiyePick
             table={table}
             mySeat={mySeat}
             pawns={pawns}
-            own={ownFigure.here}
             shown={shown}
             busy={busy}
             onShow={show}

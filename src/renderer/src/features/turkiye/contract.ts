@@ -42,9 +42,8 @@ export interface TurkiyeSceneOptions {
 /** The scene knows nothing of React, the socket or the rules. */
 export interface TurkiyeScene {
   /** Puts the pawn of every seat on the board (indexes into TURKIYE_PAWNS) and
-   *  gives what that seat owns its colour. The viewer's own figure, if they have
-   *  one, stands in at `mine`; -1 for nowhere. */
-  seat(pawns: readonly number[], mine: number): void;
+   *  gives what that seat owns its colour. */
+  seat(pawns: readonly number[]): void;
   /** Puts every piece where `board` says, at once. */
   setBoard(board: TurkiyeBoard): void;
   /** Animates one event and resolves when the next may start. Kinds with
@@ -109,9 +108,7 @@ export interface TurkiyePickProps {
   mySeat: number;
   /** The pawn every seat holds. */
   pawns: readonly number[];
-  /** The viewer has a figure of their own to choose. */
-  own: boolean;
-  /** Which one stands there: an index into TURKIYE_PAWNS, or OWN_PAWN. */
+  /** Which one stands there: an index into TURKIYE_PAWNS. */
   shown: number;
   busy: boolean;
   onShow: (pawn: number) => void;
