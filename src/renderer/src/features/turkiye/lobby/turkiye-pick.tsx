@@ -5,17 +5,16 @@ import type { TurkiyePickProps } from "../contract";
 import { nameOf } from "../hud/helpers";
 import { Icon } from "../hud/icons";
 import { Button, useAdoptFocus } from "../hud/parts";
-import { OWN_PAWN, pawnLook } from "../hud/seat-pawns";
+import { pawnLook } from "../hud/seat-pawns";
 
 const PAWNS = [...TURKIYE_PAWNS.keys()];
 /** Leafing past a figure does not take it. */
 const CLAIM_MS = 200;
 
 export function TurkiyePick(props: TurkiyePickProps) {
-  const { table, mySeat, pawns, own, shown, busy, onShow, onPick, onDone } = props;
-  const choices = own ? [...PAWNS, OWN_PAWN] : PAWNS;
-  const lookOf = (pawn: number) =>
-    pawn === OWN_PAWN ? pawnLook(pawns[mySeat] ?? 0, true) : pawnLook(pawn);
+  const { table, mySeat, pawns, shown, busy, onShow, onPick, onDone } = props;
+  const choices = PAWNS;
+  const lookOf = (pawn: number) => pawnLook(pawn);
   /** Who else has it, or "". */
   const takenBy = (pawn: number): string => {
     const seat = pawns.indexOf(pawn);
@@ -26,7 +25,7 @@ export function TurkiyePick(props: TurkiyePickProps) {
     const who = takenBy(pawn);
     return who ? `${lookOf(pawn).name}, ${who} seçti` : lookOf(pawn).name;
   };
-  const free = shown !== OWN_PAWN && !pawns.includes(shown);
+  const free = !pawns.includes(shown);
   const taken = takenBy(shown);
   const main = useAdoptFocus<HTMLButtonElement>(shown);
 

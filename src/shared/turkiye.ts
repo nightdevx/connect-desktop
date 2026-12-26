@@ -266,6 +266,7 @@ export const TURKIYE_PAWNS = [
   { id: "emlakci", name: "Emlakçı", color: "#0d8f83" },
   { id: "mudur", name: "Genel müdür", color: "#3a4250" },
   { id: "kurye", name: "Kurye", color: "#4caf2f" },
+  { id: "ejderha", name: "Ejderha", color: "#cf4b97" },
 ] as const;
 
 /** The two sides of a game with teams. A colour always means a pawn and what it

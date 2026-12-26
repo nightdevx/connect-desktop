@@ -184,9 +184,9 @@ export class BoardView {
   }
 
   /** Whose portrait is on the coins; resolves when the pictures are there. */
-  public async seat(pawns: readonly number[], mine: number): Promise<void> {
+  public async seat(pawns: readonly number[]): Promise<void> {
     await Promise.all(pawns.map(async (pawn, seat) => {
-      const { color, portrait } = pawnLook(pawn, seat === mine);
+      const { color, portrait } = pawnLook(pawn);
       const old = this.looks[seat];
       if (old.portrait === portrait) {
         return;
