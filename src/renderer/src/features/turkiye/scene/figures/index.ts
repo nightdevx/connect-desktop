@@ -47,6 +47,7 @@ const FADE = 0.18;
 /** The part of each clip that says most when nothing moves. */
 const STILL: Record<FigureClip, number> = {
   idle: 0, walk: 0, wave: 0.5, throw: 0.3, cheer: 0.45, sad: 0.5, stuck: 0.25, fly: 0.5, win: 0.4, lose: 1,
+  takeoff: 0.7, land: 0.3,
 };
 
 class Player implements Figure {
@@ -63,9 +64,17 @@ class Player implements Figure {
    *  much it is turned back so that the stand keeps the people's size. */
   private stand: Object3D | null = null;
   private readonly standSize: number;
+  /** Where in the world the stand stays while the figure is away from it. */
+  private left: Vector3 | null = null;
+  public readonly wings?: Figure["wings"];
 
   public constructor(private readonly model: GLTF, private readonly seat: number) {
     const { id } = TURKIYE_PAWNS[seat]!;
+    const drawn = (clip: FigureClip): number | undefined => model.animations.find(({ name }) => name === clip)?.duration;
+    const [takeoff, beat, land] = [drawn("takeoff"), drawn("fly"), drawn("land")];
+    if (takeoff !== undefined && beat !== undefined && land !== undefined) {
+      this.wings = { takeoff, beat, land };
+    }
     this.object = model.scene;
     this.object.scale.setScalar(FIGURE_SCALE * SIZES[id]);
     this.standSize = PERSON / SIZES[id];
@@ -77,14 +86,38 @@ class Player implements Figure {
       }
       if (part instanceof SkinnedMesh && part.material.name === "taban") {
         this.stand = part.skeleton.bones.find((bone) => bone.name === "base") ?? null;
+        // It may stand far from the figure, outside the sphere above.
+        part.frustumCulled = false;
       }
     });
     this.keepStand();
   }
 
-  /** After the clip has posed the bones: the stand stays with the people. */
+  /** After the clip has posed the bones: the stand stays with the people, flat,
+   *  and where it was left. Its bone hangs unturned and unmoved under the model,
+   *  so it only turns and goes back. */
   private keepStand(): void {
-    this.stand?.scale.setScalar(this.standSize);
+    const { stand, left } = this;
+    if (stand === null) {
+      return;
+    }
+    stand.scale.setScalar(this.standSize);
+    stand.rotation.set(0, 0, -this.object.rotation.z);
+    stand.position.set(0, 0, 0);
+    if (left !== null) {
+      this.object.updateWorldMatrix(true, false);
+      this.object.worldToLocal(stand.position.copy(left));
+    }
+  }
+
+  public lean(angle: number): void {
+    this.object.rotation.z = angle;
+    this.keepStand();
+  }
+
+  public leave(at: Vector3 | null): void {
+    this.left = at;
+    this.keepStand();
   }
 
   public play(clip: FigureClip, options?: { loop?: boolean }): Promise<void> {

@@ -26,6 +26,7 @@ import {
   streamPreviewPutSchema,
   lobbyEmoteSchema,
   minigameActionSchema,
+  minigameSoarSchema,
   minigameLeaderboardSchema,
   minigameScoreSchema,
   emoteUploadSchema,
@@ -413,6 +414,18 @@ export function registerLobbyHandlers(): void {
       const body = minigameActionSchema.parse(payload);
       const result = await withAccessToken((accessToken) => {
         return backendClient.minigame.play(accessToken, body);
+      });
+      return ok(result);
+    } catch (error) {
+      return fail(error);
+    }
+  });
+
+  handle("desktop:minigame-soar", async (_event, payload: unknown) => {
+    try {
+      const body = minigameSoarSchema.parse(payload);
+      const result = await withAccessToken((accessToken) => {
+        return backendClient.minigame.soar(accessToken, body);
       });
       return ok(result);
     } catch (error) {

@@ -145,7 +145,7 @@ const main = async () => {
   }
   // Frames the renderer handles but the unions declare loosely, and the ones
   // the backend emits for calls and friends.
-  for (const type of ["lobby-emote", "music-state", "watch-state", "minigame-table"]) {
+  for (const type of ["lobby-emote", "music-state", "watch-state", "minigame-table", "minigame-soar"]) {
     assert.equal(streamOfFrame(type), "lobby", type);
   }
   for (const type of ["incoming-call", "call-accepted", "call-rejected", "call-cancelled", "friend-request", "friend-accepted", "friend-removed"]) {

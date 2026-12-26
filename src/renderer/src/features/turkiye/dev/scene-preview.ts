@@ -79,6 +79,8 @@ const CLIPS: Record<FigureClip, { color: string; seconds: number; loop: boolean 
   fly: { color: "#35b3c4", seconds: 0.8, loop: true },
   win: { color: "#ffc933", seconds: 1, loop: true },
   lose: { color: "#22303a", seconds: 1.9, loop: false },
+  takeoff: { color: "#35b3c4", seconds: 1.3, loop: false },
+  land: { color: "#35b3c4", seconds: 1.2, loop: false },
 };
 const clips: string[] = [];
 let alive = 0;
@@ -249,6 +251,13 @@ async function double(row: number): Promise<void> {
 }
 
 Object.assign(window, { sahne: { stage, open, event, clicks, clips, alive: () => alive, check, double } });
+
+// F: the figure of the first seat takes off or comes home; in the air it follows the pressed pointer.
+window.addEventListener("keydown", (event) => {
+  if (event.code === "KeyF" && !event.repeat) {
+    stage.soar(0);
+  }
+});
 
 const play = params.get("play");
 const ROWS: Record<string, number> = { double: 1, second: 2, triple: 3 };

@@ -579,3 +579,12 @@ export interface MinigameLeaderboard {
 
 /** Best score per game id. A game never played is simply absent. */
 export type MinigameScoreMap = Record<string, number>;
+
+/** A figure's free flight at a game table: `on` = airborne, `x`/`z` = where it heads (absent = hover). */
+export interface MinigameSoar {
+  tableId: string;
+  seat: number;
+  on: boolean;
+  x?: number;
+  z?: number;
+}

@@ -219,7 +219,7 @@ jobs:
           if-no-files-found: error
 
   # Same trigger as the Windows job and run beside it. It never holds up a
-  # release: publish-release waits for it but does not need it to succeed.
+  # release: publish-release does not wait for it, publish-macos adds its files.
   release-macos:
     needs: detect-version
     if: github.event_name == 'workflow_dispatch' || needs.detect-version.outputs.version_changed == 'true'
@@ -295,12 +295,10 @@ jobs:
             release/latest-mac.yml
           if-no-files-found: error
 
+  # Public as soon as Windows is built. Never add release-macos to its needs.
+  # release-windows carries the version-changed condition.
   publish-release:
-    needs: [detect-version, release-windows, release-macos]
-    # Windows decides: a failed macOS job only leaves its files out of the
-    # release. !cancelled() rather than always(): a run stopped by hand still
-    # publishes nothing. release-windows carries the version-changed condition.
-    if: ${{ !cancelled() && needs.release-windows.result == 'success' }}
+    needs: [detect-version, release-windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -314,15 +312,6 @@ jobs:
           name: windows-artifacts
           path: release
 
-      - name: Download macOS artifacts
-        if: needs.release-macos.result == 'success'
-        uses: actions/download-artifact@v4
-        with:
-          name: macos-artifacts
-          path: release
-
-      # The macOS patterns match nothing when that job failed, which the action
-      # only warns about (fail_on_unmatched_files is off).
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
@@ -338,8 +327,30 @@ jobs:
             release/Connect-Setup-*.exe
             release/Connect-Setup-*.exe.blockmap
             release/latest.yml
-            release/Connect-*-mac.dmg
-            release/Connect-*-mac.dmg.blockmap
-            release/Connect-*-mac.zip
-            release/Connect-*-mac.zip.blockmap
-            release/latest-mac.yml
+
+  # Adds the macOS files to the release that is already public. Needs
+  # publish-release so it never runs first: a release without latest.yml would
+  # break the Windows update check. A failed macOS build is retried with
+  # "Re-run failed jobs", which leaves the Windows release alone.
+  publish-macos:
+    needs: [detect-version, release-macos, publish-release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-artifacts
+          path: release
+
+      # latest-mac.yml last: a Mac is never told of a version whose dmg is not
+      # there yet.
+      - name: Add macOS files to the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.detect-version.outputs.tag }}
+        run: |
+          gh release upload "$TAG" release/Connect-*-mac.* --clobber
+          gh release upload "$TAG" release/latest-mac.yml --clobber

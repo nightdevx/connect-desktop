@@ -40,6 +40,20 @@ export const RELEASE_HIGHLIGHT_LABELS: Record<ReleaseHighlightKind, string> = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.5.3",
+    date: "2026-12-27",
+    highlights: [
+      {
+        kind: "new",
+        text: "Türkiye Turu'nda ejderha yenilendi: yakına yürüyor, uzağa kanat çırpıp uçarak gidiyor.",
+      },
+      {
+        kind: "new",
+        text: "Ejderhayla oynuyorsan sıra sende değilken F'ye basıp havalan, fareyi basılı tutup gezdir. İflas etsen de uçabilirsin, masadaki herkes görür.",
+      },
+    ],
+  },
+  {
     version: "0.5.2",
     date: "2026-12-26",
     highlights: [

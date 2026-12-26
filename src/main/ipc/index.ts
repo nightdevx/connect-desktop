@@ -148,6 +148,7 @@ const IPC_INVOKE_CHANNELS = [
   "desktop:lobbies-emote",
   "desktop:minigame-list",
   "desktop:minigame-play",
+  "desktop:minigame-soar",
   "desktop:minigame-scores",
   "desktop:minigame-score-submit",
   "desktop:minigame-leaderboard",

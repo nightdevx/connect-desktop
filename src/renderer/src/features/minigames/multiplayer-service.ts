@@ -108,6 +108,15 @@ export const multiplayerService = {
 
   unwatch: (): Promise<TableResult> => play({ action: "unwatch" }),
 
+  /**
+   * A figure's free flight at a Türkiye table, for the others there. Lossy on
+   * purpose: no table comes back and nothing is retried, the next one corrects it.
+   */
+  soar: (flight: { tableId: string; on: boolean; x?: number; z?: number }): Promise<unknown> =>
+    typeof window.desktopApi.soarMinigame === "function"
+      ? window.desktopApi.soarMinigame(flight)
+      : Promise.resolve(),
+
   /** Pushes from the lobby socket. Returns an unsubscribe. */
   onLobbyStreamEvent: (
     listener: (event: LobbyStreamEvent) => void,
