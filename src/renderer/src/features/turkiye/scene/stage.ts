@@ -272,7 +272,7 @@ export class TurkiyeStage implements TurkiyeScene {
       this.changed();
     }
     if (menu || target.kind === "overview" || target.kind === "top" || target.kind === "start" || target.kind === "pick") {
-      this.rig.rested(target.kind);
+      this.rig.rested(target.kind, target.kind === "overview" && target.glance === true);
       this.openOnMenu();
     } else if (target.kind === "follow") {
       const at = this.pawns.position(target.seat);

@@ -771,6 +771,18 @@ const main = async () => {
       const top = settle();
       rig.back();
       assert.deepEqual(settle(), top, "a glance takes back the view that was chosen after it");
+      // A trade shows the whole board and gives the view back, with a card open before it or not.
+      for (const card of [false, true]) {
+        before["one's own pawn"]();
+        const was = settle();
+        if (card) glance(-5, 3);
+        rig.rested("overview", true);
+        const whole = settle();
+        rig.back();
+        assert.deepEqual(settle(), was, "the view from before a trade does not come back");
+        rig.rested("overview");
+        assert.deepEqual(settle(), whole, "a trade does not show the whole board");
+      }
     }
 
     // --- the character screen: the whole figure, between the buttons and the faces

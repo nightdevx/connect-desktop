@@ -224,9 +224,9 @@ export class CameraRig {
     return { ...view, aside: this.aside };
   }
 
-  public rested(kind: Fitted): void {
-    this.held = null;
-    this.before = null;
+  /** One of the views that fit the window; a glance remembers the one it leaves for `back`. */
+  public rested(kind: Fitted, glance = false): void {
+    this.leave(glance);
     this.fitted = kind;
     this.slid = false;
     this.rest = this.view(kind);
@@ -236,14 +236,18 @@ export class CameraRig {
 
   /** Close to one point; a glance remembers the view it leaves for `back`. */
   public look(at: Vector3, dist: number, el: number, az: number, glance = false): void {
-    // One glance after another goes back to what was there before the first.
-    this.before = glance ? (this.before ?? { rest: this.rest, fitted: this.fitted, slid: this.slid }) : null;
-    this.held = null;
+    this.leave(glance);
     this.fitted = null;
     this.slid = false;
     this.rest = { x: at.x, y: at.y, z: at.z, dist: Math.min(dist, this.far), az, el, aside: this.aside };
     this.detour = null;
     this.settle();
+  }
+
+  /** One glance after another goes back to what was there before the first. */
+  private leave(glance: boolean): void {
+    this.before = glance ? (this.before ?? { rest: this.rest, fitted: this.fitted, slid: this.slid }) : null;
+    this.held = null;
   }
 
   public back(): void {

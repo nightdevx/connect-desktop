@@ -10,11 +10,12 @@ import {
   MenuOutlined,
 } from "@ant-design/icons";
 import { isTableFinished } from "@shared/minigames";
-import { TURKIYE_PAWNS, turkiyeMove, type TurkiyeBoard, type TurkiyeDeck } from "@shared/turkiye";
+import { TURKIYE_PAWNS, type TurkiyeBoard, type TurkiyeDeck } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import { closeTurkiye, setTurkiyeDressed, takeTurkiyeJoin, useTurkiyeView } from "@/store/turkiye-view";
 import { useUiStore } from "@/store/ui-store";
 import { asText } from "./as-text";
+import { useCarried } from "./carried";
 import type { SceneFocus, SceneQuality, TurkiyePanelProps, TurkiyeScene } from "./contract";
 import { gameShown, onGameShownChange, takeIn, takeOut, useGameKeys, useGameWindow } from "./game-window";
 import { HowTo } from "./hud/how-to";
@@ -44,8 +45,6 @@ export interface TurkiyeVoice {
 const QUALITY_KEY = "ct.turkiye.quality";
 const ERROR_MS = 6000;
 const WHOLE_BOARD: { look: TurkiyeLook | null; aside: boolean } = { look: "overview", aside: false };
-/** While the view is locked to whoever plays, nothing else moves it. */
-const STAY = (): void => undefined;
 /** Between a panel on the left and the line of figures: a raised arm needs it. */
 const AIR = 24;
 /** Pointer travel, in CSS pixels, with which the scene turns the board. */
@@ -216,7 +215,7 @@ export function TurkiyeShell({
   /** Back on the character screen from the lobby. */
   const [changing, setChanging] = useState(false);
   const choosing = waiting && mySeat >= 0 && (!dressed || changing);
-  const [browsed, setBrowsed] = useState<{ tableId: string; pawn: number } | null>(null);
+  const [browsed, setBrowsed] = useCarried<{ tableId: string; pawn: number } | null>("browsed", null);
   const shown = browsed?.tableId === tableId ? browsed.pawn : ownFigure.on ? OWN_PAWN : held;
   /** On the character screen the figure being looked at stands there alone. */
   const onStage = useMemo(
@@ -424,20 +423,23 @@ export function TurkiyeShell({
   useEffect(() => {
     onScene((current) => current.invite(invited));
   }, [scene, invited, onScene]);
-  useEffect(() => {
-    deckDraw.current = invited !== null && !busy ? () => act(turkiyeMove.draw()) : null;
-  }, [invited, busy, act]);
+  const onDeck = useCallback((draw: (() => void) | null): void => {
+    deckDraw.current = draw;
+  }, []);
 
   /** The view that is on; a game begins with the whole board. `aside`: the camera
    *  glances at a place or a player and comes back to it. */
-  const [turned, setTurned] = useState<{ tableId: string; look: TurkiyeLook | null; aside: boolean } | null>(null);
+  const [turned, setTurned] = useCarried<{ tableId: string; look: TurkiyeLook | null; aside: boolean } | null>(
+    "view",
+    null,
+  );
   const { look, aside } = turned?.tableId === tableId ? turned : WHOLE_BOARD;
   // So does the next one at this table; only the lock stays.
-  if (corner && turned && turned.look !== "follow") setTurned(null);
+  if (waiting && turned && turned.look !== "follow") setTurned(null);
   const focus = useCallback(
     (target: SceneFocus) => {
       const next =
-        target.kind === "overview" || target.kind === "top" || (target.kind === "seat" && !target.glance)
+        target.kind === "top" || ((target.kind === "overview" || target.kind === "seat") && !target.glance)
           ? target.kind
           : null;
       setTurned((now) => {
@@ -448,12 +450,34 @@ export function TurkiyeShell({
       });
       onScene((current) => current.focus(target));
     },
-    [tableId, onScene],
+    [tableId, onScene, setTurned],
   );
-  // Everybody trades with the whole map before them.
+  /** What the screens over the scene ask of the camera; the lock is not opened by
+   *  it. Always the same function: with a new one they would ask once more. */
+  const lookRef = useRef(look);
+  useLayoutEffect(() => {
+    lookRef.current = look;
+  }, [look]);
+  const glance = useCallback(
+    (target: SceneFocus): void => {
+      if (lookRef.current !== "follow") focus(target);
+    },
+    [focus],
+  );
+  // The scene shows the whole board when it is new or comes from another corner,
+  // and there is no going back to a view turned by hand.
+  const showLook = useEffectEvent(() => {
+    if (look === "top" || look === null) focus({ kind: look ?? "overview" });
+  });
+  useEffect(() => {
+    if (scene && !corner) showLook();
+  }, [scene, corner]);
+  // Everybody trades with the whole map before them; after it the HUD asks for
+  // the view from before.
   const trading = board?.phase === "trade";
   const showMap = useEffectEvent(() => {
-    if (look !== "follow") focus({ kind: look === "top" ? "top" : "overview" });
+    if (look === "follow") return;
+    focus(look === "overview" || look === "top" ? { kind: "back" } : { kind: "overview", glance: true });
   });
   useEffect(() => {
     if (trading) showMap();
@@ -467,8 +491,9 @@ export function TurkiyeShell({
   // "Piyonum" stays with the pawn after a move.
   const myTile = settled ? (board.seats[mySeat]?.pos ?? -1) : -1;
   useEffect(() => {
-    if (look === "seat" && !aside && myTile >= 0) onScene((current) => current.focus({ kind: "seat", seat: mySeat }));
-  }, [look, aside, myTile, mySeat, onScene]);
+    if (look !== "seat" || aside || trading || myTile < 0) return;
+    onScene((current) => current.focus({ kind: "seat", seat: mySeat }));
+  }, [scene, look, aside, trading, myTile, mySeat, onScene]);
   const viewRef = useRef<HTMLDivElement>(null);
   const closeMenu = useCallback((): void => {
     setMenu(false);
@@ -643,7 +668,8 @@ export function TurkiyeShell({
               {...panel}
               reveal={reveal}
               onRevealDone={revealDone}
-              focus={look === "follow" ? STAY : focus}
+              focus={glance}
+              onDeck={onDeck}
               cover={cover}
               highlight={highlight}
               rules={rules}

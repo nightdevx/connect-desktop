@@ -8,7 +8,8 @@ import type { TurkiyeBoard, TurkiyeDeck, TurkiyeEvent, TurkiyeMode } from "@shar
 export type SceneQuality = "auto" | "high" | "low";
 
 export type SceneFocus =
-  | { kind: "overview" }
+  /** `glance`: only for as long as a trade lasts. */
+  | { kind: "overview"; glance?: boolean }
   /** The picture behind the start screen: the board from low down, the players
    *  on the first corner, the camera drifting slowly. The menu lies on the left. */
   | { kind: "menu" }

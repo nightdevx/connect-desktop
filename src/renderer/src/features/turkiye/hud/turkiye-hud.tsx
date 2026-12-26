@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { turkiyeMove } from "@shared/turkiye";
 import type { TurkiyeHudProps } from "../contract";
 import { useGameWindow } from "../game-window";
 import { TradeTable, TradeWatch } from "../trade/trade-table";
@@ -27,13 +28,15 @@ interface Props extends TurkiyeHudProps {
   cover: (right: number, bottom: number, top?: number) => void;
   /** Outlines places on the board. */
   highlight: (tiles: number[]) => void;
+  /** What a click on the deck on the board does; null while there is nothing to draw. */
+  onDeck: (draw: (() => void) | null) => void;
   /** The rules are open, in the place of the side panels. */
   rules: boolean;
 }
 
 export function TurkiyeHud(props: Props) {
   const { table, board, mySeat, busy, act, selectedTile, selectTile } = props;
-  const { reveal, onRevealDone, focus, cover, highlight, rules } = props;
+  const { reveal, onRevealDone, focus, cover, highlight, onDeck, rules } = props;
   // A card being read counts as an animation still running.
   const settled = props.settled && reveal === null;
   const [openSeat, setOpenSeat] = useState<number | null>(null);
@@ -89,6 +92,13 @@ export function TurkiyeHud(props: Props) {
     selectTile(null);
     act(move);
   };
+  // The deck on the board is the button in the dock once more.
+  const draws = settled && !busy && phase === "draw" && mySeat >= 0 && table.turn === mySeat;
+  const draw = useEffectEvent(() => goOn(turkiyeMove.draw()));
+  useEffect(() => {
+    onDeck(draws ? () => draw() : null);
+    return () => onDeck(null);
+  }, [draws, onDeck]);
   /** From a hand into the trays: its card opens beside them. */
   const pickTile = (tile: number) => {
     selectTile(tile);

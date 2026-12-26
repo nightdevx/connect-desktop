@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { closeTurkiye, useTurkiyeView } from "@/store/turkiye-view";
+import { dropCarried } from "./carried";
 import { GameWindowProvider, type GameWindow } from "./game-window";
 import type { TurkiyeVoice } from "./turkiye-shell";
 
@@ -19,6 +20,7 @@ export function TurkiyeHost({
   // Signing out takes the window with it.
   useEffect(() => closeTurkiye, []);
   useEffect(() => () => own?.close(), [own]);
+  useEffect(() => (open ? dropCarried : undefined), [open]);
 
   if (!open) return null;
   const shell = (
