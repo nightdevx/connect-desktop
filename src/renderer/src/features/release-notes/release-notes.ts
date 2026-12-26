@@ -40,6 +40,20 @@ export const RELEASE_HIGHLIGHT_LABELS: Record<ReleaseHighlightKind, string> = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.5.2",
+    date: "2026-12-26",
+    highlights: [
+      {
+        kind: "new",
+        text: "Türkiye Turu artık sesli: zar, piyon, para ve kart sesleri var, sıra sana gelince de haber veriyor.",
+      },
+      {
+        kind: "new",
+        text: "Oyunun sesini Menü'den kısıp açabilir, üstteki hoparlör düğmesiyle kapatabilirsin.",
+      },
+    ],
+  },
+  {
     version: "0.5.1",
     date: "2026-12-26",
     highlights: [
