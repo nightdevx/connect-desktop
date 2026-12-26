@@ -1,10 +1,17 @@
 import { ExportOutlined } from "@ant-design/icons";
-import { isMyTurkiyeTurn, useMultiplayerTables } from "@/features/minigames";
+import { isMyTurkiyeTurn, useGameActivityByUser, useMultiplayerTables } from "@/features/minigames";
 import { closeTurkiye, hideTurkiye, openTurkiye, useTurkiyeView } from "@/store/turkiye-view";
 
 /** The switch in the title bar between the app and the game, there while there
  *  is a game to switch to. */
 export function TurkiyeTabs({ currentUserId }: { currentUserId: string }) {
+  const open = useTurkiyeView(({ place }) => place !== "closed");
+  const atTable = useGameActivityByUser().get(currentUserId)?.game === "turkiye";
+  // The full list of tables is read only for whoever has a game.
+  return open || atTable ? <Switch currentUserId={currentUserId} /> : null;
+}
+
+function Switch({ currentUserId }: { currentUserId: string }) {
   const place = useTurkiyeView((state) => state.place);
   const { myTable, watching, stopWatching } = useMultiplayerTables("turkiye", currentUserId);
   const mine = myTable?.game === "turkiye" ? myTable : null;
