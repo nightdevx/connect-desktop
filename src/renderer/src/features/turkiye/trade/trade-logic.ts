@@ -39,6 +39,16 @@ export function houseLocked(board: TurkiyeBoard, tile: number): boolean {
   );
 }
 
+/** The last thing between the two in this round is a trade that went through. */
+export const haveTraded = (board: TurkiyeBoard, one: number, other: number): boolean =>
+  board.events
+    .filter(
+      (event) =>
+        event.kind === "tradeOpen" ||
+        (event.kind === "trade" && [one, other].includes(event.seat) && [one, other].includes(event.other)),
+    )
+    .at(-1)?.kind === "trade";
+
 /** Still playing: neither bankrupt nor walked away. */
 export function inGame(table: MinigameTable, board: TurkiyeBoard, seat: number): boolean {
   return !!board.seats[seat] && !board.seats[seat].bankrupt && !table.players[seat]?.left;

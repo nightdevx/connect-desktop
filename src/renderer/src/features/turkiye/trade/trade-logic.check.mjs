@@ -64,6 +64,13 @@ assert.deepEqual(logic.seenFrom(mine, 0), { give: [12, 5], giveMoney: 0, want: [
 assert.equal(logic.isEmpty(logic.EMPTY_DRAFT), true);
 assert.equal(logic.isEmpty({ ...logic.EMPTY_DRAFT, wantMoney: 5 }), false);
 
+const traded = { kind: "trade", seat: 1, other: 0 };
+const after = (...events) => logic.haveTraded({ ...board, events }, 0, 1);
+assert.equal(after({ kind: "tradeOpen", seat: -1, other: -1 }, traded, { ...traded, other: 2 }), true);
+assert.equal(after(traded, { kind: "tradeOpen", seat: -1, other: -1 }), false, "that was the round before");
+assert.equal(after({ ...traded, seat: 2 }), false, "somebody else's trade");
+assert.equal(after(), false);
+
 board.seats = [seat(10, { worth: 50 }), seat(0, { bankrupt: true, worth: 0 }), seat(20, { worth: 900 })];
 assert.deepEqual(ranking({ ...table, winner: 0 }, board).map((r) => r.seat), [0, 2, 1]);
 assert.deepEqual(ranking({ ...table, winner: null }, board).map((r) => r.seat), [2, 0, 1]);

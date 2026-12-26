@@ -39,17 +39,26 @@ export function TurkiyeHud(props: Props) {
   const me = board.seats[mySeat];
   const { phase } = board;
   const trading = phase === "trade";
-  // A trade shows what somebody owns in their own corner.
-  if (trading && openSeat !== null) setOpenSeat(null);
   const trade = useTrade(props);
+  // To whoever trades, what somebody owns lies in their own corner.
+  if (trade && openSeat !== null) setOpenSeat(null);
 
   /** The place under the pointer, in a hand or in the trays: found on the map. */
   const [looked, setLooked] = useState<number | null>(null);
+  if (!trade && looked !== null) setLooked(null);
   const outlined = trade ? (looked !== null ? [looked] : [...trade.draft.give, ...trade.draft.want]).join() : "";
   useEffect(() => {
     highlight(outlined ? outlined.split(",").map(Number) : []);
   }, [outlined, highlight]);
   useEffect(() => () => highlight([]), [highlight]);
+
+  // A trade of mine went through: the open card makes way for the line that says so.
+  const traded = board.events
+    .filter(({ kind, seat, other }) => kind === "trade" && (seat === mySeat || other === mySeat))
+    .at(-1)?.id;
+  useEffect(() => {
+    if (traded !== undefined) selectTile(null);
+  }, [traded, selectTile]);
 
   // My own list is there to raise money with; what I own lies on the table.
   if (openSeat === mySeat && phase !== "buy" && phase !== "debt") setOpenSeat(null);
@@ -159,7 +168,16 @@ export function TurkiyeHud(props: Props) {
     <div className="ttr-hand" data-side={side}>
       <p title={table.players[seat]?.username}>
         <SeatBadge seat={seat} size={22} />
-        <b>{side === "left" ? "Senin yerlerin" : nameOf(table, mySeat, seat)}</b>
+        <b>
+          {side === "right" ? (
+            nameOf(table, mySeat, seat)
+          ) : (
+            // The narrowest window has room for the first word only.
+            <>
+              Sen<span>in yerlerin</span>
+            </>
+          )}
+        </b>
       </p>
       <MyPlaces
         key={seat}

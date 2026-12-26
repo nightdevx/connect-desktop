@@ -343,7 +343,8 @@ export function TileCard(props: Props) {
             )}
           </>
         )}
-        {settled && actions.length > 0 && <div className="ttk-acts">{actions}</div>}
+        {/* What goes into an offer does not wait for somebody else's trade to play. */}
+        {(settled || trade) && actions.length > 0 && <div className="ttk-acts">{actions}</div>}
         {mine && settled && !actions.length && !moves.raise && (
           <p className="ttk-note">Ev ve ipotek işini kendi sıranda yaparsın.</p>
         )}

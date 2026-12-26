@@ -9,13 +9,23 @@ import { Button, IDLE_FOCUS, useAdoptFocus, useSecondsLeft } from "../hud/parts"
 import { inkOn, usePawnOf } from "../hud/seat-pawns";
 import { TeamMark } from "../hud/team-mark";
 import { press } from "../press";
-import { clampMoney, completions, houseLocked, inGame, offerStillPossible, regionName, sumOf } from "./trade-logic";
+import {
+  clampMoney,
+  completions,
+  haveTraded,
+  houseLocked,
+  inGame,
+  offerStillPossible,
+  regionName,
+  sumOf,
+} from "./trade-logic";
 import type { Trade } from "./use-trade";
 
 const MONEY_STEP = 50;
 /** The long idle limit is no hurry: the clock shows for the last minute only. */
 const HURRY = 60;
-/** An offer that has just come, or was changed, cannot be taken before it was seen. */
+/** The buttons between the trays change with what lies there. Each waits until that
+ *  could be seen: a second click, or one already on its way, meant something else. */
 const SEEN_MS = 700;
 
 type Side = "give" | "want";
@@ -89,18 +99,21 @@ function Cash({ label, amount, most, onSet }: { label: string; amount: number; m
 export function TradeTable(props: Props) {
   const { table, board, mySeat, settled, busy, act, trade, onOpen, onLook } = props;
   const { others, partner, deal, draft } = trade;
-  const box = useAdoptFocus<HTMLElement>("trade", IDLE_FOCUS);
+  // An answered offer takes its buttons along, and the keyboard with them.
+  const box = useAdoptFocus<HTMLElement>(`${partner}:${deal?.id ?? 0}`, IDLE_FOCUS);
   const locked = busy || !settled;
   const name = (seat: number): string => nameOf(table, mySeat, seat);
   const lookOf = usePawnOf();
 
   const incoming = deal !== null && deal.to === mySeat;
-  const [seen, setSeen] = useState(-1);
-  const newest = incoming ? deal.id : -1;
+  const [seen, setSeen] = useState("");
+  const shown = `${partner}:${incoming ? "in" : deal ? "sent" : "own"}:${trade.dealWith(partner)?.id ?? 0}`;
   useEffect(() => {
-    const timer = window.setTimeout(() => setSeen(newest), SEEN_MS);
+    const timer = window.setTimeout(() => setSeen(shown), SEEN_MS);
     return () => window.clearTimeout(timer);
-  }, [newest]);
+  }, [shown]);
+  const unseen = seen !== shown;
+  const away = partner >= 0 && !board.seats[partner]!.online;
 
   const { clock, done } = useRound(props);
   const ready = board.seats[mySeat]!.ready;
@@ -109,7 +122,8 @@ export function TradeTable(props: Props) {
   const stateOf = (seat: number): string => {
     const open = trade.dealWith(seat);
     if (open) return open.to === mySeat ? "Teklif etti" : "Bekliyor";
-    if (!board.seats[seat]!.online) return "Koptu";
+    if (!board.seats[seat]!.online) return "Çevrimdışı";
+    if (trade.returned(seat)) return "Olmadı";
     return board.seats[seat]!.ready ? "Bitirdi" : "";
   };
 
@@ -120,8 +134,18 @@ export function TradeTable(props: Props) {
     const tiles = draft[side];
     const cash = draft[side === "give" ? "giveMoney" : "wantMoney"];
     const { color } = lookOf(giver);
-    const title = side === "give" ? "Sen verirsin" : `${name(partner)} verir`;
-    const regions = whole.filter(({ seat }) => seat === taker);
+    const [who, does] = side === "give" ? ["Sen", "verirsin"] : [name(partner), "verir"];
+    const title = `${who} ${does}`;
+    const regions = whole
+      .filter(({ seat }) => seat === taker)
+      .map(({ region }) => regionName(region))
+      .join(", ");
+    // The regions first: only a long name may be cut.
+    const note = !regions
+      ? ""
+      : taker === mySeat
+        ? `${regions} ${board.seats[mySeat]!.team ? "takımında" : "sende"} tamam`
+        : `${regions} tamam: ${name(taker)}`;
     const sum = sumOf(board, tiles, cash);
     const hint = !board.tiles.some((place, tile) => place.owner === giver && !houseLocked(board, tile))
       ? "Takas edilecek yeri yok"
@@ -137,7 +161,9 @@ export function TradeTable(props: Props) {
       >
         <h3>
           <PawnMark seat={giver} size={42} />
-          <span title={title}>{title}</span>
+          {/* A long name is cut, not what its player does. */}
+          <span title={title}>{who}</span>
+          <span>{does}</span>
           {sum > 0 && <small title="Yerlerin fiyatı ve para">{money(sum)}</small>}
         </h3>
         <div className="ttr-cards">
@@ -153,7 +179,10 @@ export function TradeTable(props: Props) {
                     badge={deal ? undefined : "out"}
                     onOpen={(id) => {
                       onOpen(id);
-                      if (!deal) trade.toggle(id);
+                      if (deal) return;
+                      // It leaves from under the pointer, which cannot say so any more.
+                      onLook(null);
+                      trade.toggle(id);
                     }}
                     onLook={onLook}
                   />
@@ -170,14 +199,8 @@ export function TradeTable(props: Props) {
             />
           )}
         </div>
-        <p className="ttr-note">
-          {regions.map(({ region }) => (
-            <span key={region} data-good={taker === mySeat || undefined}>
-              {taker === mySeat
-                ? `${regionName(region)} ${board.seats[mySeat]!.team ? "takımında" : "sende"} tamamlanır`
-                : `${name(taker)} için ${regionName(region)} tamamlanır`}
-            </span>
-          ))}
+        <p className="ttr-note" data-good={taker === mySeat || undefined} title={note || undefined}>
+          {note}
         </p>
       </section>
     );
@@ -191,7 +214,7 @@ export function TradeTable(props: Props) {
           <Button
             tone="main"
             className="ttr-go"
-            off={locked || !possible || seen !== deal.id}
+            off={locked || !possible || unseen}
             reason={possible ? "" : "Artık yapılamıyor"}
             onPress={() => {
               trade.drop();
@@ -200,10 +223,10 @@ export function TradeTable(props: Props) {
           >
             Kabul et
           </Button>
-          <Button off={!board.seats[partner]!.online} onPress={trade.rewrite}>
-            Karşı teklif
+          <Button off={away || unseen} reason={away ? "Çevrimdışı" : ""} onPress={trade.rewrite}>
+            {trade.aside ? "Yazdığına dön" : "Karşı teklif"}
           </Button>
-          <Button tone="quiet" off={locked} onPress={() => act(turkiyeMove.reject(deal.id))}>
+          <Button tone="quiet" off={locked || unseen} onPress={() => act(turkiyeMove.reject(deal.id))}>
             Reddet
           </Button>
         </>
@@ -217,7 +240,7 @@ export function TradeTable(props: Props) {
             Yanıt bekleniyor
           </p>
           <Button
-            off={locked}
+            off={locked || unseen}
             onPress={() => {
               trade.rewrite();
               act(turkiyeMove.cancel(deal.id));
@@ -229,27 +252,38 @@ export function TradeTable(props: Props) {
       );
     }
     const empty = draft.give.length + draft.want.length === 0;
+    const returned = trade.returned(partner);
+    // What became of the last offer stands where it was made.
+    const outcome = returned ? "Takas olmadı" : empty && haveTraded(board, mySeat, partner) ? "Takas yapıldı" : "";
     return (
       <>
-        {!trade.under && (
-          <span className="ttr-swap">
-            <Icon name="swap" size={26} />
-          </span>
+        {outcome ? (
+          <p role="status">
+            <b>{outcome}</b>
+            {returned && !trade.under && "İstersen değiştir"}
+          </p>
+        ) : (
+          !trade.under && (
+            <span className="ttr-swap">
+              <Icon name="swap" size={26} />
+            </span>
+          )
         )}
         <Button
           tone="main"
           className="ttr-go"
-          off={locked || empty}
+          off={locked || empty || away || unseen}
+          reason={away ? "Çevrimdışı" : ""}
           onPress={() => act(turkiyeMove.offer(partner, draft.give, draft.giveMoney, draft.want, draft.wantMoney))}
         >
           Teklifi gönder
         </Button>
         {trade.under ? (
-          <Button tone="quiet" onPress={trade.drop}>
-            {trade.under.from === mySeat ? "Gönderdiğine dön" : "Gelen teklife dön"}
+          <Button tone="quiet" off={unseen} onPress={trade.putAside}>
+            {trade.under.from === mySeat ? "Gönderdiğine dön" : "Gelen teklifi gör"}
           </Button>
         ) : (
-          <small>{empty ? "En az bir yer seç" : trade.returned ? "Kabul edilmedi, istersen değiştir" : ""}</small>
+          !returned && <small>{empty && "En az bir yer seç"}</small>
         )}
       </>
     );
@@ -259,7 +293,7 @@ export function TradeTable(props: Props) {
   return (
     <section ref={box} tabIndex={-1} className="ttr-table tth-sign" aria-label="Takas turu">
       <header className="ttr-top">
-        <h2 data-crowd={others.length > 3 || undefined}>Kiminle takas?</h2>
+        <h2>Kiminle takas?</h2>
         <div className="ttr-who" role="group" aria-label="Kiminle takas?">
           {others.map((seat) => {
             const state = stateOf(seat);
@@ -335,6 +369,11 @@ export function TradeWatch(props: TurkiyePanelProps) {
     <section className="ttr-watch tth-paper" aria-label="Takas turu">
       <header>
         <h2>Takas turu</h2>
+        {offers.length > 0 && (
+          <p>
+            Teklif <b>{offers.length}</b>
+          </p>
+        )}
         <p>
           Bitiren <b>{done}</b>
         </p>
