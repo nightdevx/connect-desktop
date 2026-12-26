@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AudioMutedOutlined,
   AudioOutlined,
@@ -26,7 +26,6 @@ import { ViewButtons, type TurkiyeLook } from "./menu/view-buttons";
 import { createPlayback, type Playback } from "./playback";
 import { press } from "./press";
 import { TurkiyeResult } from "./result/turkiye-result";
-import { TurkiyeTrade } from "./trade/turkiye-trade";
 import { useTurkiyeTable } from "./use-turkiye-table";
 import { isMyTurkiyeTurn, multiplayerService, useGameActivityByUser } from "@/features/minigames";
 import { onWindowShownChange, windowShown } from "@/features/screen-engine";
@@ -347,12 +346,22 @@ export function TurkiyeShell({
     [onScene],
   );
 
+  const outlined = useRef<number[]>([]);
+  const highlight = useCallback(
+    (tiles: number[]) => {
+      outlined.current = tiles;
+      onScene((current) => current.highlight(tiles));
+    },
+    [onScene],
+  );
+
   // A new scene knows nothing yet; before the start, players come and go.
   useEffect(() => {
     onScene((current) => {
       current.seat(onStage, ownAt);
       current.setBoard(placed.current ?? FRESH);
       current.cover(...covered.current);
+      current.highlight(outlined.current);
     });
   }, [scene, onStage, ownAt, onScene]);
 
@@ -407,6 +416,14 @@ export function TurkiyeShell({
     },
     [tableId, mySeat, onScene],
   );
+  // Everybody trades with the whole map before them.
+  const trading = board?.phase === "trade";
+  const showMap = useEffectEvent(() => {
+    if (look !== "top") focus({ kind: "overview" });
+  });
+  useEffect(() => {
+    if (trading) showMap();
+  }, [trading]);
   const turnByHand = (): void => {
     if (look) setTurned({ tableId, look: null });
   };
@@ -416,7 +433,6 @@ export function TurkiyeShell({
   useEffect(() => {
     if (look === "seat" && myTile >= 0) onScene((current) => current.focus({ kind: "seat", seat: mySeat }));
   }, [look, myTile, mySeat, onScene]);
-  const highlight = useCallback((tiles: number[]) => onScene((current) => current.highlight(tiles)), [onScene]);
   const viewRef = useRef<HTMLDivElement>(null);
   const closeMenu = useCallback((): void => {
     setMenu(false);
@@ -565,10 +581,15 @@ export function TurkiyeShell({
           ended ? (
             <TurkiyeResult {...panel} onRestart={game.restart} onLeave={leave} />
           ) : (
-            <>
-              <TurkiyeHud {...panel} reveal={reveal} onRevealDone={revealDone} focus={focus} cover={cover} rules={rules} />
-              {panel.board.phase === "trade" ? <TurkiyeTrade {...panel} highlight={highlight} /> : null}
-            </>
+            <TurkiyeHud
+              {...panel}
+              reveal={reveal}
+              onRevealDone={revealDone}
+              focus={focus}
+              cover={cover}
+              highlight={highlight}
+              rules={rules}
+            />
           )
         ) : atStart ? (
           <StartScreen

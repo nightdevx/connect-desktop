@@ -92,10 +92,6 @@ export interface TurkiyeHudProps extends TurkiyePanelProps {
   focus: (target: SceneFocus) => void;
 }
 
-export interface TurkiyeTradeProps extends TurkiyePanelProps {
-  highlight: (tiles: number[]) => void;
-}
-
 export interface TurkiyeResultProps extends TurkiyePanelProps {
   onRestart: () => void;
   onLeave: () => void;

@@ -6,60 +6,24 @@ import type { TurkiyeBoard, TurkiyeOffer, TurkiyeRegionId } from "@shared/turkiy
 import { sameSide } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 
+/** A swap as one player sees it: what they give and what they get. */
 export interface Draft {
-  /** -1 until somebody can be traded with. */
-  partner: number;
   give: number[];
   giveMoney: number;
   want: number[];
   wantMoney: number;
 }
 
-export const EMPTY_DRAFT: Draft = { partner: -1, give: [], giveMoney: 0, want: [], wantMoney: 0 };
+export const EMPTY_DRAFT: Draft = { give: [], giveMoney: 0, want: [], wantMoney: 0 };
 
-export interface Group {
-  /** "diger" holds transport and utilities, which belong to no region. */
-  id: TurkiyeRegionId | "diger";
-  name: string;
-  tiles: number[];
-  /** How many places the region has altogether. */
-  total: number;
-}
-
-export interface OfferRow {
-  offer: TurkiyeOffer;
-  /** Gone from the board, kept so nothing moves under the pointer. */
-  gone: boolean;
-}
-
-export const money = (amount: number): string => `₺${amount.toLocaleString("tr-TR")}`;
+export const isEmpty = ({ give, giveMoney, want, wantMoney }: Draft): boolean =>
+  give.length + want.length + giveMoney + wantMoney === 0;
 
 const regionTiles = (region: string): number[] =>
   TURKIYE_RULES.tiles.filter((tile) => tile.region === region).map((tile) => tile.id);
 
 export const regionName = (region: string): string =>
   TURKIYE_RULES.regions.find((entry) => entry.id === region)?.name ?? "";
-
-/** How much of a region a player's side holds. */
-export function regionCount(board: TurkiyeBoard, seat: number, region: string) {
-  const ids = regionTiles(region);
-  const own = (id: number) => sameSide(board.seats, board.tiles[id]?.owner ?? -1, seat);
-  return { have: ids.filter(own).length, total: ids.length };
-}
-
-/** A seat's places, grouped by region in board order. */
-export function holdings(board: TurkiyeBoard, seat: number): Group[] {
-  const owned = (ids: number[]) => ids.filter((id) => board.tiles[id]?.owner === seat);
-  const groups: Group[] = TURKIYE_RULES.regions.map((region) => {
-    const ids = regionTiles(region.id);
-    return { id: region.id, name: region.name, tiles: owned(ids), total: ids.length };
-  });
-  const others = TURKIYE_RULES.tiles
-    .filter((tile) => tile.kind === "transport" || tile.kind === "utility")
-    .map((tile) => tile.id);
-  groups.push({ id: "diger", name: "Ulaşım ve enerji", tiles: owned(others), total: others.length });
-  return groups.filter((group) => group.tiles.length > 0);
-}
 
 /** Houses in a region lock the cities of the side they belong to; the other side
  *  can hold a city there too once one was sold or given over. */
@@ -87,18 +51,12 @@ const tradable = (board: TurkiyeBoard, seat: number, tile: number): boolean =>
   board.tiles[tile]?.owner === seat && !houseLocked(board, tile);
 
 /** Drops whatever stopped being true since it was picked. */
-export function sanitizeDraft(table: MinigameTable, board: TurkiyeBoard, me: number, draft: Draft): Draft {
-  const open = (seat: number) => seat !== me && inGame(table, board, seat) && board.seats[seat].online;
-  const partner = open(draft.partner) ? draft.partner : board.seats.findIndex((_, seat) => open(seat));
-  const same = partner === draft.partner;
-  return {
-    partner,
-    give: draft.give.filter((tile) => tradable(board, me, tile)),
-    giveMoney: clampMoney(draft.giveMoney, board.seats[me]?.money ?? 0),
-    want: same ? draft.want.filter((tile) => tradable(board, partner, tile)) : [],
-    wantMoney: same ? clampMoney(draft.wantMoney, board.seats[partner]?.money ?? 0) : 0,
-  };
-}
+export const cleanDraft = (board: TurkiyeBoard, me: number, partner: number, draft: Draft): Draft => ({
+  give: draft.give.filter((tile) => tradable(board, me, tile)),
+  giveMoney: clampMoney(draft.giveMoney, board.seats[me]?.money ?? 0),
+  want: draft.want.filter((tile) => tradable(board, partner, tile)),
+  wantMoney: clampMoney(draft.wantMoney, board.seats[partner]?.money ?? 0),
+});
 
 export function offerStillPossible(board: TurkiyeBoard, offer: TurkiyeOffer): boolean {
   return (
@@ -131,51 +89,24 @@ export function completions(
   );
 }
 
-/** Why this draft cannot be sent, or null. Money alone for money is no trade. */
-export function draftProblem(draft: Draft, offers: TurkiyeOffer[], me: number): string | null {
-  if (draft.partner < 0) return "Takas yapılabilecek oyuncu yok";
-  if (draft.give.length === 0 && draft.want.length === 0) return "En az bir yer seç";
-  const sorted = (tiles: number[]) => [...tiles].sort((a, b) => a - b).join();
-  const waiting = offers.some(
-    (offer) =>
-      offer.from === me &&
-      offer.to === draft.partner &&
-      offer.giveMoney === draft.giveMoney &&
-      offer.wantMoney === draft.wantMoney &&
-      sorted(offer.give) === sorted(draft.give) &&
-      sorted(offer.want) === sorted(draft.want),
-  );
-  return waiting ? "Bu teklif yanıt bekliyor" : null;
-}
+/** An open offer from the chair of either of its two players. */
+export const seenFrom = (offer: TurkiyeOffer, seat: number): Draft =>
+  offer.from === seat
+    ? { give: offer.give, giveMoney: offer.giveMoney, want: offer.want, wantMoney: offer.wantMoney }
+    : { give: offer.want, giveMoney: offer.wantMoney, want: offer.give, wantMoney: offer.giveMoney };
 
-/** The same swap seen from the other chair. */
-export const counterDraft = (offer: TurkiyeOffer): Draft => ({
-  partner: offer.from,
-  give: offer.want,
-  giveMoney: offer.wantMoney,
-  want: offer.give,
-  wantMoney: offer.giveMoney,
-});
+/** What lies on the table between two players: the newest offer either of them
+ *  has made to the other. An older one the other way round waits under it. */
+export const dealBetween = (offers: readonly TurkiyeOffer[], one: number, other: number): TurkiyeOffer | null =>
+  offers.reduce<TurkiyeOffer | null>((last, offer) => {
+    const theirs = (offer.from === one && offer.to === other) || (offer.from === other && offer.to === one);
+    return theirs && (!last || offer.id > last.id) ? offer : last;
+  }, null);
 
-/** To me first, then mine, then the rest. While `hold` (pointer or keyboard is
- *  in the list) nothing moves: closed offers stay put, new ones join the end. */
-export function arrangeOffers(
-  previous: OfferRow[],
-  offers: TurkiyeOffer[],
-  me: number,
-  hold: boolean,
-): OfferRow[] {
-  if (!hold) {
-    const rank = (offer: TurkiyeOffer) => (offer.to === me ? 0 : offer.from === me ? 1 : 2);
-    return [...offers]
-      .sort((a, b) => rank(a) - rank(b) || a.id - b.id)
-      .map((offer) => ({ offer, gone: false }));
-  }
-  const now = new Map(offers.map((offer) => [offer.id, offer]));
-  const kept = previous.map((row) => {
-    const offer = now.get(row.offer.id);
-    now.delete(row.offer.id);
-    return offer ? { offer, gone: false } : { offer: row.offer, gone: true };
-  });
-  return [...kept, ...[...now.values()].map((offer) => ({ offer, gone: false }))];
-}
+/** What one side of a swap comes to by the prices on the board, a mortgaged
+ *  place at half. */
+export const sumOf = (board: TurkiyeBoard, tiles: readonly number[], cash: number): number =>
+  tiles.reduce((sum, tile) => {
+    const { price } = TURKIYE_RULES.tiles[tile]!;
+    return sum + (board.tiles[tile]?.mortgaged ? Math.floor(price / 2) : price);
+  }, cash);

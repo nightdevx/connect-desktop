@@ -10,7 +10,7 @@ import { TURKIYE_RULES } from "@shared/turkiye-rules";
 
 import { arrivalCost, rentOf } from "../hud/arrival";
 import { CardBack, CardReveal } from "../hud/card-reveal";
-import { MiniDeed } from "../hud/mini-deed";
+import { type MiniBadge, MiniDeed } from "../hud/mini-deed";
 import { CardScene, Scene } from "../hud/scenes";
 import { TileCard } from "../hud/tile-card";
 import { sampleBoard, sampleTable } from "./sample";
@@ -92,7 +92,7 @@ function Minis() {
           board={boardWith(rule.id, index)}
           tile={rule.id}
           open={index === number("open", -1)}
-          ready={query.has("ready")}
+          badge={(query.get("badge") as MiniBadge | null) ?? undefined}
           onOpen={() => undefined}
         />
       </div>

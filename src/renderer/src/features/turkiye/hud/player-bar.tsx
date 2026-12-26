@@ -10,11 +10,12 @@ import { usePawnOf } from "./seat-pawns";
 import { TeamMark } from "./team-mark";
 
 /** In full, and in the few letters a small window has room for. */
-function stateOf(seat: TurkiyeSeat): [string, string] | null {
+function stateOf(seat: TurkiyeSeat, trading: boolean): [string, string] | null {
   if (seat.left) return ["Ayrıldı", "Ayrıldı"];
   if (seat.bankrupt) return ["İflas etti", "İflas"];
   if (!seat.online) return ["Çevrimdışı", "Koptu"];
   if (seat.away) return ["Uzakta", "Uzakta"];
+  if (trading) return seat.ready ? ["Takası bitti", "Bitti"] : null;
   if (seat.stuck) return ["Trafik'te", "Trafik"];
   return null;
 }
@@ -29,18 +30,20 @@ interface Props {
 
 export function PlayerBar({ table, board, mySeat, openSeat, onSeat }: Props) {
   const pawnOf = usePawnOf();
+  const trading = board.phase === "trade";
   // Nobody in particular is waited for in an auction or a trade round.
   const actor =
     board.phase === "debt" && board.debt
       ? board.debt.seat
-      : board.phase === "auction" || board.phase === "trade" || board.phase === "over"
+      : board.phase === "auction" || trading || board.phase === "over"
         ? -1
         : table.turn;
 
   const card = (index: number) => {
     const seat = board.seats[index]!;
     const turn = actor === index;
-    const state = stateOf(seat);
+    const state = stateOf(seat, trading);
+    const votes = seat.vote && !trading;
     // A wish to trade shows as an icon beside whatever else is said.
     const [tag, shortTag] =
       state ?? (turn ? (index === mySeat ? ["Sıra sende", "Sende"] : ["Oynuyor", "Sırada"]) : ["Takas istiyor", "Takas"]);
@@ -63,7 +66,7 @@ export function PlayerBar({ table, board, mySeat, openSeat, onSeat }: Props) {
             `${places} yer`,
             turn ? "sıra onda" : "",
             state?.[0],
-            seat.vote ? "takas istiyor" : "",
+            votes ? "takas istiyor" : "",
             index === mySeat ? "piyonunu göster" : "yerlerini göster",
           ]
             .filter(Boolean)
@@ -80,9 +83,9 @@ export function PlayerBar({ table, board, mySeat, openSeat, onSeat }: Props) {
             {places}
           </span>
         </button>
-        {(state || turn || seat.vote) && (
+        {(state || turn || votes) && (
           <span className="tth-seat-tag" data-turn={turn || undefined} aria-hidden="true">
-            {seat.vote && <Icon name="swap" size={13} />}
+            {votes && <Icon name="swap" size={13} />}
             <span>{tag}</span>
             <span>{shortTag}</span>
           </span>

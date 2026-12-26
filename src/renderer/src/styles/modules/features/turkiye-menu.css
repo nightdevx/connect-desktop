@@ -348,13 +348,6 @@
   outline-offset: 2px;
 }
 
-/* The trade table reaches to the edge there. */
-@media (max-width: 1279px) {
-  .tt-shell:has(.tt-trade) .ttm-views {
-    display: none;
-  }
-}
-
 /* What the server refused is said beside the panel it was asked from. */
 .tt-shell:has(.ttm) .tt-shell-notes {
   top: 50%;

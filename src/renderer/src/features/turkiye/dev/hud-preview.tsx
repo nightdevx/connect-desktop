@@ -5,7 +5,9 @@
 // &debtor=<seat> &scene=1 (the real board behind it) &zones=1 (the room of the window's own buttons)
 // &double=1|2|3 with &scene=1: a moving board; window.throwDouble() throws that many in a row,
 // window.look(tile) goes there first
-import { StrictMode, useState } from "react";
+// &phase=trade: &offers=none|many &rich &clock=<seconds>; its moves are
+// played, and window.answer(seat, move) plays somebody else's
+import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import "../../../styles/global.css";
@@ -19,7 +21,7 @@ import { TurkiyeHud } from "../hud/turkiye-hud";
 import { TurkiyeLobby } from "../lobby/turkiye-lobby";
 import { createTurkiyeScene } from "../scene";
 import type { TurkiyeScene } from "../contract";
-import { deal, sampleBoard, sampleTable, seatTeams } from "./sample";
+import { deal, enrich, sampleBoard, sampleTable, seatTeams, tradeMove } from "./sample";
 
 const query = new URLSearchParams(location.search);
 const number = (key: string, fallback: number) => Number(query.get(key) ?? fallback);
@@ -55,6 +57,19 @@ if (query.get("vote") === "closed") board.tradeVote.open = false;
 if (query.get("vote") === "pending") board.tradeVote.pending = true;
 if (query.has("teams")) seatTeams(board);
 if (query.has("places")) deal(board, mySeat, number("places", 0));
+if (query.has("rich")) enrich(board, mySeat);
+if (board.trade) {
+  if (query.get("offers") === "none") board.trade.offers = [];
+  if (query.get("offers") === "many") {
+    board.trade.offers.push(
+      { id: 3, from: 2, to: 0, give: [35], giveMoney: 0, want: [], wantMoney: 300 },
+      { id: 4, from: 3, to: 0, give: [33], giveMoney: 50, want: [23, 10], wantMoney: 0 },
+      { id: 5, from: 1, to: 2, give: [6], giveMoney: 0, want: [35], wantMoney: 100 },
+      { id: 6, from: 2, to: 3, give: [], giveMoney: 200, want: [20], wantMoney: 0 },
+    );
+  }
+  board.trade.offers = board.trade.offers.filter(({ from, to }) => Math.max(from, to) < board.seats.length);
+}
 if (query.has("limit")) board.roundLimit = number("limit", 0);
 if (query.has("doubles")) board.doubles = number("doubles", 1);
 if (board.debt && query.has("debtor")) {
@@ -117,7 +132,7 @@ const mountScene = (canvas: HTMLCanvasElement): (() => void) => {
     canvas,
     quality: query.has("double") ? "high" : "low",
     reducedMotion: !query.has("double"),
-    onTile: () => undefined,
+    onTile: (tile) => pressed(tile),
     onDeck: () => undefined,
     onLost: () => undefined,
   });
@@ -141,8 +156,19 @@ const cover = (...room: typeof covered): void => {
   covered = room;
   scene?.cover(...room);
 };
+let pressed: (tile: number) => void = () => undefined;
+const focus: TurkiyeScene["focus"] = (target) => scene?.focus(target);
+const highlight: TurkiyeScene["highlight"] = (tiles) => scene?.highlight(tiles);
 
 function Preview() {
+  const [shown, setShown] = useState(board);
+  const played = useRef(board);
+  const play = (seat: number, move: string) => {
+    if (!played.current.trade) return;
+    played.current = tradeMove(played.current, seat, move);
+    scene?.setBoard(played.current);
+    setShown(played.current);
+  };
   const [selected, setSelected] = useState<number | null>(
     query.has("tile") ? number("tile", 0) : null,
   );
@@ -150,8 +176,14 @@ function Preview() {
     query.has("reveal") ? { card: query.get("reveal")!, seat: number("revealSeat", 0) } : null,
   );
   const [log, setLog] = useState<string[]>([]);
-  const [deadline] = useState(() => performance.now() + (phase === "auction" ? 5000 : 42_000));
+  const [deadline] = useState(
+    () => performance.now() + (query.has("clock") ? number("clock", 0) * 1000 : phase === "auction" ? 5000 : 42_000),
+  );
   const say = (what: string) => setLog((old) => [...old, what]);
+  useEffect(() => {
+    pressed = setSelected;
+    Object.assign(window, { answer: play });
+  }, []);
   const lobby = query.get("lobby");
   const failed = selfCheck();
 
@@ -215,12 +247,15 @@ function Preview() {
       ) : (
         <TurkiyeHud
           table={table}
-          board={board}
+          board={shown}
           settled={!query.has("moving")}
           mySeat={mySeat}
           deadline={deadline}
           busy={query.has("busy")}
-          act={say}
+          act={(move) => {
+            say(move);
+            play(mySeat, move);
+          }}
           selectedTile={selected}
           selectTile={setSelected}
           reveal={reveal}
@@ -228,8 +263,9 @@ function Preview() {
             say("revealDone");
             setReveal(null);
           }}
-          focus={(target) => say(JSON.stringify(target))}
+          focus={focus}
           cover={cover}
+          highlight={highlight}
           rules={query.has("rules")}
         />
       )}

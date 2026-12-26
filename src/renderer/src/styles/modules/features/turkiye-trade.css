@@ -1,8 +1,740 @@
-/* Türkiye Turu: trade table and result screen. A road sign frames the work:
-   blue enamel around a paper centre, places are licence plates. */
+/* Türkiye Turu: the trade round and the result screen. */
 
-/* ---- Shared by both screens ------------------------------------------- */
-.tt-trade,
+/* ---- The trade round ---------------------------------------------------- */
+
+/* It lies where the dock lies: the board stays above it, the card of any place
+   beside it, and everybody's places at their own end of the table. */
+.tth-hud {
+  --ttr-table: 760px;
+  --ttr-mid: 146px;
+  --ttr-tall: 212px;
+  --ttr-hand: 176px;
+}
+
+.tth-hud[data-trade] .tth-foot {
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--ttr-table)) minmax(0, 1fr);
+  height: var(--ttr-tall);
+}
+
+/* The other player's hand lies under the column. */
+.tth-hud[data-trade] .tth-column {
+  bottom: calc(12px + var(--ttr-hand) + 8px);
+}
+
+/* A card needs all of it. */
+.tth-hud[data-trade] .tth-panel + .tth-feed {
+  display: none;
+}
+
+.ttr-hand {
+  display: grid;
+  grid-template: 26px minmax(0, 1fr) / minmax(0, 1fr);
+  gap: 2px;
+  min-width: 0;
+  height: var(--ttr-hand);
+  animation: ttr-hand 0.45s var(--tt-ease);
+}
+
+@keyframes ttr-hand {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+
+.ttr-hand > p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  justify-self: start;
+  max-width: 100%;
+  padding: 2px 10px 2px 2px;
+  border-radius: 7px;
+  background: rgb(255 250 240 / 0.92);
+  font-size: 14px;
+}
+
+.ttr-hand > p > b {
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ttr-hand[data-side="right"] > p {
+  justify-self: end;
+}
+
+.ttr-hand[data-side="right"] .tth-mine > ul {
+  margin-left: auto;
+}
+
+.ttr-hand[data-side="right"] .tth-mine > p {
+  margin-left: auto;
+}
+
+/* The table */
+
+.ttr-table {
+  display: grid;
+  grid-template-rows: 38px minmax(0, 1fr);
+  gap: 11px;
+  height: 100%;
+  padding: 10px 11px 11px;
+  pointer-events: auto;
+  animation: tth-lift 0.45s var(--tt-ease);
+}
+
+.ttr-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ttr-top h2 {
+  flex: none;
+  padding-left: 4px;
+  font: 700 19px/1.1 var(--tt-display);
+}
+
+/* The faces under it ask the same. */
+.ttr-top h2[data-crowd] {
+  display: none;
+}
+
+.ttr-who {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ttr-tab {
+  display: grid;
+  flex: 0 1 148px;
+  grid-template: "face name" minmax(20px, 1fr) "face state" auto / 34px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 7px;
+  min-width: 34px;
+  height: 38px;
+  overflow: hidden;
+  padding-right: 8px;
+  border-radius: 9px;
+  background: var(--tt-sign-deep);
+  text-align: left;
+  transition: background-color 0.15s;
+}
+
+.ttr-tab > i {
+  grid-area: face;
+}
+
+.ttr-tab > i > .tth-badge {
+  display: grid;
+  width: 34px !important;
+  height: 38px !important;
+  place-items: end center;
+  border-radius: 0;
+}
+
+.ttr-tab > :is(b, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ttr-tab > b {
+  grid-area: name;
+  /* Room for the dot of a capital İ. */
+  padding-top: 3px;
+  font: 700 15px/17px var(--tt-text);
+}
+
+.ttr-tab > b > svg {
+  display: inline-block;
+  margin-right: 3px;
+  vertical-align: -0.08em;
+}
+
+.ttr-tab > small {
+  grid-area: state;
+  margin-top: -3px;
+  padding-bottom: 3px;
+  font-size: 13px;
+  line-height: 15px;
+}
+
+.ttr-tab:hover:not([aria-disabled]) {
+  background: color-mix(in srgb, var(--tt-sign-deep) 70%, #000);
+}
+
+/* An offer waits there. */
+.tth-hud .ttr-tab[data-calls] {
+  background: var(--tt-go);
+  color: var(--tt-ink);
+}
+
+.tth-hud .ttr-tab[data-calls]:hover {
+  background: var(--tt-go-hover);
+}
+
+/* The one whose places and trays lie open, whatever else there is to say. */
+.tth-hud button.ttr-tab[aria-pressed="true"] {
+  background: #fff;
+  color: var(--tt-ink);
+}
+
+.ttr-tab[data-calls] > small {
+  font-weight: 700;
+}
+
+.ttr-tab[data-calls]:not([aria-pressed="true"]) {
+  animation: ttr-knock 0.4s ease-in-out 3;
+}
+
+@keyframes ttr-knock {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.ttr-tab[aria-disabled] {
+  background: none;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35);
+  cursor: default;
+}
+
+.ttr-tab[aria-disabled] > i {
+  filter: grayscale(1);
+  opacity: 0.7;
+}
+
+.ttr-clock {
+  flex: none;
+  min-width: 52px;
+  padding: 7px 9px 5px;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--tt-ink);
+  font: 700 21px/1.1 var(--tt-display);
+  text-align: center;
+}
+
+.ttr-clock[data-low] {
+  color: var(--tt-bad);
+}
+
+.tth-hud button.ttr-done {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 9px 0 10px;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--tt-ink);
+  font: 700 16px/1 var(--tt-display);
+  white-space: nowrap;
+  transition: background-color 0.15s;
+}
+
+.ttr-done:hover:not([aria-disabled]) {
+  background: var(--tt-paper-2);
+}
+
+.ttr-done > i {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border: 2px solid var(--tt-ink);
+  border-radius: 5px;
+}
+
+.ttr-done > b {
+  padding: 4px 6px 3px;
+  border-radius: 6px;
+  background: var(--tt-ink);
+  color: #fff;
+  font-size: 14px;
+}
+
+.ttr-done[aria-pressed="true"] > :is(i, b) {
+  border-color: var(--tt-good);
+  background: var(--tt-good);
+  color: #fff;
+}
+
+.ttr-nobody {
+  align-self: center;
+  font-size: 17px;
+  text-align: center;
+}
+
+.ttr-mat {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) var(--ttr-mid) minmax(0, 1fr);
+  gap: 9px;
+  min-height: 0;
+}
+
+/* What one player puts down, under a band in their colour. */
+.ttr-tray {
+  display: grid;
+  grid-template-rows: 30px minmax(0, 1fr) 21px;
+  min-width: 0;
+  border-radius: 10px;
+  background: var(--tt-paper);
+  color: var(--tt-ink);
+}
+
+.ttr-tray > h3 {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 10px 0 54px;
+  border-radius: 10px 10px 0 0;
+  background: var(--tt-seat);
+  color: var(--on);
+  font: 700 18px/1 var(--tt-display);
+}
+
+.ttr-tray > h3 > .tth-pawn {
+  position: absolute;
+  bottom: 0;
+  left: 7px;
+}
+
+.ttr-tray > h3 > span {
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ttr-tray > h3 > small {
+  flex: none;
+  margin-left: auto;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ttr-cards {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 9px 0;
+}
+
+/* Mirrored: the money of both lies inside, next to the decision. */
+.ttr-tray[data-side="want"] .ttr-cards {
+  flex-direction: row-reverse;
+}
+
+.ttr-cards > ul {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+/* Cards that do not fit side by side lie over one another. */
+.ttr-cards li {
+  flex: 0 1 70px;
+  min-width: 0;
+}
+
+.ttr-cards li:last-child {
+  flex-shrink: 0;
+}
+
+/* From three on they do, and only the last one's sign is whole. */
+.ttr-cards ul:has(li:nth-child(3)) li:not(:last-child) .ttk-mini-badge {
+  display: none;
+}
+
+.ttr-cards li > .ttk-mini {
+  animation: ttr-lay 0.35s var(--tt-ease);
+}
+
+@keyframes ttr-lay {
+  from {
+    opacity: 0;
+    transform: translateY(26px) rotate(-5deg);
+  }
+}
+
+.ttr-cards > p {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  height: 84px;
+  padding: 0 10px;
+  border: 2px dashed color-mix(in srgb, var(--tt-ink-2) 55%, transparent);
+  border-radius: 8px;
+  color: var(--tt-ink-2);
+  font-size: 14.5px;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* A note among the cards, cut like them. */
+.ttr-cash {
+  display: grid;
+  flex: none;
+  margin-left: auto;
+  grid-template-rows: 1.75em minmax(0, 1fr) 1.62em;
+  width: 4.6em;
+  height: 5.25em;
+  overflow: hidden;
+  border: 2px solid #fff;
+  border-radius: 0.44em;
+  background: #e3f0e6;
+  box-shadow:
+    0 0 0 1px rgb(40 24 10 / 0.28),
+    0 3px 7px -2px rgb(40 24 10 / 0.5);
+  font-size: 16px;
+}
+
+.ttr-tray[data-side="want"] .ttr-cash {
+  margin: 0 auto 0 0;
+}
+
+.ttr-cash > b {
+  padding: 0.28em 0.36em 0;
+  background: var(--tt-good);
+  color: #fff;
+  font: 700 0.94em/1.2 var(--tt-display);
+}
+
+.ttr-cash > :is(label, strong) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  font: 700 1.18em/1 var(--tt-display);
+}
+
+.ttr-cash > strong {
+  grid-row: 2 / -1;
+}
+
+.ttr-cash input {
+  width: calc(var(--chars) * 0.6em + 2px);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  caret-color: var(--tt-sign);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.ttr-cash label:focus-within {
+  background: #fff;
+  box-shadow: inset 0 0 0 2px var(--tt-sign);
+}
+
+.tth-hud .ttr-cash input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.ttr-cash[data-none] > label {
+  color: var(--tt-ink-2);
+}
+
+.ttr-cash-steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  background: #fff;
+}
+
+.ttr-cash-steps > button {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--tt-good) 22%, #fff);
+}
+
+.ttr-cash-steps > button:hover:not([aria-disabled]) {
+  background: color-mix(in srgb, var(--tt-good) 38%, #fff);
+}
+
+.ttr-cash-steps > button[aria-disabled] {
+  color: rgb(29 43 54 / 0.35);
+  cursor: default;
+}
+
+.ttr-cash-steps svg {
+  width: 0.85em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.ttr-note {
+  overflow: hidden;
+  padding: 2px 10px 0;
+  color: var(--tt-bad);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ttr-note > [data-good] {
+  color: var(--tt-good);
+}
+
+.ttr-note > span + span::before {
+  content: "  ·  ";
+}
+
+.ttr-mid {
+  display: grid;
+  align-content: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ttr-swap {
+  display: grid;
+  justify-self: center;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--tt-sign);
+}
+
+.tth-hud .ttr-mid .tth-button {
+  min-height: 38px;
+  padding: 4px 6px;
+  font-size: 17px;
+}
+
+.tth-hud .ttr-mid .ttr-go {
+  min-height: 52px;
+  font-size: 19px;
+}
+
+.ttr-mid .tth-button-label {
+  white-space: normal;
+}
+
+.ttr-mid > small {
+  min-height: 32px;
+  font-size: 13px;
+  line-height: 16px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.ttr-mid > p {
+  display: grid;
+  font-size: 15px;
+  text-align: center;
+}
+
+.ttr-mid > p > b {
+  font: 700 20px/1.2 var(--tt-display);
+}
+
+/* For whoever only watches */
+
+.ttr-watch {
+  display: grid;
+  grid-column: 2;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 6px;
+  max-height: 100%;
+  padding: 10px 14px;
+  pointer-events: auto;
+}
+
+.ttr-watch > header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ttr-watch h2 {
+  margin-right: auto;
+  font: 700 21px/1.1 var(--tt-display);
+}
+
+.ttr-watch li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.ttr-watch li + li {
+  border-top: 1px solid var(--tt-line);
+}
+
+.ttr-watch li > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Narrower and lower windows ---- */
+
+/* The other player's hand takes the column's width, so that neither the card
+   nor the hand reaches over the table. */
+@media (max-width: 1399px) {
+  .tth-hud {
+    --ttr-table: 700px;
+  }
+
+  .tth-hud[data-trade] .tth-foot {
+    grid-template-columns: minmax(0, 1fr) minmax(0, var(--ttr-table)) var(--tth-side);
+  }
+}
+
+/* The cards are small ones there. */
+@media (max-width: 1279px), (max-height: 719px) {
+  .tth-hud {
+    --ttr-mid: 122px;
+    --ttr-tall: 200px;
+    --ttr-hand: 164px;
+  }
+
+  .ttr-mat {
+    gap: 7px;
+  }
+
+  .ttr-tray {
+    grid-template-rows: 28px minmax(0, 1fr) 20px;
+  }
+
+  .ttr-tray > h3 {
+    font-size: 17px;
+  }
+
+  .ttr-cards li {
+    flex-basis: 57px;
+  }
+
+  .ttr-cards > p {
+    height: 74px;
+    font-size: 14px;
+  }
+
+  .ttr-cash {
+    grid-template-rows: 22px minmax(0, 1fr) 24px;
+    width: 66px;
+    height: 74px;
+    font-size: 14px;
+  }
+
+  .tth-hud .ttr-mid .tth-button {
+    min-height: 36px;
+    font-size: 16px;
+  }
+
+  .tth-hud .ttr-mid .ttr-go {
+    min-height: 46px;
+    font-size: 17px;
+  }
+
+  .ttr-swap {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+@media (max-width: 1199px) {
+  .tth-hud {
+    --ttr-table: clamp(384px, 100vw - var(--tth-side) - 238px, 700px);
+  }
+
+  .ttr-top h2,
+  .ttr-tray > h3 > small {
+    display: none;
+  }
+}
+
+/* The faces alone, as they stand in the bar above. */
+@media (max-width: 1099px) {
+  .ttr-tab:not([aria-pressed="true"]) {
+    flex: none;
+    width: 34px;
+    padding: 0;
+  }
+
+  .ttr-tab:not([aria-pressed="true"]) > :is(b, small) {
+    display: none;
+  }
+
+  .tth-hud .ttr-tab[data-calls]:not([aria-pressed="true"]) {
+    box-shadow: 0 0 0 3px var(--tt-go);
+  }
+}
+
+/* And the name in the tray only. */
+@media (max-width: 920px) {
+  .tth-hud {
+    --ttr-mid: 104px;
+  }
+
+  .ttr-top {
+    gap: 7px;
+  }
+
+  .ttr-tab[aria-pressed="true"] {
+    flex: none;
+    width: 34px;
+    padding: 0;
+  }
+
+  .ttr-tab > :is(b, small),
+  .ttr-tray > h3 > .tth-pawn {
+    display: none;
+  }
+
+  .tth-hud button.ttr-done {
+    font-size: 15px;
+  }
+
+  .ttr-tray > h3 {
+    padding-left: 9px;
+  }
+
+  .ttr-cards {
+    gap: 6px;
+    padding-inline: 7px;
+  }
+
+  .ttr-cash {
+    width: 56px;
+  }
+}
+
+/* ---- Result screen ----------------------------------------------------- */
 .tt-result {
   /* The app's document is dark; inputs and scrollbars here sit on paper. */
   color-scheme: light;
@@ -11,20 +743,12 @@
   font-variant-numeric: tabular-nums;
   zoom: var(--ttm-size, 1);
 }
-.tt-trade ::-webkit-scrollbar-thumb,
 .tt-result ::-webkit-scrollbar-thumb {
   background-color: var(--tt-line);
 }
-.tt-trade:focus {
-  outline: none;
-}
-.tt-trade :focus-visible,
 .tt-result :focus-visible {
   outline: 3px solid var(--tt-sign);
   outline-offset: 2px;
-}
-.tt-trade :is(.tt-trade-head, .tt-trade-foot) :focus-visible {
-  outline-color: var(--tt-go);
 }
 
 .tt-sr {
@@ -88,790 +812,6 @@
   box-shadow: 0 0 0 2px var(--tt-paper);
 }
 
-/* A licence plate: band with the code, name beside it. */
-.tt-tr-plate {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
-  height: 28px;
-  padding: 0 8px 0 0;
-  overflow: hidden;
-  border: 1.5px solid var(--tt-ink);
-  border-radius: 6px;
-  background: var(--tt-paper);
-  color: var(--tt-ink);
-  font: 700 15px/1 var(--tt-display);
-}
-.tt-tr-band {
-  display: grid;
-  flex: none;
-  place-items: center;
-  align-self: stretch;
-  width: 28px;
-  color: color-mix(in srgb, var(--tt-ink) 35%, black);
-  font-size: 13px;
-  font-style: normal;
-}
-.tt-tr-band[data-region="marmara"],
-.tt-tr-band[data-region="diger"] {
-  color: var(--tt-paper);
-}
-.tt-tr-band[data-region="diger"] {
-  background: var(--tt-sign);
-}
-.tt-tr-name {
-  overflow: clip visible;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tt-tr-plate small {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 3px;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-/* ---- Trade table ------------------------------------------------------- */
-.tt-trade {
-  position: absolute;
-  top: 96px;
-  left: 50%;
-  display: flex;
-  flex-direction: column;
-  width: min(1100px, 100% - 32px);
-  height: min(660px, 100% - 112px);
-  padding: 8px;
-  translate: -50% 0;
-  border-radius: var(--tt-radius);
-  background: var(--tt-sign);
-  box-shadow:
-    inset 0 0 0 3px var(--tt-sign),
-    inset 0 0 0 5px var(--tt-paper),
-    var(--tt-shadow);
-  animation: tt-trade-in 0.3s var(--tt-ease);
-}
-.tt-trade-head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 52px;
-  padding: 2px 12px 4px;
-  color: var(--tt-paper);
-}
-.tt-trade-head h2 {
-  font: 700 28px/1 var(--tt-display);
-}
-.tt-clock {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: var(--tt-radius-s);
-  background: var(--tt-paper);
-  color: var(--tt-ink);
-}
-.tt-clock b {
-  min-width: 3.2ch;
-  font: 700 22px/1 var(--tt-display);
-  text-align: right;
-}
-.tt-clock.is-low b {
-  color: var(--tt-bad);
-}
-
-.tt-trade-body,
-.tt-watch {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  border-radius: 10px;
-  background: var(--tt-paper);
-}
-.tt-trade-body {
-  display: grid;
-  grid-template-columns: 288px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-}
-
-/* Offers */
-.tt-inbox {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  border-right: 1px solid var(--tt-line);
-  background: var(--tt-paper-2);
-}
-.tt-inbox > header {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 44px;
-  padding: 0 12px;
-}
-.tt-inbox h3,
-.tt-side h3 {
-  font: 700 19px/1.1 var(--tt-display);
-}
-.tt-inbox-count {
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--tt-go);
-  font-size: 14px;
-  animation: tt-trade-pop 0.5s var(--tt-ease);
-}
-.tt-inbox-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden auto;
-  padding: 2px 10px 10px;
-}
-.tt-inbox-scroll > ul,
-.tt-watch > ul {
-  display: grid;
-  gap: 8px;
-}
-.tt-offer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 8px;
-  padding: 10px;
-  border: 1px solid var(--tt-line);
-  border-radius: var(--tt-radius-s);
-  background: var(--tt-paper);
-  animation: tt-trade-arrive 0.35s var(--tt-ease);
-}
-.tt-offer.is-for-me {
-  border: 2px solid var(--tt-sign);
-  padding: 9px;
-}
-.tt-offer.is-gone {
-  border: 2px dashed var(--tt-line);
-  background: var(--tt-paper-2);
-  color: var(--tt-ink-2);
-  padding: 9px;
-}
-.tt-offer.is-gone .tt-tr-plate {
-  border-color: var(--tt-line);
-  background: var(--tt-paper-2);
-  color: var(--tt-ink-2);
-}
-.tt-offer h4 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 700;
-}
-.tt-offer h4 span {
-  min-width: 0;
-  overflow: clip visible;
-  font-stretch: 85%;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tt-offer h4 em {
-  margin-left: auto;
-  font-style: normal;
-  font-weight: 500;
-}
-.tt-offer dl {
-  display: grid;
-  gap: 6px;
-}
-.tt-offer-side {
-  display: grid;
-  gap: 3px;
-}
-.tt-offer dl.is-inline .tt-offer-side {
-  grid-template-columns: 56px minmax(0, 1fr);
-  align-items: start;
-  gap: 4px;
-}
-.tt-offer dl.is-inline dt {
-  line-height: 28px;
-}
-.tt-offer-side dt {
-  overflow: clip visible;
-  color: var(--tt-ink-2);
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tt-offer-side dd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-.tt-offer-cash {
-  font: 700 17px/28px var(--tt-display);
-}
-.tt-offer-none {
-  color: var(--tt-ink-2);
-  line-height: 28px;
-}
-.tt-offer-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-.tt-offer-actions > :only-child,
-.tt-offer-actions > .is-go {
-  grid-column: 1 / -1;
-}
-.tt-offer-actions .tt-tr-btn {
-  padding: 0 6px;
-}
-.tt-offer-void {
-  color: var(--tt-bad);
-  font-size: 13px;
-}
-.tt-inbox-scroll > ul + .tt-elsewhere {
-  margin-top: 10px;
-}
-.tt-inbox-scroll > .tt-elsewhere {
-  gap: 4px;
-}
-.tt-elsewhere li {
-  color: var(--tt-ink-2);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.tt-elsewhere li.is-gone {
-  text-decoration: line-through;
-}
-.tt-empty {
-  color: var(--tt-ink-2);
-  text-wrap: pretty;
-}
-.tt-completes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.tt-completes li {
-  padding: 3px 8px;
-  border: 1px solid var(--tt-good);
-  border-radius: 999px;
-  color: var(--tt-good);
-  font-size: 13px;
-  font-weight: 700;
-}
-.tt-completes li.is-mine {
-  background: var(--tt-good);
-  color: var(--tt-paper);
-}
-
-/* A shadow at an edge says there is more to scroll: the covers move with the
-   content, the shadows stay with the box. */
-.tt-places,
-.tt-inbox-scroll {
-  --tt-under: var(--tt-paper);
-  background:
-    linear-gradient(var(--tt-under) 40%, transparent) top / 100% 28px local,
-    linear-gradient(transparent, var(--tt-under) 60%) bottom / 100% 28px local,
-    linear-gradient(color-mix(in srgb, var(--tt-ink) 18%, transparent), transparent)
-      top / 100% 10px scroll,
-    linear-gradient(transparent, color-mix(in srgb, var(--tt-ink) 18%, transparent))
-      bottom / 100% 10px scroll;
-  background-repeat: no-repeat;
-}
-.tt-inbox-scroll {
-  --tt-under: var(--tt-paper-2);
-}
-
-/* Builder */
-.tt-builder {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-.tt-partners {
-  display: grid;
-  flex: none;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 6px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--tt-line);
-}
-.tt-partner {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: 8px;
-  min-height: 48px;
-  padding: 5px 10px;
-  border: 2px solid var(--tt-line);
-  border-radius: 10px;
-  background: var(--tt-paper);
-  color: var(--tt-ink);
-  text-align: left;
-  cursor: pointer;
-}
-.tt-partner:hover:not([aria-disabled]) {
-  background: var(--tt-paper-2);
-}
-.tt-partner b {
-  overflow: clip visible;
-  font: 700 16px/1.2 var(--tt-display);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tt-partner small {
-  grid-column: 2;
-  overflow: clip visible;
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tt-partner em svg {
-  display: inline-block;
-  margin-right: 3px;
-  vertical-align: -0.12em;
-}
-.tt-partner em {
-  margin-left: 6px;
-  font-style: normal;
-  font-weight: 700;
-}
-.tt-partner[aria-pressed="true"],
-.tt-partner[aria-pressed="true"]:hover {
-  border-color: var(--tt-sign);
-  background: var(--tt-sign);
-  color: var(--tt-paper);
-}
-.tt-partner[aria-disabled] {
-  border-style: dashed;
-  color: var(--tt-ink-2);
-  cursor: default;
-}
-.tt-sides {
-  display: grid;
-  flex: 1;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: minmax(0, 1fr);
-  min-height: 0;
-}
-.tt-nobody {
-  flex: 1;
-  padding: 24px;
-}
-.tt-side {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-.tt-side + .tt-side {
-  border-left: 1px solid var(--tt-line);
-}
-.tt-money {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--tt-line);
-}
-.tt-money-title {
-  flex: 1;
-  min-width: 0;
-}
-.tt-money-title small {
-  display: block;
-  overflow: clip visible;
-  color: var(--tt-ink-2);
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tt-money label {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  width: 92px;
-  height: 44px;
-  padding: 0 8px;
-  border: 1px solid var(--tt-line);
-  border-radius: 10px;
-  background: var(--tt-paper);
-  font: 700 19px/1 var(--tt-display);
-}
-.tt-money label:focus-within {
-  border-color: var(--tt-sign);
-  box-shadow: 0 0 0 2px var(--tt-sign);
-}
-.tt-money input {
-  width: 100%;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--tt-ink);
-  caret-color: var(--tt-sign);
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-}
-.tt-trade .tt-money input:focus-visible {
-  outline: 0;
-}
-.tt-places {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden auto;
-  padding: 4px 12px 12px;
-}
-.tt-places > .tt-empty {
-  padding-top: 8px;
-}
-.tt-raise {
-  margin-top: 6px;
-  min-height: 36px;
-  font-size: 15px;
-}
-.tt-group h5 {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 10px 0 5px;
-  font-size: 14px;
-  font-weight: 700;
-}
-.tt-group h5 b {
-  font-family: var(--tt-display);
-}
-.tt-group h5 small {
-  min-width: 0;
-  margin-left: auto;
-  overflow: clip visible;
-  color: var(--tt-ink-2);
-  font-size: 13px;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tt-group-why {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-bottom: 5px !important;
-  color: var(--tt-ink-2);
-  font-size: 13px;
-}
-.tt-group ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 6px;
-}
-.tt-group li {
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-}
-.tt-group li.is-wide {
-  grid-column: 1 / -1;
-}
-.tt-place {
-  flex: 1;
-  height: 36px;
-  border-color: var(--tt-line);
-  text-align: left;
-  cursor: pointer;
-}
-.tt-place .tt-tr-band {
-  width: 32px;
-}
-.tt-place .tt-tr-name {
-  flex: 1;
-}
-.tt-place:hover {
-  border-color: var(--tt-ink);
-}
-.tt-place[aria-pressed="true"] {
-  border-color: var(--tt-sign);
-  background: var(--tt-sign);
-  color: var(--tt-paper);
-  box-shadow: 0 0 0 1px var(--tt-sign);
-}
-.tt-place.is-locked {
-  border-style: dashed;
-  border-color: var(--tt-ink-2);
-  background: var(--tt-paper-2);
-  color: var(--tt-ink-2);
-  cursor: default;
-}
-.tt-group li.is-wide .tt-place {
-  height: auto;
-}
-.tt-sell {
-  flex: none;
-  flex-direction: column;
-  gap: 0;
-  width: 164px;
-  min-height: 44px;
-  padding: 2px 8px;
-  font-size: 14px;
-  line-height: 1.2;
-}
-.tt-sell small {
-  font-size: 11.5px;
-  font-weight: 500;
-}
-
-.tt-send {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 16px;
-  height: 88px;
-  padding: 6px 12px;
-  border-top: 1px solid var(--tt-line);
-  background: var(--tt-paper-2);
-}
-.tt-send-text {
-  display: grid;
-  flex: 1;
-  align-content: safe center;
-  gap: 3px;
-  min-width: 0;
-  max-height: 100%;
-  overflow: auto;
-}
-.tt-send-do {
-  display: grid;
-  flex: none;
-  justify-items: center;
-  gap: 4px;
-  width: 190px;
-}
-.tt-send-do .tt-tr-btn {
-  width: 100%;
-}
-.tt-send-do small {
-  min-height: 17px;
-  color: var(--tt-ink-2);
-  font-size: 13px;
-  text-align: center;
-}
-
-/* Watching: the audience and the bankrupt */
-.tt-watch {
-  overflow: auto;
-  padding: 16px;
-}
-.tt-watch > p {
-  margin-bottom: 12px;
-}
-.tt-watch > ul {
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  align-items: start;
-}
-
-.tt-trade-foot {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 16px;
-  min-height: 56px;
-  padding: 8px 6px 2px;
-  color: var(--tt-paper);
-}
-.tt-tr-btn.is-ready[aria-pressed="true"] {
-  border-color: var(--tt-good);
-  box-shadow: 0 0 0 2px var(--tt-good);
-}
-.tt-box {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 2px solid var(--tt-ink);
-  border-radius: 5px;
-  font-size: 13px;
-}
-.is-ready[aria-pressed="true"] .tt-box {
-  border-color: var(--tt-good);
-  background: var(--tt-good);
-  color: var(--tt-paper);
-}
-.tt-still {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  min-width: 0;
-}
-.tt-still ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-.tt-still li {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-.tt-still li span {
-  max-width: 24ch;
-  overflow: clip visible;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@media (max-width: 1180px) {
-  .tt-trade-body {
-    grid-template-columns: 250px minmax(0, 1fr);
-  }
-  .tt-money label {
-    width: 80px;
-  }
-}
-@media (max-height: 760px) {
-  .tt-trade-head {
-    min-height: 44px;
-  }
-  .tt-trade-head h2 {
-    font-size: 24px;
-  }
-  .tt-send {
-    height: 76px;
-  }
-}
-
-/* A small window: no header row, and one line for everything but the places. */
-@media (max-width: 860px), (max-height: 600px) {
-  .tt-shell:has(.tt-trade) .tth-seat {
-    height: 46px;
-  }
-  .tt-shell:has(.tt-trade) :is(.tth-team h3, .tth-seat-tag) {
-    display: none;
-  }
-  .tt-shell:has(.tt-trade) .tth-team {
-    padding-top: 4px;
-  }
-  .tt-trade {
-    top: 66px;
-    width: calc(100% - 16px);
-    height: calc(100% - 72px);
-  }
-  /* The clock moves down beside "Takasım bitti". */
-  .tt-trade-head {
-    position: absolute;
-    right: 14px;
-    bottom: 10px;
-    min-height: 44px;
-    padding: 0;
-  }
-  .tt-trade-head h2,
-  .tt-clock span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .tt-trade:has(.tt-clock) .tt-trade-foot {
-    padding-right: 124px;
-  }
-  .tt-trade-foot {
-    min-height: 52px;
-    padding-top: 6px;
-  }
-  .tt-trade-body {
-    grid-template-columns: 210px minmax(0, 1fr);
-  }
-  .tt-inbox > header {
-    min-height: 34px;
-  }
-  .tt-inbox-count {
-    padding-block: 2px;
-  }
-  .tt-offer {
-    gap: 5px;
-    padding: 7px;
-  }
-  .tt-offer-actions .tt-tr-btn {
-    min-height: 40px;
-    font-size: 15px;
-  }
-  .tt-sell {
-    width: 96px;
-    font-size: 13px;
-    text-wrap: balance;
-  }
-  .tt-still,
-  .tt-still ul {
-    flex-wrap: nowrap;
-  }
-  .tt-still > span {
-    flex: none;
-  }
-  .tt-still :is(ul, li span) {
-    min-width: 0;
-  }
-  /* "Sen" beside its dot: only longer names give way. */
-  .tt-still li {
-    min-width: 50px;
-  }
-  .tt-partners {
-    padding: 4px 8px;
-  }
-  .tt-partner {
-    min-height: 44px;
-    padding: 2px 8px;
-  }
-  .tt-money {
-    padding: 4px 10px;
-  }
-  .tt-money .tt-tr-btn {
-    display: none;
-  }
-  .tt-money label {
-    height: 40px;
-  }
-  .tt-places {
-    padding: 2px 10px 8px;
-  }
-  .tt-send {
-    gap: 10px;
-    height: auto;
-    padding: 4px 10px;
-  }
-  .tt-send-text p {
-    overflow: clip visible;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .tt-send-do {
-    grid-auto-flow: column;
-    align-items: center;
-    width: auto;
-    max-width: 60%;
-  }
-  .tt-send-do .tt-tr-btn {
-    order: 1;
-    min-height: 44px;
-    padding: 0 12px;
-    font-size: 18px;
-  }
-  .tt-send-do small {
-    max-width: 96px;
-    text-align: right;
-  }
-}
-
-/* ---- Result screen ----------------------------------------------------- */
 .tt-result {
   position: absolute;
   inset: 96px 16px 16px;
@@ -1127,23 +1067,6 @@
   }
 }
 
-@keyframes tt-trade-in {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-}
-@keyframes tt-trade-arrive {
-  from {
-    opacity: 0;
-    transform: translateX(-12px);
-  }
-}
-@keyframes tt-trade-pop {
-  40% {
-    transform: scale(1.15);
-  }
-}
 @keyframes tt-result-hang {
   from {
     opacity: 0;
@@ -1161,8 +1084,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tt-trade,
-  .tt-trade *,
   .tt-result *,
   .tt-result-sign::after {
     animation: none !important;

@@ -1,10 +1,11 @@
 // Headless look at the whole way through the game's window, on a stand-in server.
-// ?tables=0..10 &names=long &me=seated|waiting|guest &page=game|games &old (a guest
+// ?tables=0..10 &names=long &me=seated|waiting|guest &phase=trade &page=game|games &old (a guest
 // whose app knows no teams) &voice &strict=0 ; window.fake drives the others.
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "../../../styles/global.css";
 import { MinigamesMainPanel, useGameActivitySync } from "@/features/minigames";
+import type { TurkiyePhase } from "@shared/turkiye";
 import { closeTurkiye, openTurkiye } from "@/store/turkiye-view";
 import { TurkiyeHost } from "../turkiye-host";
 import { ME, installFakeServer } from "./fake-server";
@@ -14,6 +15,7 @@ const fake = installFakeServer({
   tables: Number(query.get("tables") ?? 3),
   long: query.get("names") === "long",
   me: query.get("me") ?? "",
+  phase: (query.get("phase") as TurkiyePhase | null) ?? undefined,
 });
 const games = query.get("page") === "games";
 

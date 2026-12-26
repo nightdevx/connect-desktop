@@ -30,6 +30,9 @@ export function pawnLook(pawn: number, own = false): PawnLook {
   return own ? { name: "Ejderha", color, portrait: OWN_FIGURE.portrait } : { name, color, portrait: PORTRAITS[id] };
 }
 
+/** Black letters on a seat's colour where white ones would not be read. */
+export const inkOn = (color: string): string => (color === "#e08a00" ? "var(--tt-ink)" : "#fff");
+
 /** The pawn of every seat, and the seat of a viewer who plays with their own
  *  figure (-1: none). */
 export const SeatPawns = createContext<{ pawns: readonly number[]; own: number }>({
