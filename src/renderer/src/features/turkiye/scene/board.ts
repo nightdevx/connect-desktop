@@ -168,7 +168,7 @@ export class BoardView {
   private title(): Mesh {
     const [canvas, g] = canvas2d(1024, 130);
     g.fillStyle = "#f3d58c";
-    g.letterSpacing = "14px";
+    g.letterSpacing = "18px";
     // It stands upright below the camera, which flattens it.
     writeLine(g, "TÜRKİYE TURU", 512, 66, 1000, 78, 1.5);
     const mesh = new Mesh(

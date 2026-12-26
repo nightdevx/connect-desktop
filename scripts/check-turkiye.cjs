@@ -594,6 +594,9 @@ const main = async () => {
           fillText: (text, x, y) => {
             const unit = canvas.width / FACE;
             const px = parseFloat(known.font.match(/([\d.]+)px/)[1]);
+            // Where Windows does not smooth text, a letter is a whole number of the
+            // font's pixels wide: of a tiny font, scaled up, all lie on one spot.
+            assert.ok(px >= 50, `"${text}" is written with a font of ${px} px`);
             lines.push({
               text, wide: (px * at.across) / unit, high: (px * at.down) / unit,
               x: (at.x + x * at.across - canvas.width / 2) / unit, y: (at.y + y * at.down - canvas.height / 2) / unit,
