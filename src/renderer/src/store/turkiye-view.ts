@@ -1,5 +1,5 @@
 /**
- * Whether the Türkiye Turu window is up, and what outlives it.
+ * Where the Türkiye Turu game is, and what outlives its screen.
  *
  * A store of its own, outside both features: the games page, the live tables and
  * the profile card open the window, and none of them may import the feature
@@ -7,8 +7,12 @@
  */
 import { create } from "zustand";
 
+/** Nowhere; over the app's own screens; running on behind them; or in a window of
+ *  its own beside them. */
+export type TurkiyePlace = "closed" | "here" | "behind" | "window";
+
 interface TurkiyeView {
-  open: boolean;
+  place: TurkiyePlace;
   /** The table to sit down at once the window is up, so a refusal is shown
    *  where it is read. */
   joining: string | null;
@@ -16,13 +20,17 @@ interface TurkiyeView {
   dressed: string;
 }
 
-export const useTurkiyeView = create<TurkiyeView>(() => ({ open: false, joining: null, dressed: "" }));
+export const useTurkiyeView = create<TurkiyeView>(() => ({ place: "closed", joining: null, dressed: "" }));
 
-/** Opens the game: at this account's table, at its start screen without one. */
+/** Opens the game or goes back to it: at this account's table, at its start screen
+ *  without one. In a window of its own it stays there. */
 export const openTurkiye = (joining: string | null = null): void =>
-  useTurkiyeView.setState({ open: true, joining });
+  useTurkiyeView.setState(({ place }) => ({ place: place === "window" ? place : "here", joining }));
 
-export const closeTurkiye = (): void => useTurkiyeView.setState({ open: false, joining: null });
+/** To the app's own screens; the game goes on behind them. */
+export const hideTurkiye = (): void => useTurkiyeView.setState({ place: "behind" });
+
+export const closeTurkiye = (): void => useTurkiyeView.setState({ place: "closed", joining: null });
 
 export const setTurkiyeDressed = (dressed: string): void => useTurkiyeView.setState({ dressed });
 

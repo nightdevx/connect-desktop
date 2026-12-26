@@ -12,7 +12,7 @@ export function TurkiyeHost({
   currentUserId: string;
   voice: TurkiyeVoice | null;
 }) {
-  const open = useTurkiyeView((state) => state.open);
+  const open = useTurkiyeView(({ place }) => place === "here" || place === "window");
   // Signing out takes the window with it.
   useEffect(() => closeTurkiye, []);
 
