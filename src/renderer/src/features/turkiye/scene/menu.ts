@@ -2,7 +2,8 @@
 // camera, its point on the first corner, so that every face shows.
 import { type PawnSlot, tileRect } from "./layout";
 
-const SPOTS = [[-0.25, 0.2], [0.25, 0.2], [-0.66, -0.2], [0.7, -0.18], [-1.04, -0.66], [1.13, -0.6]];
+// The seventh, the courier, is the shortest: he parks in front of the point, where the board still has room.
+const SPOTS = [[-0.25, 0.2], [0.25, 0.2], [-0.66, -0.2], [0.7, -0.18], [-1.04, -0.66], [1.13, -0.6], [0, 0.6]];
 
 /** Square to a camera turned by `turn`. */
 export function menuSlot(_count: number, index: number, turn: number): PawnSlot {
