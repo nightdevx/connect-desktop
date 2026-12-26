@@ -2,8 +2,8 @@
 // refuse, leave and come back in a headless preview, and for nothing else.
 import type { LobbyStreamEvent } from "@shared/desktop-api-types";
 import type { MinigameTable } from "@shared/minigames";
-import { TURKIYE_PAWNS, type TurkiyeSeat } from "@shared/turkiye";
-import { sampleBoard } from "./sample";
+import { TURKIYE_PAWNS, type TurkiyePhase, type TurkiyeSeat } from "@shared/turkiye";
+import { sampleBoard, tradeMove } from "./sample";
 
 type Play = Parameters<typeof window.desktopApi.playMinigame>[0];
 
@@ -17,9 +17,11 @@ export interface FakeOptions {
   /** "seated": this account sits at a running table; "waiting": at an open one;
    *  "elsewhere": in a game of chess; "over": at one that has ended. */
   me: string;
+  /** Where a game that has begun stands. */
+  phase?: TurkiyePhase;
 }
 
-export function installFakeServer({ tables: count, long, me }: FakeOptions) {
+export function installFakeServer({ tables: count, long, me, phase = "roll" }: FakeOptions) {
   const tables = new Map<string, MinigameTable>();
   const listeners = new Set<(event: LobbyStreamEvent) => void>();
   let next = 1;
@@ -56,7 +58,7 @@ export function installFakeServer({ tables: count, long, me }: FakeOptions) {
   };
   const begin = (table: MinigameTable): void => {
     const { seats } = table.turkiye!;
-    const board = sampleBoard("roll", table.players.length);
+    const board = sampleBoard(phase, table.players.length);
     table.started = true;
     table.turkiye = {
       ...board,
@@ -174,6 +176,9 @@ export function installFakeServer({ tables: count, long, me }: FakeOptions) {
       case "start":
         begin(table);
         break;
+      case "move":
+        if (table.turkiye!.trade) table.turkiye = tradeMove(table.turkiye!, at, payload.move!);
+        break;
       case "watch":
         table.spectators!.push({ userId: ME, username: "Ben" });
         break;
@@ -211,6 +216,12 @@ export function installFakeServer({ tables: count, long, me }: FakeOptions) {
     fillQuietly: (id: string) => {
       const table = tables.get(id)!;
       while (table.players.length < table.options!.maxSeats) sit(table, `x${table.players.length}`, NAMES[table.players.length]!);
+    },
+    /** Somebody else's move in the trade round of a table. */
+    trade: (id: string, seat: number, move: string) => {
+      const table = tables.get(id)!;
+      table.turkiye = tradeMove(table.turkiye!, seat, move);
+      publish(id);
     },
     start: (id: string) => {
       begin(tables.get(id)!);

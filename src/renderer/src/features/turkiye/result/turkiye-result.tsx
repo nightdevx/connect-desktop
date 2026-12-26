@@ -3,7 +3,7 @@ import type { TurkiyeResultProps } from "../contract";
 import { usePawnOf } from "../hud/seat-pawns";
 import { TeamMark } from "../hud/team-mark";
 import { press } from "../press";
-import { money } from "../trade/trade-logic";
+import { money } from "../hud/helpers";
 import { type Standing, ranking, ranOut, sides } from "./result-logic";
 
 const listOf = (names: string[]): string =>

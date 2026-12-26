@@ -46,12 +46,6 @@
   outline: none;
 }
 
-.tth-hud ::selection,
-.tth-lobby ::selection {
-  background: var(--tt-go);
-  color: var(--tt-ink);
-}
-
 .tth-hud button:not(.tth-button, .tt-shell-button),
 .tth-lobby button:not(.tth-button, [aria-pressed="true"]) {
   color: inherit;

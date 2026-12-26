@@ -24,6 +24,19 @@
   --tt-radius-s: 8px;
   --tt-shadow: 0 10px 26px -10px rgb(60 30 10 / 0.45);
   --tt-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* A game, not a page: dragging over a card must not mark its words. What is
+     typed into a field can still be marked. */
+  user-select: none;
+}
+
+.tt-root input {
+  user-select: text;
+}
+
+.tt-root input::selection {
+  background: #bcd6f5;
+  color: var(--tt-ink);
 }
 
 /* --- entry: the cover on the games page ----------------------------------- */
@@ -362,7 +375,7 @@
   transform: translateY(-50%);
 }
 
-/* The lobby, the trade window and the result leave no map to lie on. */
+/* The lobby and the result leave no map to lie on. */
 .tt-shell:has(.tth-lobby) .tt-shell-notes {
   top: calc(64px * var(--ttm-size, 1));
   right: 10px;
@@ -370,19 +383,13 @@
   transform: none;
 }
 
-.tt-shell:has(.tt-trade) .tt-shell-notes {
-  top: 104px;
-  transform: translateX(-50%);
-}
-
 .tt-shell:has(.tt-result) .tt-shell-notes {
   top: 10px;
   transform: translateX(-50%);
 }
 
-/* Over the player cards, whose names and money the trade window repeats. */
 @media (max-width: 860px), (max-height: 600px) {
-  .tt-shell:has(.tt-trade, .tt-result) .tt-shell-notes {
+  .tt-shell:has(.tt-result) .tt-shell-notes {
     top: 8px;
     left: 12px;
     max-width: calc(100% - 272px);
