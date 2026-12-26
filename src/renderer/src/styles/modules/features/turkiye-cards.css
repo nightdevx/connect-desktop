@@ -183,6 +183,7 @@
   height: 38px;
   padding-right: 10px;
   font: 700 19px/1.1 var(--tt-display);
+  font-stretch: 75%;
 }
 
 /* The figure stands on its band, in front of the place it owns. */
@@ -203,6 +204,10 @@
 
 .ttk-owner > .tt-team {
   flex: none;
+}
+
+.ttk-owner:has(> .tt-team) {
+  font-size: 18px;
 }
 
 /* On the picture: the band is for the owner's name, and too short for both. */
@@ -549,6 +554,16 @@
     font-size: 14px;
   }
 
+  .ttk-owner {
+    gap: 5px;
+    padding-right: 6px;
+    font-size: 17px;
+  }
+
+  .ttk-owner:has(> .tt-team) {
+    font-size: 15px;
+  }
+
   .ttk-arrival > span:nth-child(2) > b {
     font-size: 16px;
   }
@@ -601,11 +616,6 @@
   .ttk-rent dt > i,
   .ttk-arrival > .tth-badge {
     display: none;
-  }
-
-  .ttk-owner {
-    gap: 5px;
-    font-size: 17px;
   }
 
   .ttk-acts {

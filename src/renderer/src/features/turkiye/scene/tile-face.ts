@@ -111,11 +111,14 @@ function drawPlace(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, { owner, 
   g.beginPath();
   g.roundRect(-0.555, -0.555, 1.11, 1.11, 0.05);
   g.stroke();
-  // A long name on one line would be much smaller than a city's.
+  // A long name on one line would be much smaller than a city's. On two lines the
+  // letters are not drawn taller: "g" and "p" would reach the line below.
   const lines = tile.name.length > 12 ? tile.name.split(" ") : [tile.name];
   const two = lines.length > 1;
   g.fillStyle = "#ffffff";
-  lines.forEach((line, i) => writeLine(g, line, 0, two ? -0.128 + i * 0.218 : 0.01, 1.02, two ? 0.25 : 0.33, STRETCH));
+  lines.forEach((line, i) =>
+    writeLine(g, line, 0, two ? -0.135 + i * 0.232 : 0.01, 1.02, two ? 0.25 : 0.33, two ? 1.02 : STRETCH),
+  );
   if (owner < 0) {
     drawPrice(g, tile, accent);
   }

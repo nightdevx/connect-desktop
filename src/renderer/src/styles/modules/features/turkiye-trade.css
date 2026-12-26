@@ -148,7 +148,7 @@
   display: flex;
   flex-direction: column;
   width: min(1100px, 100% - 32px);
-  height: min(860px, 100% - 112px);
+  height: min(660px, 100% - 112px);
   padding: 8px;
   translate: -50% 0;
   border-radius: var(--tt-radius);
@@ -278,6 +278,7 @@
 .tt-offer h4 span {
   min-width: 0;
   overflow: clip visible;
+  font-stretch: 85%;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -727,7 +728,7 @@
   gap: 7px;
 }
 .tt-still li span {
-  max-width: 14ch;
+  max-width: 24ch;
   overflow: clip visible;
   text-overflow: ellipsis;
   white-space: nowrap;

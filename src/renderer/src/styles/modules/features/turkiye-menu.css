@@ -145,6 +145,12 @@
   padding: 4px 14px 4px 8px;
 }
 
+/* Inside the button: around it is the line of the sign. */
+.ttm-sheet > header .tth-button:focus-visible {
+  outline-offset: -3px;
+  box-shadow: none;
+}
+
 .ttm-sheet > .tth-scroll {
   padding: 0 12px 10px;
 }
@@ -310,7 +316,8 @@
   background: var(--tt-paper);
   color: var(--tt-ink);
   box-shadow: var(--tt-shadow);
-  font: 600 11px/1.1 var(--tt-text);
+  font: 600 12.5px/1.1 var(--tt-text);
+  font-stretch: 85%;
   cursor: pointer;
   transition: background-color 0.15s;
 }
@@ -361,6 +368,8 @@
 .ttm > *,
 .ttm-views,
 .tt-shell-strip,
+.tth-pick > :is(h1, .tth-pick-row),
+.tth-pick-turn > button,
 .tth-lobby > :is(.tth-lobby-main, .tth-howto) {
   zoom: var(--ttm-size, 1);
 }

@@ -481,8 +481,9 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
   }
 
   .tth-seat-name {
-    padding-inline: 6px;
+    padding-inline: 6px 3px;
     font-size: 13px;
+    font-stretch: 75%;
   }
 
   .tth-seat-money {
@@ -1459,8 +1460,19 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
 }
 
 .tth-lobby-seats b {
+  display: -webkit-box;
   font-size: 16px;
   font-weight: 600;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* A second line stands under it. */
+.tth-lobby-seats b:not(:last-child) {
+  -webkit-line-clamp: 1;
 }
 
 .tth-lobby-seats small {

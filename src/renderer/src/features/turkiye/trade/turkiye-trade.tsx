@@ -286,10 +286,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
         <header className="tt-money">
           <div className="tt-money-title">
             <h3>{title}</h3>
-            <small>
-              en çok {money(cash)}
-              {kind === "want" && ` · ${name(owner)}`}
-            </small>
+            <small>en çok {money(cash)}</small>
           </div>
           <button
             type="button"
