@@ -8,6 +8,7 @@ import {
   notifySchema,
   screenCaptureSourcesSchema,
   windowAttentionSchema,
+  windowShowSchema,
 } from "../validators";
 import { isKlipyConfigured, klipyApiKey } from "../../config";
 import { searchKlipyGifs } from "../../clients/klipy-client";
@@ -24,6 +25,7 @@ import {
 import { showUpdaterWindow } from "../../update/updater-window";
 import { getFreeGames } from "../../free-games-poller";
 import { detectGame } from "../../game-activity-poller";
+import { showGameWindow, showWindow } from "../../game-window";
 import { openWebRtcInternalsWindow } from "../../webrtc-internals-window";
 import { DesktopApiError } from "../../backend-client";
 import { SCREEN_RECORDING_PERMISSION_MESSAGE } from "../../../shared/streaming-contracts";
@@ -313,6 +315,19 @@ export function registerAppHandlers(): void {
       }
     },
   );
+
+  handle("desktop:window-show", async (event, payload: unknown) => {
+    try {
+      const { window } = windowShowSchema.parse(payload);
+      if (window === "game") {
+        return ok({ shown: showGameWindow() });
+      }
+      showWindow(getWindowFromSender(event.sender));
+      return ok({ shown: true });
+    } catch (error) {
+      return fail(error);
+    }
+  });
 
   handle("desktop:window-state", async (event) => {
     try {

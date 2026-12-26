@@ -9,6 +9,9 @@ import {
 import { writeFileAtomic } from "./utils/atomic-write";
 import type { SavedWindowState } from "./window-state";
 
+/** The main window's place, and that of the game's own window. */
+type WindowStateKey = "windowState" | "gameWindowState";
+
 const defaultAppPreferences: DesktopAppPreferences = {
   launchOnStartup: false,
   minimizeToTray: false,
@@ -129,7 +132,10 @@ class AppPreferencesStore {
   // Where the main window was, kept in the same file. Main-only: it is not part
   // of DesktopAppPreferences, so the renderer never sees or sends it. It is
   // checked against the attached screens when it is used, not here.
-  private windowState: unknown = null;
+  private readonly windowStates: Record<WindowStateKey, unknown> = {
+    windowState: null,
+    gameWindowState: null,
+  };
 
   public constructor() {
     this.filePath = path.join(app.getPath("userData"), "app-preferences.json");
@@ -145,12 +151,12 @@ class AppPreferencesStore {
     this.persist();
   }
 
-  public getWindowState(): unknown {
-    return this.windowState;
+  public getWindowState(key: WindowStateKey): unknown {
+    return this.windowStates[key];
   }
 
-  public setWindowState(state: SavedWindowState): void {
-    this.windowState = state;
+  public setWindowState(state: SavedWindowState, key: WindowStateKey): void {
+    this.windowStates[key] = state;
     this.persist();
   }
 
@@ -167,10 +173,11 @@ class AppPreferencesStore {
         loaded.pushToTalkKey,
       );
       this.currentPreferences = loaded;
-      this.windowState =
-        raw && typeof raw === "object"
-          ? ((raw as Record<string, unknown>).windowState ?? null)
-          : null;
+      if (raw && typeof raw === "object") {
+        const saved = raw as Record<string, unknown>;
+        this.windowStates.windowState = saved.windowState ?? null;
+        this.windowStates.gameWindowState = saved.gameWindowState ?? null;
+      }
     } catch {
       this.currentPreferences = { ...defaultAppPreferences };
     }
@@ -182,7 +189,7 @@ class AppPreferencesStore {
       writeFileAtomic(
         this.filePath,
         JSON.stringify(
-          { ...this.currentPreferences, windowState: this.windowState },
+          { ...this.currentPreferences, ...this.windowStates },
           null,
           2,
         ),
@@ -275,10 +282,14 @@ export const peekDesktopAppPreferences = (): DesktopAppPreferences => {
 };
 
 // Unvalidated: index.ts checks it against the screens attached at the time.
-export const peekSavedWindowState = (): unknown => getStore().getWindowState();
+export const peekSavedWindowState = (key: WindowStateKey = "windowState"): unknown =>
+  getStore().getWindowState(key);
 
-export const saveWindowState = (state: SavedWindowState): void => {
-  getStore().setWindowState(state);
+export const saveWindowState = (
+  state: SavedWindowState,
+  key: WindowStateKey = "windowState",
+): void => {
+  getStore().setWindowState(state, key);
 };
 
 export const getDesktopAppPreferences = (): DesktopAppPreferences => {
