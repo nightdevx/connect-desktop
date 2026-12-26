@@ -155,7 +155,7 @@ const failed = selfCheck();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <style>{STAGE}</style>
-    <div className="tt-root" style={{ position: "fixed", inset: 0, overflow: "auto", background: "#f3c9a4" }}>
+    <div className="tt-root" data-tt-theme={query.get("theme") ?? undefined} style={{ position: "fixed", inset: 0, overflow: "auto", background: "#f3c9a4" }}>
       {failed.length > 0 && <pre style={{ background: "red", color: "white" }}>{failed.join("\n")}</pre>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12, padding: 12, alignItems: "flex-start" }}>
         {show === "scenes" && <Scenes />}

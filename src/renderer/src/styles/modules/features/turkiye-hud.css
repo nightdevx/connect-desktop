@@ -39,7 +39,7 @@
 .tth-lobby :focus-visible:not([tabindex="-1"]) {
   outline: 3px solid var(--tt-ink);
   outline-offset: 0;
-  box-shadow: 0 0 0 6px #fff;
+  box-shadow: 0 0 0 6px var(--tt-on-ink);
 }
 
 :is(.tth-hud, .tth-lobby) [tabindex="-1"]:focus {
@@ -126,14 +126,14 @@
   width: 18px;
   height: 12px;
   border-radius: 3px;
-  box-shadow: 0 0 0 1.5px #fff;
+  box-shadow: 0 0 0 1.5px var(--tt-card);
 }
 
 .tth-houses {
   display: inline-flex;
   flex: none;
   gap: 1px;
-  color: var(--tt-good);
+  color: var(--tt-good-ink);
 }
 
 /* ---- Buttons ---- */
@@ -146,7 +146,7 @@
   min-height: 48px;
   padding: 4px 18px;
   border-radius: 10px;
-  background: #fff;
+  background: var(--tt-card);
   color: var(--tt-ink);
   line-height: 1.15;
   pointer-events: auto;
@@ -196,7 +196,7 @@
 }
 
 .tth-button[data-tone="quiet"]:hover:not([aria-disabled]) {
-  background: rgb(29 43 54 / 0.1);
+  background: color-mix(in srgb, var(--tt-ink) 10%, transparent);
 }
 
 .tth-sign .tth-button[data-tone="quiet"]:hover:not([aria-disabled]) {
@@ -228,7 +228,7 @@
 }
 
 .tth-icon-button:hover {
-  background: rgb(29 43 54 / 0.1);
+  background: color-mix(in srgb, var(--tt-ink) 10%, transparent);
 }
 
 .tth-sign .tth-icon-button:hover {
@@ -256,7 +256,7 @@
   overflow: hidden;
   height: 6px;
   border-radius: 3px;
-  background: rgb(29 43 54 / 0.18);
+  background: color-mix(in srgb, var(--tt-ink) 18%, transparent);
 }
 
 .tth-sign .tth-time-track {
@@ -267,7 +267,7 @@
   display: block;
   height: 100%;
   border-radius: 3px;
-  background: var(--tt-sign);
+  background: var(--tt-sign-ink);
   transform-origin: left;
   transition: transform 0.2s linear;
 }
@@ -356,7 +356,7 @@
   height: 52px;
   padding: 0;
   border-radius: 10px;
-  background: #fff;
+  background: var(--tt-card);
   box-shadow:
     inset 0 0 0 3px var(--tt-seat),
     0 5px 14px -7px rgb(60 30 10 / 0.6);
@@ -423,7 +423,7 @@ li[data-turn] > .tth-seat {
   width: 9px;
   height: 12px;
   border-radius: 2px;
-  background: linear-gradient(var(--tt-seat) 45%, #fff 45%);
+  background: linear-gradient(var(--tt-seat) 45%, var(--tt-card) 45%);
   box-shadow: 0 0 0 1.5px var(--tt-seat);
 }
 
@@ -447,7 +447,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
   border-radius: 6px;
   overflow: hidden;
   background: var(--tt-ink);
-  color: #fff;
+  color: var(--tt-on-ink);
   font-size: 12px;
   line-height: 1.25;
   white-space: nowrap;
@@ -602,7 +602,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
 }
 
 .tth-team[data-out] {
-  background: var(--tt-ink-2);
+  background: var(--tt-mute);
 }
 
 .tth-team h3 {
@@ -717,7 +717,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
 .tth-mine > p {
   padding: 6px 12px;
   border-radius: var(--tt-radius-s);
-  background: rgb(255 250 240 / 0.92);
+  background: color-mix(in srgb, var(--tt-paper) 92%, transparent);
   color: var(--tt-ink-2);
   font-size: 14px;
 }
@@ -784,7 +784,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
   inset: -5px;
   border-radius: 9px;
   background: var(--tt-sign);
-  box-shadow: inset 0 0 0 1.5px var(--tt-sign), inset 0 0 0 3px #fff;
+  box-shadow: inset 0 0 0 1.5px var(--tt-sign), inset 0 0 0 3px var(--tt-card);
 }
 
 .tth-pile-full {
@@ -799,7 +799,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
   border-radius: 50%;
   background: var(--tt-good);
   color: #fff;
-  box-shadow: 0 0 0 2px #fff;
+  box-shadow: 0 0 0 2px var(--tt-card);
 }
 
 /* ---- Dock ---- */
@@ -1080,7 +1080,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
   overflow: hidden;
   margin: 0 10px 10px;
   border-radius: 9px;
-  background: #fff;
+  background: var(--tt-card);
   box-shadow: 0 0 0 1px var(--tt-line);
 }
 
@@ -1090,7 +1090,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
   gap: 8px;
   padding: 5px 10px 4px;
   border-top: 5px solid var(--place, #37566f);
-  background: color-mix(in srgb, var(--place, #37566f) 20%, #fff);
+  background: color-mix(in srgb, var(--place, #37566f) 20%, var(--tt-card));
   font: 600 14px/1.3 var(--tt-text);
 }
 
@@ -1155,7 +1155,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
   min-height: 44px;
   margin-bottom: 4px;
   border-radius: var(--tt-radius-s);
-  background: #fff;
+  background: var(--tt-card);
   box-shadow: inset 0 0 0 1px var(--tt-line);
   line-height: 1.15;
 }
@@ -1216,7 +1216,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
   padding: 2px 7px;
   border-radius: 6px;
   background: var(--tt-ink);
-  color: #fff;
+  color: var(--tt-on-ink);
   font-size: 15px;
 }
 
@@ -1228,6 +1228,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
 
 .tth-corner .is-voted b {
   background: var(--tt-sign);
+  color: #fff;
 }
 
 .tth-ask-pending {
@@ -1272,7 +1273,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
   max-width: 100%;
   padding: 3px 9px 3px 4px;
   border-radius: 7px;
-  background: rgb(255 250 240 / 0.92);
+  background: color-mix(in srgb, var(--tt-paper) 92%, transparent);
   font-size: 13.5px;
   line-height: 20px;
   overflow-wrap: anywhere;
@@ -1387,7 +1388,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
   overflow: hidden;
   height: 52px;
   border-radius: 9px;
-  background: #fff;
+  background: var(--tt-card);
   box-shadow: 0 0 0 1px var(--tt-line);
 }
 
@@ -1398,13 +1399,13 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
 
 /* The way over to the other side: a seat that can be pressed. */
 .tth-lobby-seats li[data-move] {
-  box-shadow: inset 0 0 0 2px var(--tt-sign);
+  box-shadow: inset 0 0 0 2px var(--tt-sign-ink);
 }
 
 .tth-lobby-seats li[data-move] button {
   align-items: center;
   justify-content: center;
-  color: var(--tt-sign);
+  color: var(--tt-sign-ink);
   font-weight: 700;
 }
 
@@ -1676,7 +1677,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
   min-height: 44px;
   padding: 8px 13px;
   border-radius: 9px;
-  background: #fff;
+  background: var(--tt-card);
   box-shadow: 0 0 0 1px var(--tt-line);
   text-align: left;
   transition: background-color 0.15s;
@@ -1756,7 +1757,7 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
 }
 
 .tth-rules li::marker {
-  color: var(--tt-sign);
+  color: var(--tt-sign-ink);
 }
 
 /* ---- Narrow windows ---- */
