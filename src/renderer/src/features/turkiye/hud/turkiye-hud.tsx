@@ -54,7 +54,11 @@ export function TurkiyeHud(props: Props) {
   if (split && openSeat !== null) setOpenSeat(null);
   // A card that was looked at for the trade goes with it: the next one to show is
   // of the place somebody comes to.
-  useEffect(() => (split ? () => selectTile(null) : undefined), [split, selectTile]);
+  const wasSplit = useRef(split);
+  useEffect(() => {
+    if (wasSplit.current && !split) selectTile(null);
+    wasSplit.current = split;
+  }, [split, selectTile]);
 
   /** The place under the pointer, among somebody's places or in the deal: found on
    *  the map. Without one it is the place whose card is open, then the whole deal. */

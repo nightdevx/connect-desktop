@@ -1155,9 +1155,9 @@
 
 /* The card of a place in what is left of a narrow window */
 
-/* The amount before the words that explain it. */
+/* The marked line says it without the word. */
 @container (max-width: 640px) {
-  .tth-foot .ttk-rent small:not(.ttk-now) {
+  .tth-foot .ttk-rent small {
     display: none;
   }
 }
@@ -1180,7 +1180,29 @@
     font-size: 13px;
   }
 
-  .tth-foot .ttk-rent small {
+  /* As low as they get: the cities of the region stand over them. */
+  .tth-hud .tth-foot .ttk-acts .tth-button {
+    padding: 1px 5px;
+    font-size: 15px;
+    font-stretch: 80%;
+    line-height: 1;
+  }
+
+  .tth-foot .ttk-region ul {
+    gap: 2px 5px;
+    font-stretch: 75%;
+  }
+
+  .tth-foot .ttk-region li {
+    gap: 3px;
+  }
+
+  /* The names say as much as the little houses do. */
+  .tth-foot .ttk-rent:not([data-kind="transport"]) {
+    font-stretch: 85%;
+  }
+
+  .tth-foot .ttk-rent:not([data-kind="transport"]) dt > i {
     display: none;
   }
 
@@ -1209,6 +1231,12 @@
 
   .tth-foot .ttk-body > .ttk-rent {
     grid: repeat(3, minmax(0, 1fr)) / auto-flow minmax(0, 1fr);
+  }
+
+  /* Without a house the one of the two rents that holds. */
+  .tth-foot .ttk-rent[data-kind="city"] > :nth-child(2):not([data-now]),
+  .tth-foot .ttk-rent[data-kind="city"]:has(> :nth-child(2)[data-now]) > :first-child {
+    display: none;
   }
 
   .tth-foot .ttk-body > .ttk-rent[data-kind="transport"] {

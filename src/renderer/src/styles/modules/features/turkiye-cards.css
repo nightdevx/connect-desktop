@@ -332,6 +332,7 @@
 .ttk-rent dt > i {
   display: flex;
   width: 58px;
+  color: var(--tt-good);
 }
 
 .ttk-rent[data-kind="transport"] > div {
@@ -524,7 +525,7 @@
 
 @container (max-width: 274px) {
   /* The marked row says it here; read aloud it stays. */
-  .ttk-now {
+  .ttk-rent small {
     position: absolute;
     overflow: hidden;
     width: 1px;
@@ -1109,6 +1110,16 @@
 
 /* ---- Low windows ---- */
 
+@media (max-height: 719px) {
+  .ttk-rent > div {
+    height: 20px;
+  }
+
+  .ttk-rent > [data-now] {
+    height: 24px;
+  }
+}
+
 @media (max-height: 640px) {
   .tth-reveal {
     place-items: end center;
@@ -1133,7 +1144,7 @@
   }
 
   .ttk-rent > div {
-    height: 21px;
+    height: 19px;
   }
 }
 
