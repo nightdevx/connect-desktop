@@ -432,6 +432,8 @@ export function TurkiyeShell({
    *  glances at a place or a player and comes back to it. */
   const [turned, setTurned] = useState<{ tableId: string; look: TurkiyeLook | null; aside: boolean } | null>(null);
   const { look, aside } = turned?.tableId === tableId ? turned : WHOLE_BOARD;
+  // So does the next one at this table; only the lock stays.
+  if (corner && turned && turned.look !== "follow") setTurned(null);
   const focus = useCallback(
     (target: SceneFocus) => {
       const next =
