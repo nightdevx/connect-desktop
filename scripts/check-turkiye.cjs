@@ -411,8 +411,12 @@ const main = async () => {
       ]) {
         for (let count = 1; count <= priced.length; count += 1) {
           priced.forEach(({ id }, index) => (held.tiles[id] = { owner: index < count ? 0 : -1, level: 0, mortgaged: false }));
-          const { piles, rack, step, gap, scale } = layPlaces(placesOf(held, 0), card, room);
+          const groups = placesOf(held, 0);
+          const { piles, rack, step, gap, scale } = layPlaces(groups, card, room);
           assert.equal(piles.flatMap(({ tiles }) => tiles).length, count, "a place is missing");
+          if (piles.length < groups.length) {
+            assert.ok((piles.length + 1) * (card.w + 10) - 10 > room.w, `${count} places share more piles than they must`);
+          }
           assert.ok(scale >= 0.64 && gap >= 10 && step >= 0.35 * card.h, "too small to read");
           // Laid out as the style sheet does it, a column of a rack fills up first.
           const columns = [];
@@ -694,14 +698,17 @@ const main = async () => {
       const tries = draw(new Pace("auto"), 3600, (step) => (step === 0 ? 40 : 17)).filter(([, step]) => step === 0);
       assert.ok(tries.length >= 3 && tries.length <= 8, `${tries.length} tries in an hour`);
       tries.slice(1, 4).forEach(([at], i) => assert.ok(at - tries[i][0] > 10 * 4 ** (i + 1), "each wait is longer"));
-      // The same computer at a table where something moves for 3 s in every 15.
-      const table = new Pace("auto");
-      let ups = 0;
-      for (let i = 0; i < 240; i += 1) {
-        ups += draw(table, 12, () => 34, false).filter(([, step]) => step === 0).length;
-        draw(table, 3, (step) => (step === 0 ? 40 : 17));
+      // The same computer at a table where something moves for a few seconds and
+      // then nothing does: a full picture is on time only while nothing moves.
+      for (const [idle, move] of [[12, 3], [55, 4], [90, 6]]) {
+        const table = new Pace("auto");
+        let ups = 0;
+        for (let s = 0; s < 3600; s += idle + move) {
+          ups += draw(table, idle, () => 34, false).filter(([, step]) => step === 0).length;
+          draw(table, move, (step) => (step === 0 ? 40 : 17));
+        }
+        assert.ok(ups <= 8, `${ups} tries in an hour of play, ${idle} s apart`);
       }
-      assert.ok(ups <= 8, `${ups} tries in an hour of play`);
 
       for (const [quality, step] of [["high", 0], ["low", 2]]) {
         const fixed = new Pace(quality);

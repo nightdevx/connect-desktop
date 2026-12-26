@@ -67,18 +67,22 @@ export function placesOf(board: TurkiyeBoard, seat: number) {
     .filter(({ tiles }) => tiles.length > 0);
 }
 
-/** A pile for every region; where they do not fit side by side, neighbours that
- *  are not complete share one. */
+/** A pile for every region. As long as they do not fit side by side, the smallest
+ *  two neighbours that are not complete become one. */
 function pilesOf(groups: ReturnType<typeof placesOf>, card: number, room: number) {
-  if (groups.length * (card + PILE.gapTight) <= room + PILE.gapTight) return groups;
-  return groups.reduce<typeof groups>((piles, group) => {
-    const last = piles.at(-1);
-    if (!last || last.full || group.full || last.tiles.length + group.tiles.length > PILE.shared) return [...piles, group];
-    return [
-      ...piles.slice(0, -1),
-      { ...last, name: `${last.name}, ${group.name}`, tiles: [...last.tiles, ...group.tiles] },
-    ];
-  }, []);
+  let piles = groups;
+  while (piles.length * (card + PILE.gapTight) > room + PILE.gapTight) {
+    const sums = piles.slice(1).map((group, i) =>
+      group.full || piles[i].full ? Infinity : piles[i].tiles.length + group.tiles.length,
+    );
+    const least = Math.min(...sums);
+    if (least > PILE.shared) break;
+    const at = sums.indexOf(least);
+    const [one, other] = piles.slice(at, at + 2);
+    const both = { ...one, name: `${one.name}, ${other.name}`, tiles: [...one.tiles, ...other.tiles] };
+    piles = [...piles.slice(0, at), both, ...piles.slice(at + 2)];
+  }
+  return piles;
 }
 
 /** How the piles fit into their corner: first the cards overlap more, then

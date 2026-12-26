@@ -71,9 +71,9 @@ export class Pace {
   /** 0 full, 1 plain pixels, 2 no shadows either. */
   public step: number;
   private grace = GRACE;
-  private spell = { ms: 0, spent: 0, due: 0 };
-  /** On time without a break, at this step. */
-  private good = 0;
+  private spell = { ms: 0, spent: 0, due: 0, moved: 0 };
+  /** On time without a break, at this step, and how much of it something moved. */
+  private good = { ms: 0, moved: 0 };
   /** How long that has to last before the next try one step up. */
   private wait = FIRST_WAIT;
   /** This step was reached by trying, not by giving up. */
@@ -94,23 +94,24 @@ export class Pace {
     }
     const { spell } = this;
     spell.ms += gap;
+    spell.moved += moving ? gap : 0;
     // A single hiccup counts, but does not make two seconds late on its own.
     spell.spent += Math.min(gap, 100);
     spell.due += moving ? DUE.moving : DUE.idle;
     if (spell.ms < WINDOW) {
       return false;
     }
-    this.spell = { ms: 0, spent: 0, due: 0 };
-    return spell.spent > spell.due * 1.5 ? this.down() : this.up(spell.ms);
+    this.spell = { ms: 0, spent: 0, due: 0, moved: 0 };
+    return spell.spent > spell.due * 1.5 ? this.down() : this.up(spell);
   }
 
   private down(): boolean {
     if (this.trying) {
-      // An idle table is easy to draw: only a long good time says the try was right.
-      this.wait = this.good < this.wait * 4 ? Math.min(LAST_WAIT, this.wait * 4) : FIRST_WAIT;
+      // An idle table is easy to draw: only a long good time in motion says the try was right.
+      this.wait = this.good.moved < this.wait * 4 ? Math.min(LAST_WAIT, this.wait * 4) : FIRST_WAIT;
       this.trying = false;
     }
-    this.good = 0;
+    this.good = { ms: 0, moved: 0 };
     if (this.step === 2) {
       return false;
     }
@@ -118,12 +119,12 @@ export class Pace {
     return true;
   }
 
-  private up(ms: number): boolean {
-    this.good += ms;
-    if (this.step === 0 || this.good < this.wait) {
+  private up({ ms, moved }: { ms: number; moved: number }): boolean {
+    this.good = { ms: this.good.ms + ms, moved: this.good.moved + moved };
+    if (this.step === 0 || this.good.ms < this.wait) {
       return false;
     }
-    this.good = 0;
+    this.good = { ms: 0, moved: 0 };
     this.step -= 1;
     this.trying = true;
     return true;

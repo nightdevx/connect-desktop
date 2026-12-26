@@ -564,11 +564,14 @@ export class TurkiyeStage implements TurkiyeScene {
     const box = canvas.parentElement ?? canvas;
     const width = Math.max(1, box.clientWidth);
     const height = Math.max(1, box.clientHeight);
-    this.view.width = width;
-    this.view.height = height;
     this.renderer.setPixelRatio(this.sharpness);
     this.renderer.setSize(width, height, false);
-    this.rig.resize(width, height);
+    // Another sharpness alone leaves the camera on its way.
+    if (width !== this.view.width || height !== this.view.height) {
+      this.view.width = width;
+      this.view.height = height;
+      this.rig.resize(width, height);
+    }
     this.changed();
   }
 
