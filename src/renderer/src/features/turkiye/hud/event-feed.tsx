@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import type { MinigameTable } from "@shared/minigames";
 import type { TurkiyeEvent } from "@shared/turkiye";
 
 import { money, nameOf, tileRule } from "./helpers";
-import { SeatBadge } from "./icons";
+import { Icon, SeatBadge } from "./icons";
 
 /** Sentences are built so no name ever needs a Turkish case ending: usernames
  *  can end in anything. */
@@ -18,6 +18,7 @@ export function sentence(event: TurkiyeEvent, table: MinigameTable, mySeat: numb
   switch (event.kind) {
     case "roll": {
       const dice = (event.dice ?? []).join(" ve ");
+      if (event.dice?.[0] === event.dice?.[1]) return did(`çift attı: ${dice}`, `Çift attın: ${dice}`);
       return did(`${dice} attı`, `${dice} attın`);
     }
     case "die":
@@ -70,6 +71,12 @@ export function sentence(event: TurkiyeEvent, table: MinigameTable, mySeat: numb
       return "Takas turu bitti";
     case "debt":
       return did(`borçlandı: ${cash}`, `Borçlandın: ${cash}`);
+    case "help":
+      if (other === mySeat) return `${name} senin için ${cash} ödedi`;
+      return did(
+        `takım arkadaşı ${nameOf(table, mySeat, other)} için ${cash} ödedi`,
+        `Takım arkadaşın ${nameOf(table, mySeat, other)} için ${cash} ödedin`,
+      );
     case "bankrupt":
       return did("iflas etti", "İflas ettin");
     case "left":
@@ -84,38 +91,52 @@ export function EventFeed({
   events,
   mySeat,
   brief,
+  children,
 }: {
   table: MinigameTable;
   events: TurkiyeEvent[];
   mySeat: number;
-  /** One line only: the board has moved to where the list would be. */
+  /** One line only: the rules lie where the list would be. */
   brief: boolean;
+  /** What stands beside the button for the whole list. */
+  children?: ReactNode;
 }) {
   const [opened, setOpen] = useState(false);
   const open = opened && !brief;
   const lines = events
     .map((event) => ({ event, text: sentence(event, table, mySeat) }))
     .filter((line) => line.text !== "");
-  if (lines.length === 0) return null;
   // Everybody sees the walk on the board; the closed list only says it aloud.
   const first = lines.filter(({ event }) => event.kind !== "move").at(brief ? -1 : -4);
   const shown = open || !first ? lines : lines.slice(lines.indexOf(first));
   return (
-    <section className="tth-feed" data-open={open || undefined} aria-label="Olan bitenler">
-      {!brief && lines.length > 4 && (
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? "Daralt" : "Öncekiler"}
-        </button>
-      )}
-      <ol role="log" aria-live="polite" tabIndex={open ? 0 : undefined}>
-        {/* Newest first in the open list, so opening it needs no scrolling. */}
-        {(open ? [...shown].reverse() : shown).map(({ event, text }) => (
-          <li key={event.id} className={!open && event.kind === "move" ? "tt-sr" : undefined}>
-            {event.seat >= 0 && <SeatBadge seat={event.seat} size={20} />}
-            <span>{text}</span>
-          </li>
-        ))}
-      </ol>
-    </section>
+    <>
+      <section className="tth-feed" data-open={open || undefined} aria-label="Olan bitenler">
+        {/* Newest first: closed, the lines a low window has no room for are the old ones. */}
+        <ol role="log" aria-live="polite" tabIndex={open ? 0 : undefined}>
+          {[...shown].reverse().map(({ event, text }) => (
+            <li key={event.id} className={!open && event.kind === "move" ? "tt-sr" : undefined}>
+              {event.seat >= 0 && <SeatBadge seat={event.seat} size={20} />}
+              <span>{text}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <div className="tth-corner">
+        {!brief && lines.length > 1 && (
+          <button
+            type="button"
+            className="tth-button"
+            aria-expanded={open}
+            aria-label="Olan bitenlerin hepsi"
+            title={open ? "Listeyi kapat" : "Olan bitenlerin hepsi"}
+            onClick={() => setOpen(!open)}
+          >
+            <Icon name={open ? "close" : "list"} />
+          </button>
+        )}
+        {children}
+      </div>
+    </>
   );
 }

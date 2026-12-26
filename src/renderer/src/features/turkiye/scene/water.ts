@@ -11,7 +11,7 @@ import {
   RedFormat,
   Vector3,
 } from "three";
-import { INNER_D, INNER_W } from "./layout";
+import { MAP_D, MAP_W } from "./layout";
 import { COLUMNS, REACH, ROWS, type Terrain } from "./terrain";
 
 export const CLOUDS = 4;
@@ -87,7 +87,7 @@ export function sea(terrain: Terrain, weather: Weather, level: number): Mesh {
   // As the material's map it is freed with it, and gives the shader its uv.
   const material = new MeshStandardMaterial({ map: coast, roughness: 0.45 });
   weather.shade(material, COLOUR, NORMAL);
-  const mesh = new Mesh(new PlaneGeometry(INNER_W, INNER_D).rotateX(-Math.PI / 2), material);
+  const mesh = new Mesh(new PlaneGeometry(MAP_W, MAP_D).rotateX(-Math.PI / 2), material);
   mesh.position.y = level;
   mesh.receiveShadow = true;
   return mesh;

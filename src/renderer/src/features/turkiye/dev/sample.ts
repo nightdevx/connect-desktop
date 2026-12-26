@@ -7,6 +7,7 @@ const NAMES = ["Sen", "Ece", "Mert", "Deniz", "Asya", "Kerem"];
 
 const seat = (pawn: number, pos: number, money: number, more: Partial<TurkiyeSeat> = {}): TurkiyeSeat => ({
   pawn,
+  team: 0,
   pos,
   money,
   stuck: false,
@@ -27,6 +28,21 @@ const HELD: Record<number, [number, number, boolean?]> = {
   10: [0, 0], 12: [2, 1], 13: [2, 1], 15: [2, 5], 16: [1, 0], 19: [3, 0], 20: [3, 0],
   23: [0, 0], 27: [1, 0], 33: [3, 0], 35: [2, 0],
 };
+
+/** Sides for the seats of a sample with teams, in the order of their turns. */
+export const seatTeams = (board: TurkiyeBoard): void =>
+  board.seats.forEach((player, index) => {
+    player.team = 1 + (index % 2);
+  });
+
+/** Gives a seat the first `count` places of the board. */
+export function deal(board: TurkiyeBoard, owner: number, count: number): void {
+  const places = TURKIYE_RULES.tiles.filter((tile) => tile.price > 0).map((tile) => tile.id);
+  board.tiles.forEach((tile) => tile.owner === owner && Object.assign(tile, { owner: -1, level: 0, mortgaged: false }));
+  places.slice(0, count).forEach((id, index) => {
+    board.tiles[id] = { owner, level: 0, mortgaged: index % 7 === 6 };
+  });
+}
 
 export function sampleBoard(phase: TurkiyePhase = "roll", seats = 4): TurkiyeBoard {
   const all = [

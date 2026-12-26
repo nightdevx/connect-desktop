@@ -6,39 +6,39 @@ import { CREAM, INK, PALETTE } from "./palette";
 
 const WALL = "#fffdf7";
 
-function house(kit: Kit, at: Place, size: number): void {
-  const y = (at.y ?? 0) + 0.12 * size;
-  kit.box(0.15 * size, 0.12 * size, 0.17 * size, WALL, at);
+function house(kit: Kit, at: Place): void {
+  const y = (at.y ?? 0) + 0.12;
+  kit.box(0.15, 0.12, 0.17, WALL, at);
   // The white gable shows under the roof's edge: a house, not a red block.
-  kit.roof(0.15 * size, 0.09 * size, 0.172 * size, WALL, { ...at, y });
-  kit.roof(0.19 * size, 0.114 * size, 0.15 * size, PALETTE.roof, { ...at, y: y - 0.002 });
+  kit.roof(0.15, 0.08, 0.172, WALL, { ...at, y });
+  kit.roof(0.19, 0.102, 0.15, PALETTE.roof, { ...at, y: y - 0.002 });
 }
 
+/** Low, because on the sides of the board another place lies right behind it. */
 function hotel(kit: Kit, w: number): void {
-  kit.box(w, 0.25, 0.2, WALL);
+  kit.box(w, 0.18, 0.175, WALL);
   // Windows in rows, or the block reads as a pile of books from above.
   const windows = Math.round(w / 0.085);
   for (let floor = 0; floor < 2; floor += 1) {
     for (let i = 0; i < windows; i += 1) {
       const x = ((i + 0.5) / windows - 0.5) * (w - 0.03);
-      kit.box(0.045, 0.05, 0.206, "#5d93b3", { x, y: 0.055 + floor * 0.095 });
+      kit.box(0.045, 0.045, 0.181, "#5d93b3", { x, y: 0.03 + floor * 0.075 });
     }
   }
-  kit.box(w + 0.04, 0.03, 0.24, PALETTE.roof, { y: 0.25 });
-  kit.box(w * 0.55, 0.06, 0.12, WALL, { y: 0.28, z: -0.02 });
-  kit.roof(0.16, 0.08, w * 0.55 + 0.04, PALETTE.roof, { y: 0.34, z: -0.02, ry: Math.PI / 2 });
+  kit.box(w + 0.04, 0.025, 0.195, PALETTE.roof, { y: 0.18 });
+  kit.box(w * 0.55, 0.035, 0.12, WALL, { y: 0.205, z: 0.015 });
+  kit.roof(0.15, 0.05, w * 0.55 + 0.04, PALETTE.roof, { y: 0.24, z: 0.015, ry: Math.PI / 2 });
 }
 
 /** Buildings for a level: side by side along the strip. */
-export function buildings(level: number, arrangement: "row" | "column"): BufferGeometry {
+export function buildings(level: number): BufferGeometry {
   const kit = new Kit();
   if (level === 5) {
-    hotel(kit, arrangement === "row" ? 0.56 : 0.31);
+    hotel(kit, 0.66);
     return kit.build();
   }
   for (let i = 0; i < level; i += 1) {
-    const along = (i - (level - 1) / 2) * 0.232;
-    house(kit, arrangement === "row" ? { x: along } : { z: along }, 1.12);
+    house(kit, { x: (i - (level - 1) / 2) * 0.225 });
   }
   return kit.build();
 }

@@ -1,7 +1,8 @@
+import type { CSSProperties } from "react";
+
 import type { MinigameTable } from "@shared/minigames";
 import type { TurkiyeBoard } from "@shared/turkiye";
-import { turkiyeMove } from "@shared/turkiye";
-import { TURKIYE_RULES } from "@shared/turkiye-rules";
+import { TURKIYE_REGION_COLORS, sameSide, turkiyeMove } from "@shared/turkiye";
 import { press } from "../press";
 
 import {
@@ -13,12 +14,13 @@ import {
   money,
   mortgageValue,
   nameOf,
+  placesOf,
   propertyMoves,
-  regionTiles,
   tileRule,
 } from "./helpers";
 import { Houses, Icon, SeatBadge } from "./icons";
-import { Plate, RegionDot, useAdoptFocus } from "./parts";
+import { Plate, useAdoptFocus } from "./parts";
+import { TeamMark, teamName } from "./team-mark";
 
 interface Props {
   table: MinigameTable;
@@ -32,8 +34,8 @@ interface Props {
   onClose: () => void;
 }
 
-/** One player's places by region. For my own seat it is also the short way to
- *  build, and while I owe money, the short way to raise it. */
+/** One player's places by region. For my own seat it is the short way to raise
+ *  money, for a team-mate's the short way to build in a region we share. */
 export function Places(props: Props) {
   const { table, board, mySeat, seat, settled, busy, act, onTile, onClose } = props;
   const box = useAdoptFocus<HTMLElement>(seat);
@@ -41,34 +43,27 @@ export function Places(props: Props) {
   const holder = board.seats[seat]!;
   const moves = propertyMoves(table, board, mySeat);
   const raising = mine && settled && (board.phase === "debt" || board.phase === "buy") && moves.raise;
-  const building = mine && settled && moves.build;
-
-  const own = (id: number) => board.tiles[id]!.owner === seat;
-  const groups = [
-    ...TURKIYE_RULES.regions.map((region) => {
-      const all = regionTiles(region.id);
-      return { id: region.id, name: region.name, size: all.length, tiles: all.filter(own) };
-    }),
-    ...(["transport", "utility"] as const).map((kind) => {
-      const all = TURKIYE_RULES.tiles.filter((tile) => tile.kind === kind).map((tile) => tile.id);
-      return {
-        id: kind,
-        name: kind === "transport" ? "Ulaşım" : "Enerji",
-        size: all.length,
-        tiles: all.filter(own),
-      };
-    }),
-  ].filter((group) => group.tiles.length > 0);
-
+  const building = settled && moves.build;
+  const groups = placesOf(board, seat);
   return (
     <aside className="tth-panel tth-paper" ref={box} tabIndex={-1} aria-label="Yerler">
       <div className="tth-panel-head">
         <SeatBadge seat={seat} size={30} />
         <div>
           <h2 title={table.players[seat]?.username}>
-            {mine ? "Yerlerim" : nameOf(table, mySeat, seat)}
+            {mine ? "Para topla" : nameOf(table, mySeat, seat)}
           </h2>
-          {!holder.bankrupt && !holder.left && <p>Şu an: {tileRule(holder.pos).name}</p>}
+          {holder.team > 0 && !mine && (
+            <p>
+              <TeamMark team={holder.team} size={13} />
+              {sameSide(board.seats, seat, mySeat) ? "Takım arkadaşın" : `${teamName(holder.team)} takımı`}
+            </p>
+          )}
+          {mine ? (
+            <p>Sende {money(holder.money)} var</p>
+          ) : (
+            !holder.bankrupt && !holder.left && <p>Şu an: {tileRule(holder.pos).name}</p>
+          )}
         </div>
         <button type="button" className="tth-icon-button" aria-label="Kapat" onClick={onClose}>
           <Icon name="close" />
@@ -81,14 +76,20 @@ export function Places(props: Props) {
           </p>
         )}
         {groups.map((group) => (
-          <section key={group.id} className="tth-group">
+          <section
+            key={group.id}
+            className="tth-group"
+            style={
+              group.id === "transport" || group.id === "utility"
+                ? undefined
+                : ({ "--place": TURKIYE_REGION_COLORS[group.id] } as CSSProperties)
+            }
+          >
             <h3>
-              {group.id !== "transport" && group.id !== "utility" && <RegionDot region={group.id} />}
               {group.name}
               <span>
-                {group.tiles.length === group.size && group.size === 3
-                  ? "Tamam"
-                  : `${group.tiles.length} / ${group.size}`}
+                {group.full && <Icon name="check" size={13} />}
+                {group.full ? "Tamam" : `${group.tiles.length} / ${group.size}`}
               </span>
             </h3>
             <ul>
@@ -96,7 +97,7 @@ export function Places(props: Props) {
                 const tile = board.tiles[id]!;
                 const rule = tileRule(id);
                 let quick: { label: string; amount: string; move: string } | null = null;
-                if (building && rule.kind === "city" && canBuild(board, id) === "") {
+                if (building && rule.kind === "city" && canBuild(board, id, mySeat) === "") {
                   quick = {
                     label: tile.level === 4 ? "Otel yap" : "Ev dik",
                     amount: money(houseCost(id)),

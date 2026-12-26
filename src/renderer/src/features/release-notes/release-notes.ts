@@ -40,6 +40,41 @@ export const RELEASE_HIGHLIGHT_LABELS: Record<ReleaseHighlightKind, string> = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.4.7",
+    date: "2026-12-26",
+    summary: "Türkiye Turu yenilendi: takımlı oyun, sınırsız oyun ve daha kolay okunan bir tahta.",
+    highlights: [
+      {
+        kind: "new",
+        text: "Türkiye Turu'nu artık takım olarak da oynayabilirsiniz. Takım arkadaşları birbirine kira ödemiyor.",
+      },
+      {
+        kind: "new",
+        text: "Sınırsız oyunda tur sayısı yok, son kalan kazanıyor.",
+      },
+      {
+        kind: "new",
+        text: "Oyun kendi başlangıç ekranıyla açılıyor. Açık masaları orada görüp katılabilirsin.",
+      },
+      {
+        kind: "new",
+        text: "Takımlı ve sınırsız masaları yalnız bu sürüme geçenler görüyor. Arkadaşın görmüyorsa önce Connect'i güncellemeli.",
+      },
+      {
+        kind: "improved",
+        text: "Bir yere gelince o yerin kartı ve kirası sağ üstte açılıyor. Kendi yerlerin altta küçük kartlar halinde duruyor.",
+      },
+      {
+        kind: "improved",
+        text: "Bir yerin kimin olduğu altındaki renkten ve yüzden belli oluyor. Havalimanı, liman ve santraller öbür yerlerden ayrı görünüyor.",
+      },
+      {
+        kind: "improved",
+        text: "Çift atınca zarlar ışıldayıp yıldız saçıyor. Kamera butonları hep ekranda.",
+      },
+    ],
+  },
+  {
     version: "0.4.6",
     date: "2026-12-25",
     summary: "Arkadaşlarınla oynayabileceğin yeni bir oyun var: Türkiye Turu.",
