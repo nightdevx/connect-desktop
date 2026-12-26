@@ -25,6 +25,7 @@ const LOBBY_FRAMES = new Set([
   "music-state",
   "watch-state",
   "minigame-table",
+  "minigame-soar",
 ]);
 
 const USER_FRAMES = new Set([

@@ -56,6 +56,8 @@ interface Glide {
   clock: number;
   /** It goes home to land, not where it is sent. */
   back: boolean;
+  /** This screen steers it. Not: another player's screen says where it goes. */
+  own: boolean;
   to: Vector3 | null;
   heading: number;
   speed: number;
@@ -117,6 +119,9 @@ export class PawnsView {
   private readonly simple: Mesh[];
   private figures: Figure[] = [];
   private glide: Glide | null = null;
+  /** Hears what the flier this screen steers does, for the other screens:
+   *  up or down, and where it heads (null: it hangs where it is). */
+  public tell: ((on: boolean, to: Vector3 | null) => void) | null = null;
 
   /** `still`: figures change pose, but do not move (reduced motion). `ground`: how
    *  much higher than the bare tile they stand on one. */
@@ -297,6 +302,11 @@ export class PawnsView {
       this.pawns.forEach((view) => this.show(view, this.rest(view)));
     }
     this.mover = seat;
+    // Its turn: the one another screen flies comes home, whatever that screen said last.
+    if (this.glide?.seat === seat && !this.glide.own) {
+      this.glide.back = true;
+      this.glide.to = null;
+    }
     this.arrange();
   }
 
@@ -516,14 +526,18 @@ export class PawnsView {
 
   /** The figure at `seat` takes off and flies where `chase` sends it, its stand
    *  keeping its tile, or comes home and lands: the other of what it does now,
-   *  unless `on` says which. Only one with wings that stands idle, one at a time. */
-  public soar(seat: number, on = !this.soaring): void {
+   *  unless `on` says which. Only one with wings that stands idle, one at a time.
+   *  `own`: this screen steers it, and `tell` hears of it. */
+  public soar(seat: number, on = !this.soaring, own = true): void {
     const { glide } = this;
     if (glide !== null) {
       // A landing is not turned round.
-      if (glide.seat === seat && glide.stage !== "down") {
+      if (glide.seat === seat && glide.own === own && glide.stage !== "down") {
         glide.back = !on;
         glide.to = null;
+        if (own) {
+          this.tell?.(on, null);
+        }
       }
       return;
     }
@@ -533,15 +547,32 @@ export class PawnsView {
       return;
     }
     this.glide = {
-      seat, view, wings, stage: "up", clock: 0, back: false, to: null, heading: view.body.rotation.y, speed: 0, lean: 0, air: 0,
+      seat, view, wings, stage: "up", clock: 0, back: false, own, to: null, heading: view.body.rotation.y, speed: 0, lean: 0, air: 0,
     };
     this.show(view, "takeoff");
     view.rate = UP_RATE;
+    if (own) {
+      this.tell?.(true, null);
+    }
   }
 
-  /** One flies freely and goes where it is sent. */
+  /** Another screen flies the figure at `seat`: up and to `x`,`z` (none: it hangs
+   *  where it is), or home and down. Nobody here steers it, and the one whose
+   *  turn it is stays down. */
+  public lead(seat: number, on: boolean, x?: number, z?: number): void {
+    this.soar(seat, on && seat !== this.mover, false);
+    const { glide } = this;
+    if (glide === null || glide.own || glide.seat !== seat || glide.back || glide.stage === "down") {
+      return;
+    }
+    glide.to = x === undefined || z === undefined
+      ? null
+      : new Vector3(clamp(x, -SOAR_X, SOAR_X), TILE_TOP, clamp(z, -SOAR_Z, SOAR_Z));
+  }
+
+  /** One flies freely and goes where this screen sends it. */
   public get soaring(): boolean {
-    return this.glide !== null && !this.glide.back && this.glide.stage !== "down";
+    return this.glide !== null && this.glide.own && !this.glide.back && this.glide.stage !== "down";
   }
 
   /** Sends the free flier to where `ray` meets its height; null: it stays where it is. */
@@ -553,6 +584,7 @@ export class PawnsView {
     const reach = ray === null ? 0 : (TILE_TOP + SOAR_EYE - ray.origin.y) / ray.direction.y;
     glide.to = ray === null || !(reach > 0) ? null : ray.at(reach, new Vector3());
     glide.to?.set(clamp(glide.to.x, -SOAR_X, SOAR_X), TILE_TOP, clamp(glide.to.z, -SOAR_Z, SOAR_Z));
+    this.tell?.(true, glide.to);
   }
 
   /** Ends a free flight at once, for the game itself moves that figure now;
@@ -561,9 +593,14 @@ export class PawnsView {
     if (this.glide?.view !== view) {
       return;
     }
+    const { own, back } = this.glide;
     this.glide = null;
     view.figure?.lean?.(0);
     view.figure?.leave?.(null);
+    // Cut short before it was called home: the other screens have not heard.
+    if (own && !back) {
+      this.tell?.(false, null);
+    }
     if (home) {
       this.arrange();
     }

@@ -68,6 +68,20 @@ export class MinigameClient {
     });
   }
 
+  // A figure's free flight. Lossy by design: the next one supersedes it.
+  public async soar(
+    accessToken: string,
+    body: { tableId: string; on: boolean; x?: number; z?: number },
+  ): Promise<{ ok: boolean }> {
+    return this.baseClient.request<{ ok: boolean }>(`/minigame/tables/soar`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
   // --- records ---------------------------------------------------------------
 
   /** Every solo game this account holds a record at. */

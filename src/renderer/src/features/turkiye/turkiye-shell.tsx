@@ -26,6 +26,7 @@ import { ViewButtons, type TurkiyeLook } from "./menu/view-buttons";
 import { createPlayback, type Playback } from "./playback";
 import { press } from "./press";
 import { TurkiyeResult } from "./result/turkiye-result";
+import { createSoarSender, type SoarFlight } from "./soar-sender";
 import { useTurkiyeTable } from "./use-turkiye-table";
 import { isMyTurkiyeTurn, multiplayerService, useGameActivityByUser } from "@/features/minigames";
 import { onWindowShownChange, windowShown } from "@/features/screen-engine";
@@ -214,6 +215,7 @@ export function TurkiyeShell({
   const [quality, setQuality] = useState(readQuality);
   const [reducedMotion] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const sceneRef = useRef<TurkiyeScene | null>(null);
+  const soarOut = useRef<(flight: SoarFlight) => void>(() => undefined);
   const qualityRef = useRef(quality);
   const [selectedTile, selectTile] = useState<number | null>(null);
   const [reveal, setReveal] = useState<{ card: string; seat: number } | null>(null);
@@ -251,6 +253,7 @@ export function TurkiyeShell({
             draw?.();
           },
           onLost: setSceneFailed,
+          onSoar: (flight) => soarOut.current(flight),
         });
         sceneRef.current = made;
         setScene(made);
@@ -506,6 +509,19 @@ export function TurkiyeShell({
   useEffect(() => {
     onScene((current) => current.crown(champion));
   }, [scene, champion, onScene]);
+  // The table hears of the flight, and what the others fly is shown here.
+  useEffect(() => {
+    if (!tableId) return;
+    soarOut.current = createSoarSender((flight) => multiplayerService.soar({ tableId, ...flight }));
+    const unsubscribe = multiplayerService.onLobbyStreamEvent((event) => {
+      if (event.type !== "minigame-soar" || event.tableId !== tableId || event.seat === mySeat) return;
+      onScene((current) => current.lead(event.seat, event.on, event.x, event.z));
+    });
+    return () => {
+      soarOut.current = () => undefined;
+      unsubscribe();
+    };
+  }, [tableId, mySeat, onScene]);
   // While the others play, the player of a figure with wings may fly it about: F
   // takes it up and brings it home, and it follows the pointer while that is pressed.
   const idle = running && mySeat >= 0 && table?.turn !== mySeat;

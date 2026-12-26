@@ -424,6 +424,13 @@ export const minigameActionSchema = z.object({
   move: z.string().min(1).max(256).optional(),
 });
 
+export const minigameSoarSchema = z.object({
+  tableId: z.string().min(1).max(64),
+  on: z.boolean(),
+  x: z.number().finite().optional(),
+  z: z.number().finite().optional(),
+});
+
 // The real bounds are per game and live in internal/minigame/score.go, which
 // knows a snake cannot be longer than its board. This is only the outer wall:
 // a finite non-negative integer, so a NaN or an Infinity never becomes a round

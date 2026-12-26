@@ -261,6 +261,8 @@ const desktopApi: DesktopApi = {
   listMinigameTables: async () => ipcRenderer.invoke("desktop:minigame-list"),
   playMinigame: async (payload) =>
     ipcRenderer.invoke("desktop:minigame-play", payload),
+  soarMinigame: async (payload) =>
+    ipcRenderer.invoke("desktop:minigame-soar", payload),
   listMinigameScores: async (payload) => ipcRenderer.invoke("desktop:minigame-scores", payload ?? {}),
   submitMinigameScore: async (payload) =>
     ipcRenderer.invoke("desktop:minigame-score-submit", payload),

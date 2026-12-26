@@ -126,6 +126,9 @@ export class TurkiyeStage implements TurkiyeScene {
     this.board = new BoardView(this.shared);
     this.landmarks = new LandmarksView(this.shared);
     this.pawns = new PawnsView(this.shared, options.reducedMotion, (tile) => this.board.height(tile));
+    // To the centimetre: finer than that is the hand shaking, and every change is a request.
+    const near = (value: number): number => Math.round(value * 100) / 100;
+    this.pawns.tell = (on, to) => options.onSoar?.(to === null ? { on } : { on, x: near(to.x), z: near(to.z) });
     this.dice = new DiceView(this.shared);
     this.decks = new DecksView(this.shared);
     const coins = new CoinsView(this.shared);
@@ -290,6 +293,11 @@ export class TurkiyeStage implements TurkiyeScene {
 
   public soar(seat: number, on?: boolean): void {
     this.pawns.soar(seat, on);
+    this.wake();
+  }
+
+  public lead(seat: number, on: boolean, x?: number, z?: number): void {
+    this.pawns.lead(seat, on, x, z);
     this.wake();
   }
 
