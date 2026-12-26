@@ -253,9 +253,13 @@ async function double(row: number): Promise<void> {
 Object.assign(window, { sahne: { stage, open, event, clicks, clips, alive: () => alive, check, double } });
 
 // F: the figure of the first seat takes off or comes home; in the air it follows the pressed pointer.
-window.addEventListener("keydown", (event) => {
-  if (event.code === "KeyF" && !event.repeat) {
+// B: that seat goes bankrupt first, to try the flight of one who is out of the game.
+window.addEventListener("keydown", (key) => {
+  if (key.code === "KeyF" && !key.repeat) {
     stage.soar(0);
+  }
+  if (key.code === "KeyB" && !key.repeat) {
+    void stage.play(event("bankrupt", { seat: 0, other: 1 }));
   }
 });
 
