@@ -1,17 +1,23 @@
-// What is printed on a tile. Everything is drawn upright for the default camera,
-// on all four sides: nobody has to turn the board to read it.
-import type { TurkiyeDeck, TurkiyeTileRule } from "@shared/turkiye";
+// What is printed on a square. All of them share one layout and are drawn upright
+// for the default camera: nobody has to turn the board to read it.
+import type { TurkiyeDeck, TurkiyeTile, TurkiyeTileRule } from "@shared/turkiye";
 import { TURKIYE_REGION_COLORS } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
-import { inward, type TileRect } from "./layout";
-import { CORNER_COLORS, CREAM, INK, PALETTE, canvas2d, mix, setFont, writeLine } from "./palette";
+import { CELL } from "./layout";
+import { CORNER_COLORS, INK, PALETTE, canvas2d, mix, setFont, writeLine } from "./palette";
 
 /** Texture pixels per board unit. */
 const PX = 256;
-/** Share of a tile kept free at the outer edge for the owner's band. */
-export const BAND = 0.21;
-export const STRIP = 0.42;
-const PANEL = 0.56;
+/** The printed part of a square; its middle is the middle of the square. */
+export const FACE = CELL - 0.06;
+/** From the far edge of a city down to the end of its region's colour. */
+export const STRIP = 0.38;
+/** Where the middle of a city's houses is: in the middle of that colour. */
+export const BUILT = (STRIP - (CELL + FACE) / 2) / 2;
+/** The owner's plate over the foot of a square: its middle, depth and height. */
+export const PLATE = { z: 0.4, d: 0.34, h: 0.02 };
+/** The coin at its left end, from the middle of the plate. */
+export const COIN = { x: -0.4, r: 0.155 };
 /** The camera looks down at a slant, which squashes what lies flat; taller
  *  letters come out right again. */
 const STRETCH = 1.16;
@@ -26,18 +32,25 @@ export function tileColor(tile: TurkiyeTileRule): string {
   }
 }
 
+/** The lowest line on a free square: its middle, how big it is, and what share of
+ *  that lies below the middle: half a figure, or down to the hook of a "Ş". The
+ *  price is where it also seems to be on the owner's plate, which is higher. */
+const PRICE = { y: 0.385, size: 0.3, below: 0.36 };
+const CARD = { y: 0.34, size: 0.34, below: 0.56 };
+
+/** Where that line ends on the viewer's side; on cities and card squares only. */
+export function printEnd(id: number): number {
+  const { y, size, below } = TURKIYE_RULES.tiles[id].kind === "card" ? CARD : PRICE;
+  return y + size * STRETCH * below;
+}
+
 export const deckColor = (deck: TurkiyeDeck): string => PALETTE[deck];
 
-type Draw = (g: CanvasRenderingContext2D, panel: string) => void;
-
-const bar = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r = 0): void => {
+const bar = (
+  g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number | number[] = 0,
+): void => {
   g.beginPath();
   g.roundRect(x, y, w, h, r);
-  g.fill();
-};
-const dot = (g: CanvasRenderingContext2D, x: number, y: number, r: number): void => {
-  g.beginPath();
-  g.arc(x, y, r, 0, Math.PI * 2);
   g.fill();
 };
 const shape = (g: CanvasRenderingContext2D, points: number[]): void => {
@@ -49,77 +62,8 @@ const shape = (g: CanvasRenderingContext2D, points: number[]): void => {
   g.fill();
 };
 
-/** Flat pictograms in a -50..50 box, in the current fill colour. */
-const ICONS: Record<string, Draw> = {
-  train(g, panel) {
-    bar(g, -27, -42, 54, 66, 14);
-    shape(g, [-20, 28, -10, 28, -24, 46, -36, 46]);
-    shape(g, [20, 28, 10, 28, 24, 46, 36, 46]);
-    g.fillStyle = panel;
-    bar(g, -19, -30, 38, 24, 4);
-    dot(g, -14, 9, 5.5);
-    dot(g, 14, 9, 5.5);
-  },
-  ship(g) {
-    g.lineWidth = 9;
-    g.lineCap = "round";
-    g.beginPath();
-    g.arc(0, -34, 9, 0, Math.PI * 2);
-    g.moveTo(0, -24);
-    g.lineTo(0, 38);
-    g.moveTo(-19, -10);
-    g.lineTo(19, -10);
-    g.moveTo(-36, 8);
-    g.quadraticCurveTo(-32, 38, 0, 40);
-    g.quadraticCurveTo(32, 38, 36, 8);
-    g.stroke();
-  },
-  ferry(g, panel) {
-    shape(g, [-48, 6, 48, 6, 36, 32, -36, 32]);
-    bar(g, -32, -14, 62, 17, 3);
-    bar(g, -20, -28, 34, 12, 3);
-    bar(g, -6, -46, 12, 18, 2);
-    bar(g, -44, 38, 88, 6, 3);
-    g.fillStyle = panel;
-    for (const x of [-22, -7, 8]) {
-      bar(g, x, -9, 9, 8, 1);
-    }
-  },
-  plane(g) {
-    g.save();
-    g.rotate(Math.PI / 4);
-    bar(g, -6.5, -48, 13, 90, 6.5);
-    shape(g, [-6, -16, 6, -16, 48, 14, 48, 24, 0, 10, -48, 24, -48, 14]);
-    shape(g, [-5, 26, 5, 26, 20, 40, 20, 46, 0, 41, -20, 46, -20, 40]);
-    g.restore();
-  },
-  dam(g, panel) {
-    bar(g, -46, -34, 92, 11, 2);
-    shape(g, [-40, -20, 40, -20, 30, 22, -30, 22]);
-    g.lineWidth = 7;
-    g.lineCap = "round";
-    g.beginPath();
-    g.moveTo(-44, 38);
-    for (let i = 0; i < 4; i += 1) {
-      g.quadraticCurveTo(-33 + i * 22, i % 2 === 0 ? 26 : 50, -22 + i * 22, 38);
-    }
-    g.stroke();
-    g.fillStyle = panel;
-    for (const x of [-20, -4, 12]) {
-      bar(g, x, -11, 8, 33, 2);
-    }
-  },
-  wind(g) {
-    shape(g, [-3, -8, 3, -8, 6, 46, -6, 46]);
-    for (let i = 0; i < 3; i += 1) {
-      g.save();
-      g.translate(0, -12);
-      g.rotate((i * Math.PI * 2) / 3);
-      shape(g, [-2, 0, 7, -10, 2, -38, -3, -36]);
-      g.restore();
-    }
-    dot(g, 0, -12, 6);
-  },
+/** The sign of each deck in a -50..50 box, in the current fill colour. */
+const SIGNS: Record<TurkiyeDeck, (g: CanvasRenderingContext2D) => void> = {
   sans(g) {
     setFont(g, 112);
     g.textAlign = "center";
@@ -135,151 +79,133 @@ const ICONS: Record<string, Draw> = {
   },
 };
 
-export function drawIcon(
-  g: CanvasRenderingContext2D,
-  id: string,
-  x: number,
-  y: number,
-  size: number,
-  ink: string,
-  panel: string,
-  stretch = STRETCH,
-): void {
+function drawSign(g: CanvasRenderingContext2D, deck: TurkiyeDeck, x: number, y: number, size: number): void {
   g.save();
   g.translate(x, y);
-  g.scale(size / 100, (size / 100) * stretch);
-  g.fillStyle = ink;
-  g.strokeStyle = ink;
-  ICONS[id](g, panel);
+  g.scale(size / 100, (size / 100) * STRETCH);
+  g.fillStyle = "#ffffff";
+  SIGNS[deck](g);
   g.restore();
 }
 
-function plateTag(g: CanvasRenderingContext2D, x: number, y: number, h: number, code: string): void {
-  const w = h * 1.75;
-  g.fillStyle = "#e9e1cf";
-  bar(g, x - w / 2, y - h / 2, w, h, h * 0.22);
-  g.fillStyle = "#5a6670";
-  writeLine(g, code, x, y, w, h * 0.86);
+/** A licence plate with its blue end. */
+function plateTag(g: CanvasRenderingContext2D, y: number, h: number, code: string): void {
+  const w = h * 1.95;
+  g.fillStyle = "#ffffff";
+  bar(g, -w / 2, y - h / 2, w, h, h * 0.16);
+  g.fillStyle = "#1c4fa0";
+  bar(g, -w / 2, y - h / 2, w * 0.17, h, [h * 0.16, 0, 0, h * 0.16]);
+  g.fillStyle = INK;
+  writeLine(g, code, w * 0.085, y, w * 0.8, h * 1.04);
 }
 
-/** The free part of a tile, in pixels, between owner band and strip or panel. */
-function textArea(rect: TileRect, inner: number): { x: number; y: number; w: number; h: number } {
-  const w = rect.w * PX;
-  const h = rect.d * PX;
-  const cut = inner * PX;
-  // A pawn on a side tile stands beside the text, so the text keeps clear of it.
-  const gap = 0.04 * PX;
-  const outer = (rect.side === "left" || rect.side === "right" ? 0.32 : BAND) * PX;
-  switch (rect.side) {
-    case "front": return { x: 0, y: cut, w, h: h - cut - outer };
-    case "back": return { x: 0, y: outer, w, h: h - cut - outer };
-    case "left": return { x: outer, y: 0, w: w - cut - gap - outer, h };
-    case "right": return { x: cut + gap, y: 0, w: w - cut - gap - outer, h };
-    case "corner": return { x: 0, y: 0, w, h };
+/** Transport and energy: light on dark, below the model that stands there. */
+function drawPlace(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, { owner, mortgaged }: TurkiyeTile): void {
+  const accent = tile.kind === "transport" ? "#9fd6f7" : "#c6e26a";
+  if (mortgaged) {
+    g.fillStyle = "#5b646a";
+    g.fillRect(-0.6, -0.6, 1.2, 1.2);
+  }
+  g.strokeStyle = accent;
+  g.lineWidth = 0.02;
+  g.beginPath();
+  g.roundRect(-0.555, -0.555, 1.11, 1.11, 0.05);
+  g.stroke();
+  // A long name on one line would be much smaller than a city's. On two lines the
+  // letters are not drawn taller: "g" and "p" would reach the line below.
+  const lines = tile.name.length > 12 ? tile.name.split(" ") : [tile.name];
+  const two = lines.length > 1;
+  g.fillStyle = "#ffffff";
+  lines.forEach((line, i) =>
+    writeLine(g, line, 0, two ? -0.135 + i * 0.232 : 0.01, 1.02, two ? 0.25 : 0.33, two ? 1.02 : STRETCH),
+  );
+  if (owner < 0) {
+    drawPrice(g, tile, accent);
   }
 }
 
-export function drawTile(tile: TurkiyeTileRule, rect: TileRect, mortgaged: boolean): HTMLCanvasElement {
-  const [canvas, g] = canvas2d(rect.w * PX, rect.d * PX);
-  const { width: W, height: H } = canvas;
-  const color = tileColor(tile);
-  const [inX, inZ] = inward(rect.side);
-
-  if (tile.kind === "corner") {
-    g.fillStyle = color;
-    g.fillRect(0, 0, W, H);
-    g.fillStyle = "#ffffff";
-    writeLine(g, tile.name, W / 2, H - 0.25 * PX, W - 0.16 * PX, 0.36 * PX, STRETCH);
-    return canvas;
-  }
-
-  if (tile.kind === "card") {
-    g.fillStyle = color;
-    g.fillRect(0, 0, W, H);
-    const area = textArea(rect, 0.1);
-    const x = area.x + area.w / 2;
-    const y = area.y + area.h / 2;
-    const id = tile.deck === "fon" ? "fon" : "sans";
-    const tall = inX === 0;
-    drawIcon(g, id, x, y - (tall ? 0.24 : 0.2) * PX, (tall ? 0.6 : 0.46) * PX, "#ffffff", color);
-    g.fillStyle = "#ffffff";
-    writeLine(g, tile.name, x, y + (tall ? 0.38 : 0.25) * PX, area.w - 0.08 * PX, 0.32 * PX, STRETCH);
-    return canvas;
-  }
-
-  g.fillStyle = PALETTE.card;
-  g.fillRect(0, 0, W, H);
-
-  const city = tile.kind === "city";
-  const inner = city ? STRIP : PANEL;
-  const depth = inner * PX;
+function drawPrice(g: CanvasRenderingContext2D, { price }: TurkiyeTileRule, color: string): void {
   g.fillStyle = color;
-  if (inZ !== 0) {
-    g.fillRect(0, inZ < 0 ? 0 : H - depth, W, depth);
-  } else {
-    g.fillRect(inX < 0 ? 0 : W - depth, 0, depth, H);
-  }
-  if (!city) {
-    drawIcon(
-      g,
-      tile.prop,
-      inZ !== 0 ? W / 2 : inX < 0 ? depth / 2 : W - depth / 2,
-      inX !== 0 ? H / 2 : inZ < 0 ? depth / 2 : H - depth / 2,
-      0.44 * PX,
-      CREAM,
-      color,
-      inZ !== 0 ? 1.05 : STRETCH,
-    );
-  }
+  writeLine(g, `₺${price}`, 0, PRICE.y, 1, PRICE.size, STRETCH);
+}
 
-  if (mortgaged) {
-    g.fillStyle = "rgba(214, 208, 197, 0.66)";
-    g.fillRect(0, 0, W, H);
+function drawCity(g: CanvasRenderingContext2D, tile: TurkiyeTileRule, { owner, level, mortgaged }: TurkiyeTile): void {
+  const color = tileColor(tile);
+  g.fillStyle = mortgaged ? "#c9c5bc" : PALETTE.card;
+  g.fillRect(-0.6, -0.6, 1.2, 1.2);
+  g.fillStyle = mortgaged ? mix(color, "#8f9294", 0.72) : color;
+  g.fillRect(-0.6, -0.6, 1.2, STRIP);
+  if (level === 0) {
+    g.globalAlpha = mortgaged ? 0.55 : 1;
+    plateTag(g, (STRIP - CELL) / 2, 0.21, tile.plate);
+    g.globalAlpha = 1;
   }
-
-  const area = textArea(rect, inner);
-  const x = area.x + area.w / 2;
-  const width = area.w - 0.07 * PX;
-  const price = `₺${tile.price}`;
-  const ink = mortgaged ? "#6d757a" : INK;
-  const priceInk = mix(color, INK, 0.45);
-  const lines = city ? [tile.name] : tile.name.split(" ");
-  const name = (city ? 0.31 : 0.27) * PX;
-  // On the far side the name is next to the map too, so it reads as one block
-  // with its strip on every side of the board.
-  const flip = rect.side === "back";
-  const middle = area.y + area.h / 2;
-  let priceAt: number;
-  if (city) {
-    const step = 0.28 * PX;
-    // Buildings in the back row rise in front of the text; it stays above them.
-    const top = middle + (flip ? -0.13 : -0.31) * PX;
-    g.fillStyle = ink;
-    writeLine(g, tile.name, x, top + (flip ? 0.26 * PX : 0.02 * PX), width, name, STRETCH);
-    g.fillStyle = priceInk;
-    priceAt = top + (flip ? -0.05 * PX : step + 0.05 * PX);
-    writeLine(g, price, x, priceAt, width, 0.25 * PX, STRETCH);
-    plateTag(g, x, top + (flip ? -0.31 * PX : 2 * step + 0.05 * PX), 0.18 * PX, tile.plate);
-  } else {
-    const step = 0.29 * PX;
-    const rows = lines.length + 1;
-    const start = middle - ((rows - 1) * step) / 2;
-    g.fillStyle = ink;
-    lines.forEach((line, i) => writeLine(g, line, x, start + i * step, width, name, STRETCH));
-    g.fillStyle = priceInk;
-    priceAt = start + lines.length * step;
-    writeLine(g, price, x, priceAt, width, 0.23 * PX, STRETCH);
+  g.fillStyle = mortgaged ? "#434c52" : INK;
+  writeLine(g, tile.name, 0, -0.01, 1.06, 0.33, STRETCH);
+  if (owner < 0) {
+    drawPrice(g, tile, mix(color, INK, 0.62));
   }
+}
 
-  if (mortgaged) {
-    g.save();
-    g.translate(x, priceAt);
-    g.rotate(-0.12);
-    g.fillStyle = "#6b6f72";
-    bar(g, -0.42 * PX, -0.17 * PX, 0.84 * PX, 0.34 * PX, 0.05 * PX);
-    g.fillStyle = "#ffffff";
-    writeLine(g, "İPOTEK", 0, 0, 0.76 * PX, 0.25 * PX, STRETCH);
-    g.restore();
+/** What is printed on a square; on a sold one the price is on the owner's plate. */
+export function drawTile(tile: TurkiyeTileRule, state: TurkiyeTile): HTMLCanvasElement {
+  const [canvas, g] = canvas2d(FACE * PX, FACE * PX);
+  // From here on in board units, with the middle of the square at 0, 0.
+  g.translate(canvas.width / 2, canvas.height / 2);
+  g.scale(PX, PX);
+  const color = tileColor(tile);
+  g.fillStyle = color;
+  g.fillRect(-0.6, -0.6, 1.2, 1.2);
+  switch (tile.kind) {
+    case "city":
+      drawCity(g, tile, state);
+      break;
+    case "transport":
+    case "utility":
+      drawPlace(g, tile, state);
+      break;
+    case "card":
+      drawSign(g, tile.deck === "fon" ? "fon" : "sans", 0, -0.2, 0.62);
+      g.fillStyle = "#ffffff";
+      writeLine(g, tile.name, 0, CARD.y, 1.04, CARD.size, STRETCH);
+      break;
+    case "corner":
+      g.fillStyle = "#ffffff";
+      writeLine(g, tile.name, 0, 0.37, 1.04, 0.36, STRETCH);
+  }
+  return canvas;
+}
+
+/** White on these two is hard to read from afar. */
+const DEEPER: Record<string, string> = { "#e08a00": "#c96a00", "#0d8f83": "#08786e" };
+
+/** The plate of an owner: their coin, and what the place costs or that it is pledged. */
+export function drawPlate(color: string, picture: ImageBitmap | null, text: string): HTMLCanvasElement {
+  const px = 400;
+  const [canvas, g] = canvas2d(FACE * px, PLATE.d * px);
+  g.translate(canvas.width / 2, canvas.height / 2);
+  g.scale(px, px);
+  const [w, d] = [FACE / 2, PLATE.d / 2];
+  const deep = DEEPER[color] ?? color;
+  g.fillStyle = deep;
+  g.fillRect(-w, -d, w * 2, d * 2);
+  // The lit edge of the enamel: a dark plate also shows on a dark face.
+  g.fillStyle = mix(deep, "#ffffff", 0.5);
+  g.fillRect(-w, -d, w * 2, 0.014);
+  g.fillStyle = "#ffffff";
+  const left = COIN.x + COIN.r;
+  writeLine(g, text, (left + w) / 2, 0, w - left - 0.09, PRICE.size, STRETCH);
+  g.beginPath();
+  g.arc(COIN.x, 0, COIN.r + 0.004, 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.arc(COIN.x, 0, COIN.r - 0.018, 0, Math.PI * 2);
+  g.clip();
+  g.fillStyle = mix(color, "#ffffff", 0.62);
+  g.fillRect(-w, -d, w * 2, d * 2);
+  if (picture !== null) {
+    const size = COIN.r * 2.08;
+    g.drawImage(picture, COIN.x - size / 2, 0.01 - size / 2, size, size);
   }
   return canvas;
 }
@@ -292,7 +218,7 @@ export function drawDeck(deck: TurkiyeDeck): HTMLCanvasElement {
   bar(g, 0, 0, 256, 340, 26);
   g.fillStyle = color;
   bar(g, 13, 13, 230, 314, 18);
-  drawIcon(g, deck, 128, 128, 160, "#ffffff", color);
+  drawSign(g, deck, 128, 128, 160);
   g.fillStyle = "#ffffff";
   const name = TURKIYE_RULES.tiles.find((tile) => tile.deck === deck)?.name ?? "";
   writeLine(g, name, 128, 268, 210, 72, STRETCH);

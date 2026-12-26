@@ -21,7 +21,7 @@ import { type Shared, canvasTexture } from "./board";
 import { type Point, project } from "./geography";
 import { paintLand, woodland } from "./ground";
 import { Kit } from "./kit";
-import { INNER_D, INNER_W } from "./layout";
+import { MAP_D, MAP_SCALE, MAP_W } from "./layout";
 import { SIGHTS, ferry, gulet } from "./models";
 import { steady } from "./motion";
 import { COLUMNS, ROWS, Terrain, noise } from "./terrain";
@@ -37,7 +37,7 @@ function land(terrain: Terrain, shared: Shared, weather: Weather): Mesh {
   const uvs = new Float32Array(count * 2);
   terrain.each((i, x, z) => {
     positions.set([x, terrain.height[i] + SEA_LEVEL, z], i * 3);
-    uvs.set([x / INNER_W + 0.5, 0.5 - z / INNER_D], i * 2);
+    uvs.set([x / MAP_W + 0.5, 0.5 - z / MAP_D], i * 2);
   });
   const index: number[] = [];
   const { shore } = terrain;
@@ -83,11 +83,11 @@ function forests(terrain: Terrain, weather: Weather): InstancedMesh[] {
   const firs: Vector3[] = [];
   const crowns: Vector3[] = [];
   const gap = 0.062;
-  for (let row = 0; row * gap < INNER_D; row += 1) {
-    for (let column = 0; column * gap < INNER_W; column += 1) {
+  for (let row = 0; row * gap < MAP_D; row += 1) {
+    for (let column = 0; column * gap < MAP_W; column += 1) {
       const seed = row * 173 + column;
-      const x = (column + 0.5 * (row % 2) + (steady(seed) - 0.5) * 0.7) * gap - INNER_W / 2;
-      const z = (row + (steady(seed + 0.3) - 0.5) * 0.7) * gap - INNER_D / 2;
+      const x = (column + 0.5 * (row % 2) + (steady(seed) - 0.5) * 0.7) * gap - MAP_W / 2;
+      const z = (row + (steady(seed + 0.3) - 0.5) * 0.7) * gap - MAP_D / 2;
       if (woodland(terrain, x, z) > 0.06 + steady(seed + 0.6) * 0.6) {
         const height = terrain.sample(terrain.height, x, z);
         const warm = z > -1.05 && x < 1.2 && height < 0.24;
@@ -164,6 +164,7 @@ export class MapView {
   private readonly matrix = new Matrix4();
 
   public constructor(shared: Shared) {
+    this.group.scale.setScalar(MAP_SCALE);
     shaped ??= new Terrain();
     const terrain = shaped;
     // The movers cast no shadow: a still shadow map keeps an idle table cheap.
@@ -185,6 +186,11 @@ export class MapView {
       ...this.voyages.map(({ ship }) => ship), ...this.balloons, this.clouds,
     );
     this.move(0);
+  }
+
+  /** From low down its masts would grow out of somebody's head. */
+  public showGulet(shown: boolean): void {
+    this.voyages[1].ship.visible = shown;
   }
 
   /** Slow enough to be noticed only when nothing else happens. */
@@ -209,7 +215,7 @@ export class MapView {
       );
     });
     for (let i = 0; i < CLOUDS; i += 1) {
-      const span = INNER_W + 1.6;
+      const span = MAP_W + 1.6;
       const size = 0.5 + steady(i + 3) * 0.35;
       const drift = (steady(i + 11) * 0.3 + i / CLOUDS) * span + seconds * (0.022 + steady(i) * 0.012);
       const cx = (drift % span) - span / 2;
@@ -217,10 +223,11 @@ export class MapView {
       // in the south over the cards and the dice.
       const cz = ((i * 0.37 + 0.12) % 1) * 2.5 - 1.4;
       // Fades in and out at the rim instead of sailing over the tiles.
-      const near = Math.min(1, Math.max(0, (INNER_W / 2 - 0.35 - Math.abs(cx)) / 0.5));
+      const near = Math.min(1, Math.max(0, (MAP_W / 2 - 0.35 - Math.abs(cx)) / 0.5));
       this.clouds.setMatrixAt(i, this.matrix.makeScale(size * near, size * near, size * near).setPosition(cx, 1.05, cz));
       // The sun stands in the south-west: the shadow falls to the north-east.
-      this.weather.shadows[i].set(cx + 0.55, cz - 0.5, Math.max(0.001, 0.36 * size * near));
+      // The shader works in the units of the board, not in those of the map.
+      this.weather.shadows[i].set(cx + 0.55, cz - 0.5, Math.max(0.001, 0.36 * size * near)).multiplyScalar(MAP_SCALE);
     }
     this.clouds.instanceMatrix.needsUpdate = true;
   }

@@ -1,5 +1,5 @@
 /**
- * Whether the Türkiye Turu window is up, and what it was opened to do.
+ * Whether the Türkiye Turu window is up, and what outlives it.
  *
  * A store of its own, outside both features: the games page, the live tables and
  * the profile card open the window, and none of them may import the feature
@@ -7,24 +7,30 @@
  */
 import { create } from "zustand";
 
-/** Done by the window once it is up, so a refusal is shown where it is read. */
-export type TurkiyeIntent = { kind: "open" } | { kind: "join"; tableId: string };
+interface TurkiyeView {
+  open: boolean;
+  /** The table to sit down at once the window is up, so a refusal is shown
+   *  where it is read. */
+  joining: string | null;
+  /** The table whose character screen has been answered. */
+  dressed: string;
+}
 
-export const useTurkiyeView = create<{ open: boolean; intent: TurkiyeIntent | null }>(() => ({
-  open: false,
-  intent: null,
-}));
+export const useTurkiyeView = create<TurkiyeView>(() => ({ open: false, joining: null, dressed: "" }));
 
-export const openTurkiye = (intent: TurkiyeIntent | null = null): void =>
-  useTurkiyeView.setState({ open: true, intent });
+/** Opens the game: at this account's table, at its start screen without one. */
+export const openTurkiye = (joining: string | null = null): void =>
+  useTurkiyeView.setState({ open: true, joining });
 
-export const closeTurkiye = (): void => useTurkiyeView.setState({ open: false, intent: null });
+export const closeTurkiye = (): void => useTurkiyeView.setState({ open: false, joining: null });
 
-/** The pending intent, handed out once. */
-export function takeTurkiyeIntent(): TurkiyeIntent | null {
-  const { intent } = useTurkiyeView.getState();
-  if (intent) {
-    useTurkiyeView.setState({ intent: null });
+export const setTurkiyeDressed = (dressed: string): void => useTurkiyeView.setState({ dressed });
+
+/** The table to sit down at, handed out once. */
+export function takeTurkiyeJoin(): string | null {
+  const { joining } = useTurkiyeView.getState();
+  if (joining) {
+    useTurkiyeView.setState({ joining: null });
   }
-  return intent;
+  return joining;
 }

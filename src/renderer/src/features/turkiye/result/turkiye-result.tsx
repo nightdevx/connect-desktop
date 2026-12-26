@@ -1,9 +1,38 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { TurkiyeResultProps } from "../contract";
 import { usePawnOf } from "../hud/seat-pawns";
+import { TeamMark } from "../hud/team-mark";
 import { press } from "../press";
 import { money } from "../trade/trade-logic";
-import { ranking } from "./result-logic";
+import { type Standing, ranking, ranOut, sides } from "./result-logic";
+
+const listOf = (names: string[]): string =>
+  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} ve ${names.at(-1)}`;
+
+type Sums = Pick<Standing, "worth" | "money" | "places" | "regions" | "houses" | "hotels">;
+
+function Row({ rank, sums, className, children }: {
+  rank: number | null;
+  sums: Sums;
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <tr className={className}>
+      <td>{rank}</td>
+      <th scope="row">
+        <span className="tt-result-who">{children}</span>
+      </th>
+      <td className="tt-result-worth">{money(sums.worth)}</td>
+      <td>{money(sums.money)}</td>
+      <td>{sums.places}</td>
+      <td>{sums.regions}</td>
+      <td>
+        {[sums.houses && `${sums.houses} ev`, sums.hotels && `${sums.hotels} otel`].filter(Boolean).join(", ") || "0"}
+      </td>
+    </tr>
+  );
+}
 
 export function TurkiyeResult(props: TurkiyeResultProps) {
   const { table, board, mySeat, settled, busy, onRestart, onLeave } = props;
@@ -11,6 +40,7 @@ export function TurkiyeResult(props: TurkiyeResultProps) {
   const name = (seat: number) =>
     seat === mySeat ? "Sen" : (table.players[seat]?.username ?? "Oyuncu");
   const rows = ranking(table, board);
+  const teams = sides(table, board);
   const [first] = rows;
   const draw = table.draw || table.winner === null;
   const level = draw
@@ -19,40 +49,50 @@ export function TurkiyeResult(props: TurkiyeResultProps) {
   const winner = draw ? null : table.winner;
   const seated = mySeat >= 0 && !table.players[mySeat]?.left;
   const alone = table.players.filter((player) => !player.left).length < 2;
-  // Worth, not `left`: somebody leaving this screen must not rewrite how it ended.
-  const capped =
-    board.roundLimit > 0 &&
-    board.round >= board.roundLimit &&
-    // The last one at the table wins without this event.
-    board.events.some((event) => event.kind === "over") &&
-    board.seats.filter((seat) => !seat.bankrupt && seat.worth > 0).length > 1;
+  const won = winner === null ? undefined : teams[0];
+  const mine = won !== undefined && board.seats[mySeat]?.team === won.team;
+  const how = ranOut(board)
+    ? `${board.roundLimit} tur doldu, en zengin ${won ? "takım" : ""} kazandı`
+    : `${board.round}. turda son kalan ${won ? "takım" : ""} kazandı`;
+  let title = "Berabere";
+  if (won) title = mine ? "Takımın kazandı" : `${won.name} takımı kazandı`;
+  else if (winner !== null) title = winner === mySeat ? "Sen kazandın" : `${name(winner)} kazandı`;
+
+  const playerRow = (row: Standing, rank: number | null) => (
+    <Row
+      key={row.seat}
+      rank={rank}
+      sums={row}
+      className={`${!won && row.seat === winner ? "is-winner" : ""}${row.out ? " is-out" : ""}`}
+    >
+      <i className="tt-tr-dot" style={{ "--tt-seat": pawnOf(row.seat).color } as CSSProperties} />
+      <span title={name(row.seat)}>{name(row.seat)}</span>
+      {row.out && <small>{row.out}</small>}
+    </Row>
+  );
 
   return (
     <section className="tt-result" aria-labelledby="tt-result-title">
       <div
         className="tt-result-sign"
-        style={{ "--tt-seat": winner === null ? undefined : pawnOf(winner).color } as CSSProperties}
+        style={{ "--tt-seat": winner === null || won ? undefined : pawnOf(winner).color } as CSSProperties}
       >
         <h2 id="tt-result-title">
-          {winner === null
-            ? "Berabere"
-            : winner === mySeat
-              ? "Sen kazandın"
-              : `${name(winner)} kazandı`}
+          {won && <TeamMark team={won.team} size={38} />}
+          {title}
         </h2>
         {winner === null ? (
           <p className="tt-result-tied">
-            {level.map((row) => name(row.seat)).join(" ve ")} eşit bitirdi
+            {teams.length > 0 ? "İki takım eşit bitirdi" : `${listOf(level.map((row) => name(row.seat)))} eşit bitirdi`}
           </p>
         ) : (
           <p className="tt-result-plate">
             <i aria-hidden>TR</i>
-            <b>{money(board.seats[winner].worth)}</b>
+            <b>{money(won ? won.worth : board.seats[winner].worth)}</b>
           </p>
         )}
-        {winner !== null && capped && (
-          <p className="tt-result-tied tt-result-capped">{board.roundLimit} tur doldu, en zengin kazandı</p>
-        )}
+        {won && <p className="tt-result-tied">{listOf(won.rows.map((row) => name(row.seat)))}</p>}
+        {winner !== null && <p className="tt-result-tied tt-result-capped">{how.replace("  ", " ")}</p>}
       </div>
 
       <div className="tt-result-panel">
@@ -70,35 +110,23 @@ export function TurkiyeResult(props: TurkiyeResultProps) {
                 <th scope="col">Ev</th>
               </tr>
             </thead>
-            <tbody>
-              {rows.map((row, index) => (
-                <tr
-                  key={row.seat}
-                  className={`${row.seat === winner ? "is-winner" : ""}${row.out ? " is-out" : ""}`}
-                >
-                  <td>{index + 1}</td>
-                  <th scope="row">
-                    <span className="tt-result-who">
-                      <i
-                        className="tt-tr-dot"
-                        style={{ "--tt-seat": pawnOf(row.seat).color } as CSSProperties}
-                      />
-                      <span title={name(row.seat)}>{name(row.seat)}</span>
-                      {row.out && <small>{row.out}</small>}
-                    </span>
-                  </th>
-                  <td className="tt-result-worth">{money(row.worth)}</td>
-                  <td>{money(row.money)}</td>
-                  <td>{row.places}</td>
-                  <td>{row.regions}</td>
-                  <td>
-                    {[row.houses && `${row.houses} ev`, row.hotels && `${row.hotels} otel`]
-                      .filter(Boolean)
-                      .join(", ") || "0"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+            {teams.length === 0 ? (
+              <tbody>{rows.map((row, index) => playerRow(row, index + 1))}</tbody>
+            ) : (
+              teams.map((side, index) => (
+                <tbody key={side.team}>
+                  <Row
+                    rank={draw ? null : index + 1}
+                    sums={side}
+                    className={`is-side${side.team === won?.team ? " is-winner" : ""}`}
+                  >
+                    <TeamMark team={side.team} size={18} />
+                    <span>{side.name} takımı</span>
+                  </Row>
+                  {side.rows.map((row) => playerRow(row, null))}
+                </tbody>
+              ))
+            )}
           </table>
         </div>
         <div className="tt-result-actions">

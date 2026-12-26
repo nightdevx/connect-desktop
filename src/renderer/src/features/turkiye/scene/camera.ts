@@ -1,6 +1,6 @@
 // One camera with a resting view and, while something plays, a detour from it.
 import { PerspectiveCamera, Vector3 } from "three";
-import { TILE_TOP, lineSlot } from "./layout";
+import { BASE_D, BASE_W, TILE_TOP, lineSlot } from "./layout";
 import { clamp } from "./motion";
 
 export interface View {
@@ -22,9 +22,15 @@ const TOP_EL = Math.PI / 2;
 const MIN_EL = 0.42;
 /** Low over the first corner, turned to the line of players who wait there. */
 export const START_TURN = -0.6;
-const START = { x: -5.6, y: 0.45, z: 3.95, az: START_TURN, el: 0.4 };
+const START = { x: -6.15, y: 0.45, z: 4.05, az: START_TURN, el: 0.4 };
 /** Board units that this line needs beside the panel. */
 const LINE_W = 3;
+/** Behind the start screen: the same corner from lower down, with the map behind. */
+export const MENU_TURN = -0.62;
+const MENU = { x: -6.3, y: 1.02, z: 3.95, az: MENU_TURN, el: 0.25 };
+const MENU_W = 3.3;
+/** How far that view swings to each side and up, in radians, and how fast. */
+const SWAY = { az: 0.075, el: 0.014, pace: 0.2 };
 /** One figure with some air, seen from its own height; `top` and `bottom` are
  *  CSS pixels it keeps clear of: the window's buttons and the row of faces. */
 const PICK = { tall: 1.3, middle: TILE_TOP + 0.52, el: 0.2, top: 62, bottom: 14 };
@@ -32,13 +38,20 @@ const MAX_AZ = 1.15;
 const MIN_DIST = 5;
 const SMOOTH = 0.26;
 /** CSS pixels the player bar and the usual dock take from the canvas. */
-const BAR = 94;
+const BAR = 104;
 const DOCK = 130;
+/** The view buttons hang on the left edge beside the far half of the board, which
+ *  leans in: this much more keeps the two apart. */
+const EDGE = 34;
 
 /** The board's outermost points: everything that has to fit. */
-const EXTENT = [-6.88, 6.88].flatMap((x) =>
-  [-5.03, 5.03].flatMap((z) => [new Vector3(x, -0.4, z), new Vector3(x, 0.1, z)]),
-).concat([new Vector3(-5.8, 0.8, -4.6), new Vector3(5.8, 0.8, -4.6)]);
+const EXTENT = [-BASE_W / 2, BASE_W / 2].flatMap((x) => [
+  new Vector3(x, -0.4, BASE_D / 2),
+  new Vector3(x, TILE_TOP, BASE_D / 2),
+  new Vector3(x, TILE_TOP, -BASE_D / 2),
+  // Whoever stands on the far corners.
+  new Vector3(x * 0.88, 0.8, -4.2),
+]);
 
 function place(camera: PerspectiveCamera, view: View): void {
   const { x, y, z, dist, az, el, aside } = view;
@@ -53,7 +66,7 @@ function place(camera: PerspectiveCamera, view: View): void {
   camera.updateMatrixWorld();
 }
 
-type Fitted = "overview" | "top" | "start" | "pick";
+type Fitted = "overview" | "top" | "start" | "pick" | "menu";
 
 export class CameraRig {
   public readonly camera = new PerspectiveCamera(FOV, 1, 1, 120);
@@ -67,9 +80,15 @@ export class CameraRig {
   private width = 1;
   private height = 1;
   private far = 40;
+  /** 1 while the view sways, on its way to 0 when another one takes over. */
+  private swing = 0;
+  private clock = 0;
   /** CSS pixels a side panel takes (less than 0: on the left), and their share of the canvas. */
   private covered = 0;
+  private bar = BAR;
   private aside = 0;
+  /** Share of the canvas's width that is left for the board. */
+  private free = 1;
   private dock = 0;
 
   public constructor(private readonly still: boolean) {}
@@ -84,15 +103,25 @@ export class CameraRig {
     if (this.fitted !== null && this.detour === null) {
       this.cut();
     }
-    place(this.camera, this.current);
+    this.draw();
   }
 
-  /** CSS pixels covered by a side panel on the right and by the dock: the view
-   *  moves into the rest. Returns whether that changes anything. */
-  public cover(right: number, bottom: number): boolean {
-    if (right === this.covered && bottom === this.dock) {
+  private draw(): void {
+    const { current, swing, clock } = this;
+    place(this.camera, swing === 0 ? current : {
+      ...current,
+      az: current.az + Math.sin(clock * SWAY.pace) * SWAY.az * swing,
+      el: current.el + Math.sin(clock * SWAY.pace * 0.7) * SWAY.el * swing,
+    });
+  }
+
+  /** CSS pixels covered by a side panel on the right, by the dock and by the player
+   *  bar: the view moves into the rest. Returns whether that changes anything. */
+  public cover(right: number, bottom: number, top = BAR): boolean {
+    if (right === this.covered && bottom === this.dock && top === this.bar) {
       return false;
     }
+    this.bar = top;
     this.covered = right;
     this.dock = bottom;
     this.refit();
@@ -103,8 +132,15 @@ export class CameraRig {
     return true;
   }
 
+  /** What `cover` was told last. */
+  public get room(): { right: number; bottom: number } {
+    return { right: this.covered, bottom: this.dock };
+  }
+
   private refit(): void {
-    this.aside = Math.min(0.6, this.covered / this.width);
+    const edge = this.covered > 0 ? EDGE : 0;
+    this.aside = Math.min(0.6, (this.covered - edge) / this.width);
+    this.free = 1 - Math.min(0.6, (Math.abs(this.covered) + edge) / this.width);
     this.far = this.fit(OVERVIEW_EL).dist * 1.12;
     this.rest = this.fitted === null ? { ...this.rest, aside: this.aside } : this.view(this.fitted);
   }
@@ -118,10 +154,13 @@ export class CameraRig {
       const y = PICK.middle - ((bottom - PICK.top) / 2 / this.height) * tall;
       return { x, y, z, az: START_TURN, el: PICK.el, dist: tall / 2 / Math.tan((FOV * Math.PI) / 360), aside: 0 };
     }
-    if (kind !== "start") {
+    if (kind !== "start" && kind !== "menu") {
       return this.fit(kind === "top" ? TOP_EL : OVERVIEW_EL);
     }
     const room = 2 * Math.tan((FOV * Math.PI) / 360) * this.camera.aspect * (1 - Math.abs(this.aside));
+    if (kind === "menu") {
+      return { ...MENU, dist: Math.max(8.5, MENU_W / room), aside: this.aside };
+    }
     return { ...START, dist: Math.max(9.5, LINE_W / room), aside: this.aside };
   }
 
@@ -130,8 +169,8 @@ export class CameraRig {
     const view: View = { x: 0, y: 0, z: 0, dist: 36, az: 0, el, aside: 0 };
     const dock = Math.max(DOCK, this.dock);
     // Small canvases keep at least two fifths of their height for the board.
-    const squeeze = Math.min(1, (this.height * 0.6) / (BAR + dock));
-    const top = 1 - (2 * BAR * squeeze) / this.height;
+    const squeeze = Math.min(1, (this.height * 0.6) / (this.bar + dock));
+    const top = 1 - (2 * this.bar * squeeze) / this.height;
     const bottom = -1 + (2 * dock * squeeze) / this.height;
     const tan = Math.tan((FOV * Math.PI) / 360);
     const point = new Vector3();
@@ -147,7 +186,7 @@ export class CameraRig {
         wide = Math.max(wide, Math.abs(point.x));
       }
       view.z -= (((high + low) / 2 - (top + bottom) / 2) * view.dist * tan) / Math.sin(el);
-      view.dist *= Math.max((high - low) / (top - bottom), wide / (0.985 * (1 - Math.abs(this.aside))));
+      view.dist *= Math.max((high - low) / (top - bottom), wide / (0.985 * this.free));
     }
     return { ...view, aside: this.aside };
   }
@@ -197,7 +236,12 @@ export class CameraRig {
     for (const key of KEYS) {
       this.speed[key] = 0;
     }
-    place(this.camera, this.current);
+    this.swing = this.sways;
+    this.draw();
+  }
+
+  private get sways(): number {
+    return this.fitted === "menu" && !this.still ? 1 : 0;
   }
 
   private takeOver(): View {
@@ -231,7 +275,7 @@ export class CameraRig {
     this.rest = {
       ...from,
       dist,
-      x: clamp(x, -6.5 * slack, 6.5 * slack),
+      x: clamp(x, -7 * slack, 7 * slack),
       z: clamp(z, -4.8 * slack, 4.8 * slack),
     };
     this.settle();
@@ -256,7 +300,12 @@ export class CameraRig {
     if (!moving) {
       this.current = { ...goal };
     }
-    place(this.camera, this.current);
+    this.clock += dt;
+    // Comes and goes by itself, so that the next view starts without a jerk.
+    this.swing = Math.abs(this.sways - this.swing) < 0.002
+      ? this.sways
+      : this.swing + (this.sways - this.swing) * Math.min(1, dt * 4);
+    this.draw();
     return moving;
   }
 }

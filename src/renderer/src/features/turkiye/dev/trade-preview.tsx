@@ -1,12 +1,12 @@
 // Headless preview of the trade table and the result screen.
 // ?view=trade|over  &seats=2..6  &offers=none|some|many  &rich  &long  &me=-1
-// &pick  &clock=0  &draw  &act=hover-gone
+// &pick  &clock=0  &draw  &act=hover-gone  &teams  &limit=0  &over (the rounds ran out)
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../../styles/global.css";
 import { TurkiyeResult } from "../result/turkiye-result";
 import { TurkiyeTrade } from "../trade/turkiye-trade";
-import { sampleTable } from "./sample";
+import { sampleTable, seatTeams } from "./sample";
 
 const query = new URLSearchParams(window.location.search);
 const view = query.get("view") === "over" ? "over" : "trade";
@@ -25,6 +25,12 @@ if (query.has("rich")) {
   [1, 3, 4, 5, 6, 7, 9, 10, 12, 13, 17, 19, 20, 24, 28].forEach((id) => {
     board.tiles[id] = { ...board.tiles[id], owner: 0 };
   });
+}
+if (query.has("teams")) seatTeams(board);
+if (query.has("limit")) board.roundLimit = Number(query.get("limit"));
+if (query.has("over")) {
+  board.round = board.roundLimit;
+  board.events = [{ id: 1, kind: "over", seat: 2, other: -1, tile: -1, from: -1, amount: 0 }];
 }
 if (query.has("draw")) {
   table.draw = true;

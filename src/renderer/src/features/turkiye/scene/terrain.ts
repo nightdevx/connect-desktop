@@ -1,15 +1,15 @@
 // Lifts the country out of the sea: coast, mountains, valleys and the marks that
 // running water leaves on them. Everything lies on one grid over the map.
 import { GROUND, LAKES, LAND, PEAKS, RANGES, RIVERS, type Lake, type Point } from "./geography";
-import { INNER_D, INNER_W } from "./layout";
+import { MAP_D, MAP_W } from "./layout";
 import { clamp, lerp, steady } from "./motion";
 
 export const COLUMNS = 336;
 export const ROWS = 212;
 const WIDE = COLUMNS + 1;
 const COUNT = WIDE * (ROWS + 1);
-const CELL_X = INNER_W / COLUMNS;
-const CELL_Z = INNER_D / ROWS;
+const CELL_X = MAP_W / COLUMNS;
+const CELL_Z = MAP_D / ROWS;
 /** How far out to sea the distance to the coast is known. */
 export const REACH = 1.2;
 
@@ -66,13 +66,13 @@ function around(
   x0: number, z0: number, x1: number, z1: number, reach: number,
   visit: (index: number, x: number, z: number) => void,
 ): void {
-  const left = Math.max(0, Math.ceil((Math.min(x0, x1) - reach + INNER_W / 2) / CELL_X));
-  const right = Math.min(COLUMNS, Math.floor((Math.max(x0, x1) + reach + INNER_W / 2) / CELL_X));
-  const top = Math.max(0, Math.ceil((Math.min(z0, z1) - reach + INNER_D / 2) / CELL_Z));
-  const bottom = Math.min(ROWS, Math.floor((Math.max(z0, z1) + reach + INNER_D / 2) / CELL_Z));
+  const left = Math.max(0, Math.ceil((Math.min(x0, x1) - reach + MAP_W / 2) / CELL_X));
+  const right = Math.min(COLUMNS, Math.floor((Math.max(x0, x1) + reach + MAP_W / 2) / CELL_X));
+  const top = Math.max(0, Math.ceil((Math.min(z0, z1) - reach + MAP_D / 2) / CELL_Z));
+  const bottom = Math.min(ROWS, Math.floor((Math.max(z0, z1) + reach + MAP_D / 2) / CELL_Z));
   for (let row = top; row <= bottom; row += 1) {
     for (let column = left; column <= right; column += 1) {
-      visit(row * WIDE + column, column * CELL_X - INNER_W / 2, row * CELL_Z - INNER_D / 2);
+      visit(row * WIDE + column, column * CELL_X - MAP_W / 2, row * CELL_Z - MAP_D / 2);
     }
   }
 }
@@ -91,11 +91,11 @@ function signed(outlines: Point[][], reach: number): Float32Array {
         const t = clamp(((x - ax) * dx + (z - az) * dz) / length, 0, 1);
         field[index] = Math.min(field[index], (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2);
       });
-      const from = Math.floor((Math.min(az, bz) + INNER_D / 2) / CELL_Z) + 1;
-      const to = Math.floor((Math.max(az, bz) + INNER_D / 2) / CELL_Z);
+      const from = Math.floor((Math.min(az, bz) + MAP_D / 2) / CELL_Z) + 1;
+      const to = Math.floor((Math.max(az, bz) + MAP_D / 2) / CELL_Z);
       for (let row = from; row <= to; row += 1) {
-        const crossing = ax + (dx * (row * CELL_Z - INNER_D / 2 - az)) / dz;
-        const last = Math.floor((crossing + INNER_W / 2) / CELL_X);
+        const crossing = ax + (dx * (row * CELL_Z - MAP_D / 2 - az)) / dz;
+        const last = Math.floor((crossing + MAP_W / 2) / CELL_X);
         for (let column = 0; column <= last; column += 1) {
           inside[row * WIDE + column] ^= 1;
         }
@@ -146,13 +146,13 @@ export class Terrain {
   }
 
   public each(visit: (index: number, x: number, z: number) => void): void {
-    around(0, 0, 0, 0, INNER_W, visit);
+    around(0, 0, 0, 0, MAP_W, visit);
   }
 
   /** The value of a field between its grid points. */
   public sample(field: Float32Array, x: number, z: number): number {
-    const u = clamp((x + INNER_W / 2) / CELL_X, 0, COLUMNS - 0.001);
-    const v = clamp((z + INNER_D / 2) / CELL_Z, 0, ROWS - 0.001);
+    const u = clamp((x + MAP_W / 2) / CELL_X, 0, COLUMNS - 0.001);
+    const v = clamp((z + MAP_D / 2) / CELL_Z, 0, ROWS - 0.001);
     const at = Math.floor(v) * WIDE + Math.floor(u);
     const part = u % 1;
     return lerp(

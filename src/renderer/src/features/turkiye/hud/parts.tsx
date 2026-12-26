@@ -97,6 +97,10 @@ export function useAdoptFocus<T extends HTMLElement>(key: unknown, idle = ".tt-s
   return ref;
 }
 
+/** For the dock: a card that opened by itself holds the focus for want of anything
+ *  better, too. */
+export const IDLE_FOCUS = '.tt-shell, .tth-hud [tabindex="-1"]';
+
 /** Modal from the start: nothing behind it can be reached, and closing it gives
  *  the keyboard back to whatever opened it. */
 const modal = (dialog: HTMLDialogElement): (() => void) => {

@@ -1,13 +1,19 @@
 // The scene alone, for headless screenshots:
-//   /turkiye-scene.html?view=overview|top|city|seat|pawns|map&tile=35&seats=6&play=roll
+//   /turkiye-scene.html?view=overview|top|city|seat|pawns|menu|map&tile=35&seats=6&play=roll
 //   &quality=high|low|auto&reduced=1&seat=2&figures=1|fail&late=1500
+//   &sold=none|half|all&level=4&mortgaged=1&crowd=4&cover=400,130
+// play=double|second|triple: that many doubles in a row, and where they lead.
+// "sold" deals the places out by region instead of using the sample; "crowd"
+// puts everybody on that square; "cover" is what the panel and the dock take.
 // "figures" puts simple stand-ins on the board in place of the real players;
 // they write down which clip runs.
 // "city" and "tile" both go to a tile; view=pawns lines all six up on Yola Çık;
+// view=menu is the picture behind the start screen;
 // view=map goes close to the landscape: &x=0&z=0&dist=18&el=0.75&az=0.
 // window.sahne has the scene, the events and check(), which returns what is wrong.
 import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
 import { TURKIYE_PAWNS, type TurkiyeEvent, type TurkiyeEventKind } from "@shared/turkiye";
+import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import type { SceneFocus, SceneQuality } from "../contract";
 import { PAWN_BASE } from "../scene/characters";
 import type { Figure, FigureClip, LoadFigures } from "../scene/figures/types";
@@ -148,9 +154,39 @@ const open = (): TurkiyeStage => {
     onDeck: (deck) => clicks.push(`deck:${deck}`),
     onLost: (lost) => clicks.push(`lost:${lost}`),
   }, params.has("figures") ? loadStandIns : undefined);
+  if (params.get("view") === "menu") {
+    // As the start screen does it: no board yet, and its panel on the left.
+    stage.seat([0, 1, 2, 3, 4, 5], -1);
+    stage.cover(-0.42 * window.innerWidth, 0);
+    return stage;
+  }
   const board = sampleBoard("roll", seats);
   if (params.get("view") === "pawns") {
     board.seats = board.seats.map((seat) => ({ ...seat, pos: 0, bankrupt: false }));
+  }
+  if (params.has("crowd")) {
+    board.seats = board.seats.map((seat) => ({ ...seat, pos: Number(params.get("crowd")), bankrupt: false }));
+  }
+  if (params.has("sold")) {
+    const share = { none: 0, half: 0.5, all: 1 }[params.get("sold") ?? ""] ?? 0;
+    const groups = TURKIYE_RULES.regions.map(({ id }) => id);
+    let sold = 0;
+    board.tiles = TURKIYE_RULES.tiles.map((rule, id) => {
+      const nobody = { owner: -1, level: 0, mortgaged: false };
+      if (rule.price === 0) {
+        return nobody;
+      }
+      sold += 1;
+      const region = rule.region === "" ? id : groups.indexOf(rule.region);
+      // Owners whose colour is close to the region's own come first.
+      const owner = [5, 2, 4, 2, 0, 1, 3][region % 7] % seats;
+      const taken = (sold * share) % 1 === 0 && share > 0;
+      return !taken ? nobody : {
+        owner,
+        level: rule.kind === "city" && !params.has("mortgaged") ? Number(params.get("level") ?? 0) : 0,
+        mortgaged: params.has("mortgaged") && sold % 3 === 0,
+      };
+    });
   }
   stage.seat([...Array(seats).keys()], Number(params.get("mine") ?? -1));
   stage.setBoard({ ...board, events: [event("turn", { seat: 0 })] });
@@ -161,6 +197,7 @@ const stage = open();
 const VIEWS: Record<string, SceneFocus> = {
   overview: { kind: "overview" },
   top: { kind: "top" },
+  menu: { kind: "menu" },
   city: { kind: "tile", tile },
   tile: { kind: "tile", tile },
   pawns: { kind: "tile", tile: 0 },
@@ -171,6 +208,10 @@ if (params.get("view") === "map") {
   stage.rig.look(new Vector3(at("x", 0), 0, at("z", 0)), at("dist", 18), at("el", 0.75), at("az", 0));
 } else {
   stage.focus(VIEWS[params.get("view") ?? "overview"]);
+}
+if (params.has("cover")) {
+  const [right, bottom] = (params.get("cover") ?? "").split(",").map(Number);
+  stage.cover(right, bottom);
 }
 stage.rig.cut();
 
@@ -197,9 +238,17 @@ function check(): string[] {
   return wrong;
 }
 
-Object.assign(window, { sahne: { stage, open, event, clicks, clips, alive: () => alive, check } });
+/** The last of so many doubles in a row, with the walk that follows it. */
+async function double(row: number): Promise<void> {
+  stage.setBoard({ ...sampleBoard("roll", seats), doubles: row - 1, events: [event("turn", { seat: 0 })] });
+  await stage.play(event("roll", { dice: [row + 2, row + 2] }));
+  await stage.play(row === 3 ? event("jump", { from: 14, tile: 29 }) : event("move", { from: 14, tile: 18 + row * 2 }));
+}
+
+Object.assign(window, { sahne: { stage, open, event, clicks, clips, alive: () => alive, check, double } });
 
 const play = params.get("play");
+const ROWS: Record<string, number> = { double: 1, second: 2, triple: 3 };
 if (play !== null) {
-  void stage.play(event(play as TurkiyeEventKind));
+  void (play in ROWS ? double(ROWS[play]) : stage.play(event(play as TurkiyeEventKind)));
 }

@@ -10,12 +10,14 @@ import { type CSSProperties, useEffect, useState } from "react";
 import {
   TURKIYE_REGION_COLORS,
   type TurkiyeOffer,
+  sameSide,
   turkiyeMove,
 } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import type { TurkiyeTradeProps } from "../contract";
 import { press } from "../press";
 import { cashAction, propertyMoves } from "../hud/helpers";
+import { TeamMark, teamName } from "../hud/team-mark";
 import { useAdoptFocus } from "../hud/parts";
 import { type PawnLook, usePawnOf } from "../hud/seat-pawns";
 import {
@@ -252,7 +254,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
         {done.map(({ seat, region }) => (
           <li key={`${seat}-${region}`} className={seat === mySeat ? "is-mine" : ""}>
             {seat === mySeat
-              ? `${regionName(region)} sende tamamlanır`
+              ? `${regionName(region)} ${board.seats[mySeat].team ? "takımında" : "sende"} tamamlanır`
               : `${name(seat)} için ${regionName(region)} tamamlanır`}
           </li>
         ))}
@@ -284,10 +286,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
         <header className="tt-money">
           <div className="tt-money-title">
             <h3>{title}</h3>
-            <small>
-              en çok {money(cash)}
-              {kind === "want" && ` · ${name(owner)}`}
-            </small>
+            <small>en çok {money(cash)}</small>
           </div>
           <button
             type="button"
@@ -349,7 +348,8 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                   </b>
                   {theirs > 0 && (
                     <small>
-                      {other === mySeat ? "sende" : `${name(other)}:`} {theirs} / {group.total}
+                      {other !== mySeat ? `${name(other)}:` : board.seats[mySeat].team ? "takımında" : "sende"}{" "}
+                      {theirs} / {group.total}
                     </small>
                   )}
                 </h5>
@@ -370,7 +370,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                           type="button"
                           className={`tt-tr-plate tt-place${off ? " is-locked" : ""}`}
                           aria-pressed={chosen.includes(tile)}
-                          title={off ? "Bu bölgede ev var" : undefined}
+                          title={off ? "Önce bölgedeki evler satılmalı" : undefined}
                           {...press(off, () => toggle(tile))}
                         >
                           <PlateFace tile={tile} />
@@ -381,7 +381,7 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                               {state.level === 5 ? "otel" : `${state.level} ev`}
                             </small>
                           )}
-                          {chosen.includes(tile) && <CheckOutlined className="tt-tick" aria-hidden />}
+                          {chosen.includes(tile) && <CheckOutlined aria-hidden />}
                         </button>
                         {cashIn && (
                           <button
@@ -497,7 +497,13 @@ export function TurkiyeTrade(props: TurkiyeTradeProps) {
                     <b>{name(index)}</b>
                     <small>
                       {money(seat.money)}
-                      {note && <em>{note}</em>}
+                      {(seat.team > 0 || note) && (
+                        <em>
+                          <TeamMark team={seat.team} size={13} />
+                          {note ||
+                            (sameSide(board.seats, index, mySeat) ? "takımında" : teamName(seat.team))}
+                        </em>
+                      )}
                     </small>
                   </button>
                 );

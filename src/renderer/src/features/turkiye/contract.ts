@@ -3,12 +3,15 @@
 // imports this file and never another part's internals.
 
 import type { MinigameTable } from "@shared/minigames";
-import type { TurkiyeBoard, TurkiyeDeck, TurkiyeEvent } from "@shared/turkiye";
+import type { TurkiyeBoard, TurkiyeDeck, TurkiyeEvent, TurkiyeMode } from "@shared/turkiye";
 
 export type SceneQuality = "auto" | "high" | "low";
 
 export type SceneFocus =
   | { kind: "overview" }
+  /** The picture behind the start screen: the board from low down, the players
+   *  on the first corner, the camera drifting slowly. The menu lies on the left. */
+  | { kind: "menu" }
   /** Straight down: the plainest view of the map and every tile name. */
   | { kind: "top" }
   /** Low over the first corner, where everybody lines up before the start. */
@@ -44,8 +47,9 @@ export interface TurkiyeScene {
   skip(): void;
   focus(target: SceneFocus): void;
   /** CSS pixels covered by a side panel on the right (less than 0: on the left)
-   *  and by the dock at the bottom: the board moves into the room that is left. */
-  cover(right: number, bottom: number): void;
+   *  by the dock at the bottom and by the player bar at the top: the board moves
+   *  into the room that is left. */
+  cover(right: number, bottom: number, top?: number): void;
   /** The deck that waits for a click glows and lifts a little; null for none. */
   invite(deck: TurkiyeDeck | null): void;
   /** The winner dances until this says -1. */
@@ -118,8 +122,13 @@ export interface TurkiyeLobbyProps {
   mySeat: number;
   busy: boolean;
   isHost: boolean;
-  onConfigure: (settings: { mode?: "hizli" | "klasik"; maxSeats?: number }) => void;
+  onConfigure: (settings: { mode?: TurkiyeMode; teams?: boolean; maxSeats?: number }) => void;
+  /** Changes the viewer's own side, at a table with teams. */
+  onTeam: (team: number) => void;
   onStart: () => void;
   /** Back to the character screen. */
   onChange: () => void;
+  /** The rules are open beside the panel. */
+  rules: boolean;
+  onRules: (open: boolean) => void;
 }

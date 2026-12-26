@@ -4,7 +4,8 @@
 // animates `board.events`; it never works out an outcome of its own. Mirrors
 // internal/minigame/turkiye_board.go.
 
-export type TurkiyeMode = "hizli" | "klasik";
+/** How long a game lasts: `quickRounds`, `classicRoundCap`, or until one side is left. */
+export type TurkiyeMode = "hizli" | "klasik" | "sinirsiz";
 export type TurkiyeDeck = "sans" | "fon";
 export type TurkiyeTileKind = "city" | "card" | "transport" | "utility" | "corner";
 export type TurkiyeRegionId =
@@ -106,6 +107,8 @@ export type TurkiyePhase =
 export interface TurkiyeSeat {
   /** The figure this player moves: index into TURKIYE_PAWNS. */
   pawn: number;
+  /** The side they play for: an id of TURKIYE_TEAMS, 0 when everybody plays alone. */
+  team: number;
   pos: number;
   money: number;
   /** Stuck in Trafik. */
@@ -172,6 +175,7 @@ export type TurkiyeEventKind =
   | "trade" // seat <-> other; offer
   | "tradeClose"
   | "debt" // seat owes amount to other (-1 bank)
+  | "help" // seat gives a team-mate who is short, other, amount
   | "bankrupt" // seat, to other (-1 bank)
   | "left" // seat walked away
   | "over"; // seat won, -1 draw
@@ -235,6 +239,8 @@ export const turkiyeMove = {
   mortgage: (tile: number) => `mortgage:${tile}`,
   redeem: (tile: number) => `redeem:${tile}`,
   bankrupt: () => "bankrupt",
+  /** Gives a team-mate in debt what they are short of. */
+  help: () => "help",
   end: () => "end",
   back: () => "back",
   vote: (on: boolean) => `vote:${on ? 1 : 0}`,
@@ -260,6 +266,28 @@ export const TURKIYE_PAWNS = [
   { id: "emlakci", name: "Emlakçı", color: "#0d8f83" },
   { id: "mudur", name: "Genel müdür", color: "#3a4250" },
 ] as const;
+
+/** The two sides of a game with teams. A colour always means a pawn and what it
+ *  owns, so a team is told by its emblem and its name, never by a colour. */
+export const TURKIYE_TEAMS = [
+  { id: 1, name: "Ay" },
+  { id: 2, name: "Yıldız" },
+] as const;
+
+/** Whether two seats are the same player or play on the same team. Team-mates
+ *  pay each other no rent, and what they own counts together. */
+export function sameSide(seats: readonly { team: number }[], one: number, other: number): boolean {
+  if (one < 0 || other < 0) return false;
+  return one === other || (seats[one]!.team > 0 && seats[one]!.team === seats[other]?.team);
+}
+
+/** Why a table may not start with these teams, or "". Mirrors the server. */
+export function teamsRefusal(teams: readonly number[]): string {
+  const [ay, yildiz] = TURKIYE_TEAMS.map(({ id }) => teams.filter((team) => team === id).length);
+  return ay! > 0 && yildiz! > 0 && Math.abs(ay! - yildiz!) <= 1
+    ? ""
+    : "Takımlar dengeli değil. Aralarında en çok bir kişi fark olabilir.";
+}
 
 /** One flat colour per region, for the tile strip, the map and the cards. */
 export const TURKIYE_REGION_COLORS: Record<TurkiyeRegionId, string> = {

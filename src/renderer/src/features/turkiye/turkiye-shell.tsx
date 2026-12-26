@@ -11,7 +11,8 @@ import {
 import { isTableFinished } from "@shared/minigames";
 import { TURKIYE_PAWNS, turkiyeMove, type TurkiyeBoard, type TurkiyeDeck } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
-import { closeTurkiye, takeTurkiyeIntent } from "@/store/turkiye-view";
+import { closeTurkiye, setTurkiyeDressed, takeTurkiyeJoin, useTurkiyeView } from "@/store/turkiye-view";
+import { useUiStore } from "@/store/ui-store";
 import { asText } from "./as-text";
 import type { SceneFocus, SceneQuality, TurkiyePanelProps, TurkiyeScene } from "./contract";
 import { HowTo } from "./hud/how-to";
@@ -20,12 +21,14 @@ import { OWN_PAWN, SeatPawns, useOwnFigure } from "./hud/seat-pawns";
 import { TurkiyeHud } from "./hud/turkiye-hud";
 import { TurkiyeLobby } from "./lobby/turkiye-lobby";
 import { TurkiyePick } from "./lobby/turkiye-pick";
+import { StartScreen } from "./menu/start-screen";
+import { ViewButtons, type TurkiyeLook } from "./menu/view-buttons";
 import { createPlayback, type Playback } from "./playback";
 import { press } from "./press";
 import { TurkiyeResult } from "./result/turkiye-result";
 import { TurkiyeTrade } from "./trade/turkiye-trade";
 import { useTurkiyeTable } from "./use-turkiye-table";
-import { multiplayerService } from "@/features/minigames";
+import { isMyTurkiyeTurn, multiplayerService, useGameActivityByUser } from "@/features/minigames";
 import { onWindowShownChange, windowShown } from "@/features/screen-engine";
 
 /** The app's own microphone and deafen state; null outside a voice room. */
@@ -40,6 +43,34 @@ export interface TurkiyeVoice {
 
 const QUALITY_KEY = "ct.turkiye.quality";
 const ERROR_MS = 6000;
+/** Between a panel on the left and the line of figures: a raised arm needs it. */
+const AIR = 24;
+/** Pointer travel, in CSS pixels, with which the scene turns the board. */
+const DRAG = 5;
+/** Everybody stands on the first corner behind the start screen. */
+const CAST = [...TURKIYE_PAWNS.keys()];
+
+/** The board nobody has played on yet: it takes away what the last game left. */
+const FRESH: TurkiyeBoard = {
+  phase: "roll",
+  seats: CAST.map((pawn) => ({
+    pawn, team: 0, pos: 0, money: 0, stuck: false, freeCards: 0, bankrupt: false, left: false,
+    away: false, online: true, vote: false, ready: false, worth: 0,
+  })),
+  tiles: TURKIYE_RULES.tiles.map(() => ({ owner: -1, level: 0, mortgaged: false })),
+  dice: [],
+  doubles: 0,
+  round: 0,
+  roundLimit: 0,
+  pot: 0,
+  remainingMs: 0,
+  paused: false,
+  auction: null,
+  debt: null,
+  trade: null,
+  tradeVote: { needed: 0, open: false, pending: false },
+  events: [],
+};
 
 function readQuality(): SceneQuality {
   const stored = localStorage.getItem(QUALITY_KEY);
@@ -54,76 +85,127 @@ export function TurkiyeShell({
   voice: TurkiyeVoice | null;
 }) {
   const game = useTurkiyeTable(currentUserId);
-  const { table, mySeat, act, open, join, dismissError, error } = game;
+  const { act, join, loading, dismissError, error } = game;
+  /** The start screen is up although this account sits at a table. */
+  const [home, setHome] = useState(false);
+  /** The table to sit down at once the list is there: only the list says whether
+   *  a game elsewhere would be lost for it. */
+  const [asked, setAsked] = useState(() => useTurkiyeView.getState().joining);
+  const here = useGameActivityByUser().get(currentUserId);
+  /** Opened for a table that is still on its way: not the start screen first. */
+  const [arriving, setArriving] = useState(
+    () =>
+      asked !== null ||
+      useUiStore.getState().watchedTableId !== null ||
+      (here?.game === "turkiye" && here.role === "playing"),
+  );
+  // Until the seat there is given, the table watched or left for it is not drawn once more.
+  const away = home || asked !== null || (arriving && game.busy);
+  const table = away ? null : game.table;
+  const mySeat = away ? -1 : game.mySeat;
   const rootRef = useRef<HTMLDivElement>(null);
   const [confirming, setConfirming] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [rules, setRules] = useState(false);
+  /** Which stage of which table the rules are open at: they close with it. */
+  const [rulesAt, setRulesAt] = useState("");
   const [offline, setOffline] = useState(false);
   const busy = game.busy || offline;
 
-  // --- what the window was opened to do --------------------------------------
-  useEffect(() => {
-    const intent = takeTurkiyeIntent();
-    if (intent?.kind === "open") open();
-    if (intent?.kind === "join") join(intent.tableId);
-  }, [open, join]);
+  // --- the way in and out ----------------------------------------------------
+  if (arriving && (table || !(loading || game.busy || asked))) setArriving(false);
+  const atStart = !table && !arriving;
 
   useEffect(() => {
-    if (!error) return;
-    const timer = window.setTimeout(dismissError, ERROR_MS);
-    return () => window.clearTimeout(timer);
-  }, [error, dismissError]);
+    if (loading || !asked) return;
+    takeTurkiyeJoin();
+    setAsked(null);
+    join(asked);
+  }, [loading, asked, join]);
 
-  // Leaving ends with the seat gone from the table, which is when to close.
+  /** Said when a table goes without this account having left it. */
+  const [closed, setClosed] = useState(false);
   const leaving = useRef(false);
+  const tableId = table?.id ?? "";
   useEffect(() => {
-    if (leaving.current && mySeat < 0) closeTurkiye();
-  }, [mySeat]);
+    if (!tableId) return;
+    leaving.current = false;
+    return () => {
+      setClosed(!leaving.current);
+      if (leaving.current) setTurkiyeDressed("");
+      setConfirming(false);
+      setMenu(false);
+    };
+  }, [tableId]);
   useEffect(() => {
     if (error) leaving.current = false;
   }, [error]);
-  const stopAndClose = (): void => {
-    game.stopWatching();
-    closeTurkiye();
+
+  useEffect(() => {
+    if (!error && !closed) return;
+    const timer = window.setTimeout(() => {
+      dismissError();
+      setClosed(false);
+    }, ERROR_MS);
+    return () => window.clearTimeout(timer);
+  }, [error, closed, dismissError]);
+
+  /** To a table, from the start screen. */
+  const enter = (go: () => void): void => {
+    setHome(false);
+    setClosed(false);
+    go();
   };
   const leave = (): void => {
     setConfirming(false);
+    leaving.current = true;
     // The server's leave names no table: from the audience it would end this
     // account's own game somewhere else.
     if (mySeat < 0) {
-      stopAndClose();
-      return;
+      setHome(true);
+      game.stopWatching();
+    } else {
+      game.leave();
     }
-    leaving.current = true;
-    game.leave();
+  };
+  const askToLeave = (): void => {
+    // Nobody misses a table where nobody else has sat down.
+    if (mySeat < 0 || (table && !table.started && table.players.length < 2)) leave();
+    else setConfirming(true);
   };
 
   // --- the characters --------------------------------------------------------
-  const tableId = table?.id ?? "";
   const ownFigure = useOwnFigure();
   // One this version does not know plays as the first.
-  const pawnKey = table?.turkiye?.seats.map(({ pawn }) => (TURKIYE_PAWNS[pawn] ? pawn : 0)).join() ?? "";
+  // The board of a table that is only watched comes a moment after the table.
+  const pawnKey =
+    (table?.turkiye?.seats ?? table?.players)
+      ?.map(({ pawn = 0 }) => (TURKIYE_PAWNS[pawn] ? pawn : 0))
+      .join() ?? "";
   const pawns = useMemo(() => (pawnKey ? pawnKey.split(",").map(Number) : []), [pawnKey]);
   const held = pawns[mySeat] ?? 0;
   const waiting = table ? !table.started : false;
-  /** The table whose character screen has been answered. */
-  const [chosen, setChosen] = useState("");
-  const choosing = waiting && mySeat >= 0 && chosen !== tableId;
+  const stage = `${tableId}:${waiting}`;
+  const rules = rulesAt === stage;
+  const setRules = (on: boolean): void => setRulesAt(on ? stage : "");
+  const dressed = useTurkiyeView((state) => state.dressed) === tableId;
+  /** Back on the character screen from the lobby. */
+  const [changing, setChanging] = useState(false);
+  const choosing = waiting && mySeat >= 0 && (!dressed || changing);
   const [browsed, setBrowsed] = useState<{ tableId: string; pawn: number } | null>(null);
   const shown = browsed?.tableId === tableId ? browsed.pawn : ownFigure.on ? OWN_PAWN : held;
   /** On the character screen the figure being looked at stands there alone. */
   const onStage = useMemo(
-    () => (choosing ? [shown === OWN_PAWN ? held : shown] : pawns),
-    [choosing, shown, held, pawns],
+    () => (!tableId ? CAST : choosing ? [shown === OWN_PAWN ? held : shown] : pawns),
+    [tableId, choosing, shown, held, pawns],
   );
   const ownAt = choosing ? (shown === OWN_PAWN ? 0 : -1) : ownFigure.on ? mySeat : -1;
   const show = (pawn: number): void => {
     setBrowsed({ tableId, pawn });
     ownFigure.choose(pawn === OWN_PAWN);
   };
-  const choose = (done: boolean): void => {
-    setChosen(done ? tableId : "");
+  const change = (on: boolean): void => {
+    if (!on) setTurkiyeDressed(tableId);
+    setChanging(on);
     setBrowsed(null);
     // The button that was pressed goes with its screen.
     rootRef.current?.focus();
@@ -155,7 +237,7 @@ export function TurkiyeShell({
   }, []);
 
   useEffect(() => {
-    if (!canvas || !tableId) return;
+    if (!canvas) return;
     let cancelled = false;
     let made: TurkiyeScene | null = null;
     void import("./scene")
@@ -192,7 +274,7 @@ export function TurkiyeShell({
         console.warn("turkiye: scene dispose failed", asText(failure));
       }
     };
-  }, [canvas, tableId, reducedMotion]);
+  }, [canvas, reducedMotion]);
 
   // --- playback --------------------------------------------------------------
   const playback = useRef<Playback | null>(null);
@@ -219,6 +301,11 @@ export function TurkiyeShell({
       setView(null);
       setReveal(null);
       selectTile(null);
+      // The scene stays for the next table: nothing of this one may play on.
+      onScene((live) => {
+        live.skip();
+        live.highlight([]);
+      });
     };
   }, [tableId, onScene]);
 
@@ -251,11 +338,11 @@ export function TurkiyeShell({
     return onWindowShownChange(sync);
   }, [scene, onScene]);
 
-  const covered = useRef({ right: 0, bottom: 0 });
+  const covered = useRef<Parameters<TurkiyeScene["cover"]>>([0, 0]);
   const cover = useCallback(
-    (right: number, bottom: number) => {
-      covered.current = { right, bottom };
-      onScene((current) => current.cover(right, bottom));
+    (...room: Parameters<TurkiyeScene["cover"]>) => {
+      covered.current = room;
+      onScene((current) => current.cover(...room));
     },
     [onScene],
   );
@@ -264,33 +351,36 @@ export function TurkiyeShell({
   useEffect(() => {
     onScene((current) => {
       current.seat(onStage, ownAt);
-      if (placed.current) current.setBoard(placed.current);
-      current.cover(covered.current.right, covered.current.bottom);
+      current.setBoard(placed.current ?? FRESH);
+      current.cover(...covered.current);
     });
   }, [scene, onStage, ownAt, onScene]);
 
-  // Before the start everybody lines up on the first corner, right of the lobby's
-  // panel; the figure being chosen stands there alone, over the row of faces.
+  // Behind the start screen and in the lobby everybody lines up on the first
+  // corner, right of the panel; the figure being chosen stands there alone, over
+  // the row of faces.
+  const corner = !tableId ? "menu" : choosing ? "pick" : waiting ? "start" : null;
   useEffect(() => {
-    if (!waiting) return;
+    if (!corner) return;
     const makeRoom = (): void => {
       const root = rootRef.current;
-      const panel = root?.querySelector(".tth-lobby-main");
+      const panel = root?.querySelector(".ttm > *, .tth-lobby-main");
       const faces = root?.querySelector<HTMLElement>(".tth-pick-row");
       cover(
-        panel ? -panel.getBoundingClientRect().right : 0,
-        root && faces ? root.clientHeight - faces.offsetTop : 0,
+        panel ? -panel.getBoundingClientRect().right - AIR : 0,
+        // Not its rect, it is still sliding in; its offset does not count its own zoom.
+        root && faces ? root.clientHeight - faces.offsetTop * faces.currentCSSZoom : 0,
       );
     };
     makeRoom();
-    onScene((current) => current.focus({ kind: choosing ? "pick" : "start" }));
+    onScene((current) => current.focus({ kind: corner }));
     window.addEventListener("resize", makeRoom);
     return () => {
       window.removeEventListener("resize", makeRoom);
       cover(0, 0);
       onScene((current) => current.focus({ kind: "overview" }));
     };
-  }, [scene, waiting, choosing, onScene, cover]);
+  }, [scene, corner, atStart, onScene, cover]);
 
   const invited: TurkiyeDeck | null =
     board && settled && board.phase === "draw" && mySeat >= 0 && table?.turn === mySeat
@@ -303,17 +393,35 @@ export function TurkiyeShell({
     deckDraw.current = invited !== null && !busy ? () => act(turkiyeMove.draw()) : null;
   }, [invited, busy, act]);
 
-  const focus = useCallback((target: SceneFocus) => onScene((current) => current.focus(target)), [onScene]);
+  /** The view that is on; a game begins with the whole board. */
+  const [turned, setTurned] = useState<{ tableId: string; look: TurkiyeLook | null } | null>(null);
+  const look = turned?.tableId === tableId ? turned.look : "overview";
+  const focus = useCallback(
+    (target: SceneFocus) => {
+      const kind =
+        target.kind === "overview" || target.kind === "top" || (target.kind === "seat" && target.seat === mySeat)
+          ? target.kind
+          : null;
+      setTurned({ tableId, look: kind });
+      onScene((current) => current.focus(target));
+    },
+    [tableId, mySeat, onScene],
+  );
+  const turnByHand = (): void => {
+    if (look) setTurned({ tableId, look: null });
+  };
+  const pressedAt = useRef<{ x: number; y: number } | null>(null);
+  // "Piyonum" stays with the pawn after a move.
+  const myTile = settled ? (board.seats[mySeat]?.pos ?? -1) : -1;
+  useEffect(() => {
+    if (look === "seat" && myTile >= 0) onScene((current) => current.focus({ kind: "seat", seat: mySeat }));
+  }, [look, myTile, mySeat, onScene]);
   const highlight = useCallback((tiles: number[]) => onScene((current) => current.highlight(tiles)), [onScene]);
   const viewRef = useRef<HTMLDivElement>(null);
   const closeMenu = useCallback((): void => {
     setMenu(false);
     viewRef.current?.querySelector("button")?.focus();
   }, []);
-  const look = (target: SceneFocus): void => {
-    closeMenu();
-    focus(target);
-  };
   const revealDone = useCallback(() => playback.current?.dismissCard(), []);
 
   const chooseQuality = (next: SceneQuality): void => {
@@ -341,15 +449,17 @@ export function TurkiyeShell({
     cover();
     const watcher = new MutationObserver(cover);
     watcher.observe(parent, { childList: true });
-    root.focus();
+    // The start screen has already given it to its first button.
+    if (!root.contains(document.activeElement)) root.focus();
     return () => {
       watcher.disconnect();
       covered.forEach((element) => element.removeAttribute("inert"));
     };
   }, []);
 
+  // One step back: what is open, then the screens before the start.
   useEffect(() => {
-    if (!menu && !rules && selectedTile === null) return;
+    if (!menu && !rules && selectedTile === null && !waiting) return;
     const onKey = (event: KeyboardEvent): void => {
       // An open dialog closes itself.
       if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
@@ -357,11 +467,13 @@ export function TurkiyeShell({
       event.stopPropagation();
       if (menu) closeMenu();
       else if (rules) setRules(false);
-      else selectTile(null);
+      else if (selectedTile !== null) selectTile(null);
+      else if (choosing && dressed) change(false);
+      else askToLeave();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [menu, rules, selectedTile, closeMenu]);
+  });
 
   useEffect(() => {
     if (!menu) return;
@@ -405,8 +517,23 @@ export function TurkiyeShell({
 
   return (
     <div ref={rootRef} className="tt-root tt-shell" role="dialog" aria-label="Türkiye Turu" tabIndex={-1}>
-      {/* A new table is a new scene, on a canvas no old context has held. */}
-      <canvas key={tableId} ref={setCanvas} className="tt-shell-canvas" aria-hidden="true" />
+      {/* One scene for as long as the window is up, whatever table is on it. */}
+      <canvas
+        ref={setCanvas}
+        className="tt-shell-canvas"
+        data-on={scene ? "" : undefined}
+        aria-hidden="true"
+        onWheel={turnByHand}
+        onPointerDown={(event) => {
+          pressedAt.current = { x: event.clientX, y: event.clientY };
+        }}
+        onPointerMove={(event) => {
+          const from = pressedAt.current;
+          if (from && event.buttons & 1 && Math.hypot(event.clientX - from.x, event.clientY - from.y) >= DRAG) {
+            turnByHand();
+          }
+        }}
+      />
 
       <SeatPawns value={{ pawns, own: ownFigure.on ? mySeat : -1 }}>
         {table && choosing ? (
@@ -419,7 +546,7 @@ export function TurkiyeShell({
             busy={busy}
             onShow={show}
             onPick={game.pick}
-            onDone={() => choose(true)}
+            onDone={() => change(false)}
           />
         ) : table && !table.started ? (
           <TurkiyeLobby
@@ -428,8 +555,11 @@ export function TurkiyeShell({
             busy={busy}
             isHost={table.hostUserId === currentUserId}
             onConfigure={game.configure}
+            onTeam={game.team}
             onStart={game.start}
-            onChange={() => choose(false)}
+            onChange={() => change(true)}
+            rules={rules}
+            onRules={setRules}
           />
         ) : panel ? (
           ended ? (
@@ -440,24 +570,35 @@ export function TurkiyeShell({
               {panel.board.phase === "trade" ? <TurkiyeTrade {...panel} highlight={highlight} /> : null}
             </>
           )
+        ) : atStart ? (
+          <StartScreen
+            tables={game.others}
+            loading={loading}
+            busy={busy}
+            elsewhere={game.elsewhere}
+            seat={game.table && game.mySeat >= 0 ? { myTurn: isMyTurkiyeTurn(game.table, currentUserId) } : null}
+            quality={quality}
+            onQuality={chooseQuality}
+            onReturn={() => enter(() => undefined)}
+            onOpen={() => enter(game.open)}
+            onJoin={(id) => enter(() => join(id))}
+            onWatch={(id) => enter(() => game.watch(id))}
+            onExit={closeTurkiye}
+          />
         ) : (
           <div className="tt-shell-empty">
-            {table || game.loading || game.busy ? (
-              <p role="status">Masa hazırlanıyor</p>
-            ) : (
-              <>
-                <p role="status">Açık bir masan yok.</p>
-                <button type="button" className="tt-shell-button is-go" onClick={game.open}>
-                  Masa aç
-                </button>
-                <button type="button" className="tt-shell-button" onClick={closeTurkiye}>
-                  Kapat
-                </button>
-              </>
-            )}
+            <p role="status">Masa hazırlanıyor</p>
           </div>
         )}
       </SeatPawns>
+
+      {scene && panel && table?.started && !ended ? (
+        <ViewButtons
+          look={look}
+          pawn={mySeat >= 0 && !panel.board.seats[mySeat]?.bankrupt}
+          onLook={(next) => focus(next === "seat" ? { kind: "seat", seat: mySeat } : { kind: next })}
+        />
+      ) : null}
 
       <div className="tt-shell-strip" role="toolbar" aria-label="Oyun penceresi">
         {voice ? (
@@ -482,70 +623,60 @@ export function TurkiyeShell({
             </button>
           </>
         ) : null}
-        <div className="tt-shell-view" ref={viewRef}>
-          <button
-            type="button"
-            className="tt-shell-button is-short"
-            title="Menü"
-            aria-expanded={menu}
-            onClick={() => setMenu(!menu)}
-          >
-            <MenuOutlined /> <b>Menü</b>
-          </button>
-          {menu ? (
-            <div className="tt-shell-menu" role="group" aria-label="Menü">
-              {scene && board && table?.started ? (
-                <div className="tt-shell-looks" role="group" aria-label="Görünüm">
-                  <button type="button" className="tt-shell-button" onClick={() => look({ kind: "overview" })}>
-                    Genel
-                  </button>
-                  <button type="button" className="tt-shell-button" onClick={() => look({ kind: "top" })}>
-                    Üstten
-                  </button>
-                  {mySeat >= 0 ? (
-                    <button type="button" className="tt-shell-button" onClick={() => look({ kind: "seat", seat: mySeat })}>
-                      Piyonum
+        {/* The start screen has these among its own buttons. */}
+        {atStart ? null : (
+          <>
+            <div className="tt-shell-view" ref={viewRef}>
+              <button
+                type="button"
+                className="tt-shell-button is-short"
+                title="Menü"
+                aria-expanded={menu}
+                onClick={() => setMenu(!menu)}
+              >
+                <MenuOutlined /> <b>Menü</b>
+              </button>
+              {menu ? (
+                <div className="tt-shell-menu" role="group" aria-label="Menü">
+                  <label>
+                    Görüntü kalitesi
+                    <select
+                      className="tt-shell-button"
+                      value={quality}
+                      onChange={(event) => chooseQuality(event.target.value as SceneQuality)}
+                    >
+                      <option value="auto">Otomatik</option>
+                      <option value="high">Yüksek</option>
+                      <option value="low">Düşük</option>
+                    </select>
+                  </label>
+                  {table?.started ? (
+                    <button
+                      type="button"
+                      className="tt-shell-button"
+                      onClick={() => {
+                        closeMenu();
+                        setRules(true);
+                      }}
+                    >
+                      Nasıl oynanır
                     </button>
                   ) : null}
                 </div>
               ) : null}
-              <label>
-                Görüntü kalitesi
-                <select
-                  className="tt-shell-button"
-                  value={quality}
-                  onChange={(event) => chooseQuality(event.target.value as SceneQuality)}
-                >
-                  <option value="auto">Otomatik</option>
-                  <option value="high">Yüksek</option>
-                  <option value="low">Düşük</option>
-                </select>
-              </label>
-              {table?.started ? (
-                <button
-                  type="button"
-                  className="tt-shell-button"
-                  onClick={() => {
-                    closeMenu();
-                    setRules(true);
-                  }}
-                >
-                  Nasıl oynanır
-                </button>
-              ) : null}
             </div>
-          ) : null}
-        </div>
-        <button type="button" className="tt-shell-button is-icon" aria-label="Küçült" title="Küçült" onClick={closeTurkiye}>
-          <MinusOutlined />
-        </button>
+            <button type="button" className="tt-shell-button is-icon" aria-label="Küçült" title="Küçült" onClick={closeTurkiye}>
+              <MinusOutlined />
+            </button>
+          </>
+        )}
         {/* The result screen has its own way out. */}
         {ended ? null : mySeat >= 0 ? (
-          <button type="button" className="tt-shell-button is-short" title="Masadan ayrıl" onClick={() => setConfirming(true)}>
+          <button type="button" className="tt-shell-button is-short" title="Masadan ayrıl" onClick={askToLeave}>
             <LogoutOutlined /> <b>Masadan ayrıl</b>
           </button>
         ) : table ? (
-          <button type="button" className="tt-shell-button is-short" title="İzlemeyi bırak" onClick={stopAndClose}>
+          <button type="button" className="tt-shell-button is-short" title="İzlemeyi bırak" onClick={leave}>
             <LogoutOutlined /> <b>İzlemeyi bırak</b>
           </button>
         ) : null}
@@ -567,6 +698,8 @@ export function TurkiyeShell({
               <CloseOutlined />
             </button>
           </p>
+        ) : closed && !table ? ( // Over the next table it would be about that one.
+          <p role="status">Masa kapandı.</p>
         ) : null}
       </div>
 

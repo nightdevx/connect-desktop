@@ -6,7 +6,7 @@ import { TURKIYE_RULES } from "@shared/turkiye-rules";
 
 import { clockSeconds, money, nameOf, tileRule } from "./helpers";
 import { SeatBadge } from "./icons";
-import { Button, Plate, RegionDot, TimeBar, useAdoptFocus } from "./parts";
+import { Button, IDLE_FOCUS, Plate, RegionDot, TimeBar, useAdoptFocus } from "./parts";
 
 const STEPS = [10, 50, 100];
 
@@ -54,7 +54,7 @@ export function Auction(props: TurkiyePanelProps) {
   const auction = board.auction;
   const me = board.seats[mySeat];
   const out = !me || me.bankrupt || !auction || auction.folded.includes(mySeat);
-  const box = useAdoptFocus<HTMLElement>(`${auction?.tile} ${out}`);
+  const box = useAdoptFocus<HTMLElement>(`${auction?.tile} ${out}`, IDLE_FOCUS);
   if (!auction) return null;
 
   const rule = tileRule(auction.tile);

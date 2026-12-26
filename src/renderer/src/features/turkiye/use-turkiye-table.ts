@@ -1,16 +1,26 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toErrorMessage } from "@shared/error-message";
-import { seatOf, type MinigameTable } from "@shared/minigames";
+import { isTableFinished, isTableOpen, seatOf, type MinigameTable } from "@shared/minigames";
 import {
   multiplayerService,
+  sitsElsewhere,
   tableArrivedAt,
   useMultiplayerTables,
   type TableSettings,
 } from "@/features/minigames";
 
+export const ELSEWHERE = "Başka bir masadasın. Katılmak için önce o masadan kalk.";
+
 export interface TurkiyeTableController {
+  /** The other tables, unfinished: the ones with a free seat first, and of those
+   *  the one that has waited longest, so a new table never moves a row that
+   *  somebody is about to press. */
+  others: MinigameTable[];
   /** The Türkiye Turu table this account watches or sits at, or null. */
   table: MinigameTable | null;
+  /** This account's game at a table of another kind would be given up for a seat
+   *  here: `open` and `join` refuse. */
+  elsewhere: boolean;
   /** -1 for the audience. */
   mySeat: number;
   /** performance.now() at which the current decision runs out; 0 for no clock. */
@@ -25,6 +35,7 @@ export interface TurkiyeTableController {
   stopWatching: () => void;
   configure: (settings: TableSettings) => void;
   pick: (pawn: number) => void;
+  team: (team: number) => void;
   start: () => void;
   restart: () => void;
   leave: () => void;
@@ -38,6 +49,12 @@ export function useTurkiyeTable(currentUserId: string): TurkiyeTableController {
   const watched = tables.watching?.game === "turkiye" ? tables.watching : null;
   const table = watched ?? mine;
   const mySeat = table && table === mine ? seatOf(table, currentUserId) : -1;
+
+  const { otherTables } = tables;
+  const others = useMemo(() => {
+    const rest = otherTables.filter((other) => !isTableFinished(other));
+    return [...rest.filter(isTableOpen).reverse(), ...rest.filter((other) => !isTableOpen(other))];
+  }, [otherTables]);
 
   // Counted from when the frame arrived, not from when it was first drawn.
   const deadline = useMemo(() => {
@@ -66,25 +83,31 @@ export function useTurkiyeTable(currentUserId: string): TurkiyeTableController {
     dismissTableError();
   }, [dismissTableError]);
 
+  const elsewhere = sitsElsewhere(tables.myTable);
+  const refuse = useCallback(() => setRefused(ELSEWHERE), []);
+
   const stopWatching = useCallback(() => {
     stop();
     void multiplayerService.unwatch();
   }, [stop]);
 
   return {
+    others,
     table,
+    elsewhere,
     mySeat,
     deadline,
     loading: tables.isLoading,
     busy: tables.isBusy,
     error: refused ?? tables.error,
     dismissError,
-    open: tables.open,
-    join: tables.join,
+    open: elsewhere ? refuse : tables.open,
+    join: elsewhere ? refuse : tables.join,
     watch: tables.watch,
     stopWatching,
     configure: tables.configure,
     pick: tables.pick,
+    team: tables.team,
     start: tables.start,
     restart: tables.restart,
     leave: tables.leave,

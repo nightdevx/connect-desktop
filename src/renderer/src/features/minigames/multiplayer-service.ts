@@ -1,5 +1,6 @@
 import type { DesktopResult, LobbyStreamEvent } from "@shared/desktop-api-types";
 import type { MinigameTable, MultiplayerGameId } from "@shared/minigames";
+import type { TurkiyeMode } from "@shared/turkiye";
 
 /**
  * The bridge, for the two-player half of the page.
@@ -30,11 +31,12 @@ type TableListResult = DesktopResult<{
   disabledGames?: string[];
 }>;
 
-/** What a host may change before the deal. `mode` is Türkiye Turu's. */
+/** What a host may change before the deal. `mode` and `teams` are Türkiye Turu's. */
 export interface TableSettings {
   handSize?: number;
   maxSeats?: number;
-  mode?: "hizli" | "klasik";
+  mode?: TurkiyeMode;
+  teams?: boolean;
 }
 
 export const multiplayerService = {
@@ -61,6 +63,9 @@ export const multiplayerService = {
 
   /** The figure to play with, in a game that has them; only before the start. */
   pick: (tableId: string, pawn: number): Promise<TableResult> => play({ action: "pick", tableId, pawn }),
+
+  /** Changes sides, at a table with teams; only before the start. */
+  team: (tableId: string, team: number): Promise<TableResult> => play({ action: "team", tableId, team }),
 
   /**
    * Begins a game at a table that is not full.
