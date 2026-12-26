@@ -1044,11 +1044,25 @@ const main = async () => {
       assert.equal(view.useTurkiyeView.getState().own, null);
       delete globalThis.window;
     }
+
+    // A picture inside a figure is read back through a blob: address. Where the
+    // page's policy refuses it, the loader goes on without and the figure is white.
+    {
+      const figures = path.join(projectRoot, "src/renderer/src/assets/turkiye");
+      const pictured = fs.readdirSync(figures).filter((name) => {
+        if (!name.endsWith(".glb")) return false;
+        const file = fs.readFileSync(path.join(figures, name));
+        return (JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString("utf8")).images ?? []).length > 0;
+      });
+      const page = fs.readFileSync(path.join(projectRoot, "src/renderer/index.html"), "utf8");
+      const allowed = /content="[^"]*connect-src ([^;"]*)/.exec(page)[1].split(" ");
+      assert.ok(pictured.length === 0 || allowed.includes("blob:"), `connect-src must allow blob: or these figures are white: ${pictured.join(", ")}`);
+    }
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 
-  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, sold squares, line-up, locked view, glances, character screen, picture quality, table list, other games, own window)");
+  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, sold squares, line-up, locked view, glances, character screen, picture quality, table list, other games, own window, figure pictures)");
 };
 
 main().catch((error) => {
