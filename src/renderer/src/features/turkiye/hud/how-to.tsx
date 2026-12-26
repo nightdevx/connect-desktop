@@ -5,7 +5,7 @@ import { Icon } from "./icons";
 
 const LINES = [
   "Zar at, ilerle. Boş bir yere gelince satın alabilirsin.",
-  "Almazsan yer açık artırmaya çıkar, herkes teklif verir.",
+  "Almazsan yer açık artırmaya çıkar, senden başka herkes teklif verir.",
   "Başkasının yerine gelince kira ödersin.",
   "Bir bölgenin üç şehri de seninse evsiz kira iki katı olur, ev dikebilirsin.",
   "Baraj ve Rüzgâr Santrali'nde kirayı tek zar belirler.",

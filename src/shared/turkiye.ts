@@ -213,6 +213,8 @@ export interface TurkiyeBoard {
   remainingMs: number;
   /** Everybody is offline: the game waits. */
   paused: boolean;
+  /** `folded` holds who may not bid any more. Whoever landed on the place and did
+   *  not buy it is in there from the start, as the first. */
   auction: { tile: number; bid: number; bidder: number; folded: number[] } | null;
   debt: { seat: number; amount: number; creditor: number } | null;
   trade: { offers: TurkiyeOffer[] } | null;

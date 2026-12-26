@@ -64,7 +64,8 @@ export function Auction(props: TurkiyePanelProps) {
 
   let note = "";
   if (me && !me.bankrupt) {
-    if (auction.folded.includes(mySeat)) note = "Çekildin, artırmayı izliyorsun";
+    if (auction.folded[0] === mySeat) note = "Burayı almadın, teklif veremezsin";
+    else if (auction.folded.includes(mySeat)) note = "Çekildin, artırmayı izliyorsun";
     else if (leading) note = "En yüksek teklif senin";
     else if (cash < lowest) note = `Paran yetmiyor, sende ${money(cash)} var`;
     else note = `Sende ${money(cash)} var`;
@@ -85,7 +86,7 @@ export function Auction(props: TurkiyePanelProps) {
         </div>
         {auction.folded.length > 0 && (
           <div className="tth-folded">
-            Çekilenler
+            Katılmayanlar
             <span>
               {auction.folded.map((seat) => (
                 <span key={seat} title={nameOf(table, mySeat, seat)}>
