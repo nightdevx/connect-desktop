@@ -25,6 +25,7 @@ import {
   type MinigameScores,
 } from "./minigame-scores";
 import { readSeenMinigameRules, writeSeenMinigameRules } from "./minigame-seen";
+import { useTurkiyeView } from "./turkiye-view";
 import {
   readViewPreferences,
   saveViewPreferences,
@@ -226,12 +227,17 @@ export const useUiStore = create<UiState>((set, get) => ({
   setFreeGamesStore: (store) => set({ freeGamesStore: store }),
   // Changing the game drops whatever was being watched: the watched table
   // belongs to ONE game, and carrying its id into another one leaves the board
-  // hunting for a table that is not in its list.
+  // hunting for a table that is not in its list. Türkiye Turu has no page here:
+  // it goes on beside the others, with whoever watches it.
   setSelectedMinigame: (game) =>
     set((state) =>
       state.selectedMinigame === game
         ? state
-        : { selectedMinigame: game, watchedTableId: null },
+        : {
+            selectedMinigame: game,
+            watchedTableId:
+              useTurkiyeView.getState().place === "closed" ? null : state.watchedTableId,
+          },
     ),
   setWatchedTable: (tableId) => set({ watchedTableId: tableId }),
   markMinigameRulesSeen: (game) => {
