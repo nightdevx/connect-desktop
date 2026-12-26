@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { TurkiyeHudProps } from "../contract";
+import { useGameWindow } from "../game-window";
 import { TradeTable, TradeWatch } from "../trade/trade-table";
 import { useTrade } from "../trade/use-trade";
 
@@ -152,6 +153,7 @@ export function TurkiyeHud(props: Props) {
     );
   }
 
+  const win = useGameWindow();
   const hud = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
@@ -169,12 +171,12 @@ export function TurkiyeHud(props: Props) {
   }, [cover]);
   useEffect(() => {
     measure();
-    window.addEventListener("resize", measure);
+    win.addEventListener("resize", measure);
     return () => {
-      window.removeEventListener("resize", measure);
+      win.removeEventListener("resize", measure);
       cover(0, 0);
     };
-  }, [measure, cover, trading]);
+  }, [win, measure, cover, trading]);
 
   /** What a player can put into the trade, in their own corner. */
   const hand = (seat: number, side: "left" | "right") => (

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import type { TurkiyePanelProps } from "../contract";
+import { windowOf } from "../game-window";
 
 import { canBuild, layPlaces, placesOf, propertyMoves } from "./helpers";
 import { Icon } from "./icons";
@@ -35,7 +36,7 @@ export function MyPlaces({ table, board, mySeat, settled, seat = mySeat, shown, 
     const strip = box.current;
     const card = strip?.querySelector<HTMLElement>("button");
     if (!strip || !card) return;
-    const watcher = new ResizeObserver(() => {
+    const watcher = new (windowOf(strip).ResizeObserver)(() => {
       if (card.offsetWidth === 0) return;
       const { paddingLeft, paddingRight, paddingTop, paddingBottom } = getComputedStyle(strip);
       const next = {

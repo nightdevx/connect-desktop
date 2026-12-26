@@ -907,11 +907,49 @@ const main = async () => {
       assert.equal(sitsElsewhere(at("chess", { winner: 0 })), false, "a finished game holds nobody back");
       assert.equal(sitsElsewhere(at("chess", { draw: true })), false, "nor does a drawn one");
     }
+    // --- the window of its own ---------------------------------------------------
+    {
+      const { isGameWindowRequest } = await bundle("src/main/window-state.ts");
+      const asks = (url, frameName = "turkiye-turu") => isGameWindowRequest({ url, frameName });
+      assert.equal(asks("about:blank"), true);
+      assert.equal(asks(""), true);
+      for (const url of ["about:blank#x", "about:srcdoc", "file:///index.html", "https://example.com/", "data:text/html,x", "javascript:0"]) {
+        assert.equal(asks(url), false, `${url} must not open a window`);
+      }
+      for (const name of ["", "_blank", "Turkiye-Turu", "turkiye-turu2"]) {
+        assert.equal(asks("about:blank", name), false, `"${name}" must not open a window`);
+      }
+
+      // Its name is written on both sides of the process border.
+      const opener = fs.readFileSync(path.join(projectRoot, "src/renderer/src/features/turkiye/game-window.ts"), "utf8");
+      const [, url, name] = /window\.open\("([^"]*)", "([^"]*)"\)/.exec(opener);
+      assert.equal(asks(url, name), true, "main refuses the window the page asks for");
+
+      const view = await bundle("src/renderer/src/store/turkiye-view.ts");
+      const place = () => view.useTurkiyeView.getState().place;
+      const shown = [];
+      globalThis.window = { desktopApi: { showWindow: async (which) => shown.push(which.window) } };
+      view.hideTurkiye();
+      assert.equal(place(), "closed", "no game to keep behind the app");
+      view.openTurkiye();
+      view.hideTurkiye();
+      assert.equal(place(), "behind");
+      const own = {};
+      view.moveTurkiye("window", own);
+      view.hideTurkiye();
+      view.openTurkiye("t1");
+      assert.equal(place(), "window", "a game in its own window stays there");
+      assert.deepEqual(shown, ["game"], "and that window comes to the front");
+      assert.equal(view.takeTurkiyeJoin(), "t1");
+      view.closeTurkiye();
+      assert.equal(view.useTurkiyeView.getState().own, null);
+      delete globalThis.window;
+    }
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 
-  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, sold squares, line-up, locked view, glances, character screen, picture quality, table list, other games)");
+  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, sold squares, line-up, locked view, glances, character screen, picture quality, table list, other games, own window)");
 };
 
 main().catch((error) => {
