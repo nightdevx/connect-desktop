@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect, type MutableRefObject } from "react";
 import { type LobbyStateMember } from "@shared/desktop-api-types";
-import { type LiveKitMediaSession } from "@/features/livekit";
+import { type LiveKitVideoSession } from "@/features/livekit";
 import workspaceService from "../../services";
 import { type CameraPreferences } from "../../components/settings/settings-main-panel-types";
 import {
@@ -12,7 +12,7 @@ import { getApiErrorMessage } from "@/features/workspace/workspace-utils";
 interface UseCameraControlsParams {
   currentUserId: string;
   activeLobbyRef: MutableRefObject<string | null>;
-  liveKitSessionRef: MutableRefObject<LiveKitMediaSession | null>;
+  liveKitSessionRef: MutableRefObject<LiveKitVideoSession | null>;
   cameraPreferences: CameraPreferences;
   setStatus: (message: string, tone: "ok" | "warn" | "error") => void;
   patchLobbyMemberState: (

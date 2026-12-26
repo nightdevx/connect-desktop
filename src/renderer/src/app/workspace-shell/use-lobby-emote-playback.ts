@@ -1,7 +1,7 @@
 import { useEffect, type MutableRefObject } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import { CUSTOM_EMOTE_PREFIX } from "@shared/desktop-api-types";
-import type { RemoteParticipantAudioPreference } from "@/features/livekit";
+import type { VoiceParticipantAudio } from "@/features/voice";
 import { playCustomEmote, workspaceService } from "@/features/workspace";
 import { soundEffectManager } from "@/features/sound-effects";
 import { useUiStore } from "@/store/ui-store";
@@ -27,7 +27,7 @@ export function useLobbyEmotePlayback(
    * and must see the mute the user set thirty seconds later.
    */
   audioPreferencesRef: MutableRefObject<
-    Record<string, RemoteParticipantAudioPreference>
+    Record<string, VoiceParticipantAudio>
   >,
 ): void {
   const emoteVolumePercent = useUiStore((state) => state.emoteVolumePercent);

@@ -14,8 +14,10 @@ const isSameParticipantMediaState = (
   right: ParticipantMediaState,
 ): boolean => {
   return (
-    left.participant === right.participant &&
-    left.micEnabled === right.micEnabled &&
+    left.isLocal === right.isLocal &&
+    left.microphone.published === right.microphone.published &&
+    left.microphone.subscribed === right.microphone.subscribed &&
+    left.microphone.muted === right.microphone.muted &&
     left.cameraEnabled === right.cameraEnabled &&
     left.screenEnabled === right.screenEnabled &&
     // screenAvailable was missing here. Because screen shares are opt-in,
@@ -91,6 +93,7 @@ export class ParticipantMediaTracker {
   private buildParticipantMediaState(p: Participant): ParticipantMediaState {
     const cameraPub = p.getTrackPublication(Track.Source.Camera);
     const screenPub = p.getTrackPublication(Track.Source.ScreenShare);
+    const micPub = p.getTrackPublication(Track.Source.Microphone);
     
     // Use the track itself for 'camera' and 'screen' properties if available.
     // LiveKit Track objects have stable identities and .attach() methods,
@@ -102,7 +105,6 @@ export class ParticipantMediaTracker {
     const screenStream = screenTrack ? this.getStreamFromPub(screenPub) : null;
 
     if (p instanceof LocalParticipant) {
-      const micPub = p.getTrackPublication(Track.Source.Microphone);
       const micStream = this.getStreamFromPub(micPub);
       void this.updateLocalAudioSource(micStream);
     }
@@ -114,8 +116,12 @@ export class ParticipantMediaTracker {
       (p instanceof LocalParticipant && p.isScreenShareEnabled);
 
     return {
-      participant: p,
-      micEnabled: p.isMicrophoneEnabled,
+      isLocal: p.isLocal,
+      microphone: {
+        published: micPub !== undefined,
+        subscribed: micPub?.isSubscribed === true,
+        muted: micPub?.isMuted === true,
+      },
       cameraEnabled: !!(cameraPub?.isSubscribed && !cameraPub?.isMuted) || (p instanceof LocalParticipant && p.isCameraEnabled),
       screenEnabled: !!(screenPub?.isSubscribed && !screenPub?.isMuted) || (p instanceof LocalParticipant && p.isScreenShareEnabled),
       screenAvailable,

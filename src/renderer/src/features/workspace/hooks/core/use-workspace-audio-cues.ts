@@ -1,10 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { LobbyStateMember } from "@shared/desktop-api-types";
-import {
-  useScreenWatchersStore,
-  type LiveKitConnectionStatus,
-  type ParticipantMediaMap,
-} from "@/features/livekit";
+import { useScreenWatchersStore } from "@/features/livekit";
+import type { VoiceConnectionState, VoiceMemberMap } from "@/features/voice";
 import { soundEffectManager } from "@/features/sound-effects";
 
 interface UseWorkspaceAudioCuesProps {
@@ -12,7 +9,7 @@ interface UseWorkspaceAudioCuesProps {
   currentUserId: string;
   lobbyMembers: LobbyStateMember[];
   /** This client's own voice connection, for the lost / back cues. */
-  liveKitConnectionState: LiveKitConnectionStatus;
+  voiceConnectionState: VoiceConnectionState;
   /**
    * LiveKit's own view of the room, which is where the camera and screen cues
    * come from now.
@@ -23,7 +20,7 @@ interface UseWorkspaceAudioCuesProps {
    * Publications reach this client as events instead, so the media map knows
    * within a frame of it happening.
    */
-  remoteParticipantStreams: ParticipantMediaMap;
+  voiceMembers: VoiceMemberMap;
 }
 
 // How long a departure has to hold before anyone hears it.
@@ -53,7 +50,7 @@ const CONNECTION_LOST_HOLD_MS = 2_000;
 // call the peer's attribute carries its id.
 const isSharingScreen = (
   userId: string,
-  media: ParticipantMediaMap[string] | undefined,
+  media: VoiceMemberMap[string] | undefined,
   members: LobbyStateMember[],
 ): boolean =>
   Boolean(media?.screenAvailable) ||
@@ -64,8 +61,8 @@ export function useWorkspaceAudioCues({
   activeLobbyId,
   currentUserId,
   lobbyMembers,
-  liveKitConnectionState,
-  remoteParticipantStreams,
+  voiceConnectionState,
+  voiceMembers,
 }: UseWorkspaceAudioCuesProps) {
   const observedLobbyIdRef = useRef<string | null>(null);
   const previousLobbyMembersRef = useRef<Map<string, LobbyStateMember>>(new Map());
@@ -169,7 +166,7 @@ export function useWorkspaceAudioCues({
     const previous = previousMediaRef.current;
     const next = new Map<string, { camera: boolean; screen: boolean }>();
 
-    for (const [userId, media] of Object.entries(remoteParticipantStreams)) {
+    for (const [userId, media] of Object.entries(voiceMembers)) {
       const state = {
         camera: Boolean(media.cameraEnabled),
         screen: isSharingScreen(userId, media, lobbyMembers),
@@ -199,14 +196,14 @@ export function useWorkspaceAudioCues({
     }
 
     previousMediaRef.current = next;
-  }, [activeLobbyId, currentUserId, lobbyMembers, remoteParticipantStreams]);
+  }, [activeLobbyId, currentUserId, lobbyMembers, voiceMembers]);
 
   // What the watcher diff below needs to know without re-running on every
   // media or roster push.
-  const streamsRef = useRef(remoteParticipantStreams);
+  const streamsRef = useRef(voiceMembers);
   const membersRef = useRef(lobbyMembers);
   useEffect(() => {
-    streamsRef.current = remoteParticipantStreams;
+    streamsRef.current = voiceMembers;
     membersRef.current = lobbyMembers;
   });
 
@@ -330,7 +327,7 @@ export function useWorkspaceAudioCues({
       return;
     }
 
-    if (liveKitConnectionState === "connected") {
+    if (voiceConnectionState === "connected") {
       clearLostTimer();
       connectedOnceRef.current = true;
       if (lostCuePlayedRef.current) {
@@ -341,8 +338,8 @@ export function useWorkspaceAudioCues({
     }
 
     const dropped =
-      liveKitConnectionState === "reconnecting" ||
-      liveKitConnectionState === "disconnected";
+      voiceConnectionState === "reconnecting" ||
+      voiceConnectionState === "disconnected";
     if (
       !dropped ||
       !connectedOnceRef.current ||
@@ -356,7 +353,7 @@ export function useWorkspaceAudioCues({
       lostCuePlayedRef.current = true;
       soundEffectManager.playConnectionLost();
     }, CONNECTION_LOST_HOLD_MS);
-  }, [activeLobbyId, liveKitConnectionState]);
+  }, [activeLobbyId, voiceConnectionState]);
 
   useEffect(
     () => () => {

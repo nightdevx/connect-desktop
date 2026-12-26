@@ -36,7 +36,7 @@ const typesSource = read(
   "src", "renderer", "src", "features", "livekit", "services", "stream", "types.ts",
 );
 const sessionSource = read(
-  "src", "renderer", "src", "features", "livekit", "hooks", "use-livekit-session.ts",
+  "src", "renderer", "src", "features", "voice", "hooks", "use-voice-session.ts",
 );
 const playbackSource = read(
   "src", "renderer", "src", "app", "workspace-shell", "use-lobby-emote-playback.ts",
@@ -74,12 +74,12 @@ assert.ok(
 const restoreBody = block(
   sessionSource,
   "const readStoredParticipantAudio",
-  "use-livekit-session.ts",
+  "use-voice-session.ts",
 );
 const defaultBody = block(
   sessionSource,
   "const isDefaultPreference",
-  "use-livekit-session.ts",
+  "use-voice-session.ts",
 );
 
 const missingFromRestore = fields.filter(

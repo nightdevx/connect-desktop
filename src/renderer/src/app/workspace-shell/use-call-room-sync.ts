@@ -1,8 +1,5 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
-import {
-  liveKitConnectRequest,
-  type LiveKitConnectRequest,
-} from "@/features/livekit";
+import { voiceConnectRequest, type VoiceConnectRequest } from "@/features/voice";
 import type { PostJoinOptions } from "@/features/workspace";
 
 // Bringing a 1-to-1 call's media room up, exactly once per room.
@@ -21,7 +18,7 @@ import type { PostJoinOptions } from "@/features/workspace";
 
 type PostJoinSynchronization = (
   lobbyId: string,
-  request?: LiveKitConnectRequest,
+  request?: VoiceConnectRequest,
   options?: PostJoinOptions,
 ) => Promise<void>;
 
@@ -53,7 +50,7 @@ export function useCallRoomSync({
 
     performPostJoinSyncRef.current(
       activeLobbyId,
-      liveKitConnectRequest("call-sync"),
+      voiceConnectRequest("call-sync"),
     ).catch((error) => {
       // Let a failed connect be retried on the next entry into this room.
       syncedCallLobbyRef.current = null;

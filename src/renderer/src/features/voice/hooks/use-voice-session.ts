@@ -1,32 +1,37 @@
 import { useEffect, useRef, useState } from "react";
 import {
   EMPTY_MEDIA_STATS,
-  LiveKitMediaSession,
-  type LiveKitConnectionStateDetail,
-  type LiveKitConnectionStatus,
-  type MediaStatsSnapshot,
-  type LiveKitAudioProcessingPreferences,
+  useCallEncryptionStore,
+  useMediaStatsStore,
+  usePausedTracksStore,
+  useScreenWatchersStore,
+  type LiveKitVideoSession,
   type ParticipantMediaMap,
-  type RemoteParticipantAudioPreference,
   type VideoPublishPreferences,
-  type PausedTrackMap,
-  type ScreenWatcherMap,
-} from "../services/stream";
-import type { ActiveNoiseSuppressionMode } from "../services/mic";
-import { useMediaStatsStore } from "../store/media-stats-store";
-import { usePausedTracksStore } from "../store/paused-tracks-store";
-import { useScreenWatchersStore } from "../store/screen-watchers-store";
-import { useCallEncryptionStore } from "../store/call-encryption-store";
+} from "@/features/livekit";
+import type { ActiveNoiseSuppressionMode } from "@/features/voice-processing";
+import { createEngineVoice } from "../engine-voice";
+import { createLiveKitVoice, type LiveKitVideoEvents, type LiveKitVideoLink } from "../livekit-voice";
+import { useConnectionQualityStore } from "../store/connection-quality-store";
 import { useSpeakingStore } from "../store/speaking-store";
+import { useVoiceEngineDevicesStore } from "../store/voice-engine-devices";
+import { useVoiceStatsStore } from "../store/voice-stats-store";
 import {
-  useConnectionQualityStore,
-  type ParticipantConnectionQuality,
-} from "../store/connection-quality-store";
+  EMPTY_VOICE_STATS,
+  type VoiceAudioPreferences,
+  type VoiceConnectionState,
+  type VoiceMemberMap,
+  type VoiceParticipantAudio,
+  type VoiceSession,
+  type VoiceSessionEvents,
+} from "../voice-session";
+import { createVoiceSwitch, type AdoptedVoiceRoom, type VoiceSwitch } from "../voice-switch";
 import { useUiStore } from "@/store/ui-store";
 import { mediaDiagnostics } from "@/services/media-diagnostics";
+import { startPageSound, stopPageSound } from "@/services/page-sound";
 
 // Deliberately NOT imported from the workspace feature's reconnect hook, which
-// is where the full key union lives. The workspace composes livekit, so an
+// is where the full key union lives. The workspace composes voice, so an
 // import the other way is a layer inversion — and a cycle waiting to happen the
 // moment either side grows a value import. This hook only ever reports one key,
 // so it declares that one. A caller whose function accepts the wider union is
@@ -62,7 +67,7 @@ const clampPercent = (value: unknown, fallback: number): number => {
 
 const readStoredParticipantAudio = (): Record<
   string,
-  RemoteParticipantAudioPreference
+  VoiceParticipantAudio
 > => {
   try {
     const raw = localStorage.getItem(PARTICIPANT_AUDIO_STORAGE_KEY);
@@ -71,7 +76,7 @@ const readStoredParticipantAudio = (): Record<
     }
 
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const restored: Record<string, RemoteParticipantAudioPreference> = {};
+    const restored: Record<string, VoiceParticipantAudio> = {};
 
     // Rebuilt field by field rather than trusted wholesale: this is parsed
     // input, and a volumePercent of NaN reaches a GainNode as an exception that
@@ -80,7 +85,7 @@ const readStoredParticipantAudio = (): Record<
       if (!userId || typeof value !== "object" || value === null) {
         continue;
       }
-      const entry = value as Partial<RemoteParticipantAudioPreference>;
+      const entry = value as Partial<VoiceParticipantAudio>;
       restored[userId] = {
         muted: entry.muted === true,
         volumePercent: clampPercent(entry.volumePercent, 100),
@@ -103,7 +108,7 @@ const readStoredParticipantAudio = (): Record<
 // Everything at its default is not worth a row: a lobby the user never touched
 // would otherwise grow the blob by one entry per person they have ever sat with.
 //
-// EVERY field of RemoteParticipantAudioPreference has to be tested here, and
+// EVERY field of VoiceParticipantAudio has to be tested here, and
 // every field has to be rebuilt in readStoredParticipantAudio above.
 //
 // emoteMuted was in neither. Silencing a person's soundboard therefore counted
@@ -113,7 +118,7 @@ const readStoredParticipantAudio = (): Record<
 // as "muting their emotes does nothing". check-participant-audio.cjs now fails
 // if a field is added to the type and missed in either half.
 const isDefaultPreference = (
-  preference: RemoteParticipantAudioPreference,
+  preference: VoiceParticipantAudio,
 ): boolean =>
   !preference.muted &&
   preference.volumePercent === 100 &&
@@ -123,7 +128,7 @@ const isDefaultPreference = (
   !preference.emoteMuted;
 
 const saveStoredParticipantAudio = (
-  preferences: Record<string, RemoteParticipantAudioPreference>,
+  preferences: Record<string, VoiceParticipantAudio>,
 ): void => {
   try {
     const persistable = Object.fromEntries(
@@ -141,13 +146,13 @@ const saveStoredParticipantAudio = (
   }
 };
 
-export function useLivekitSession(
-  _currentUserId: string,
-  // The livekit-owned subset, not the workspace's AudioPreferences: this feature
+export function useVoiceSession(
+  currentUserId: string,
+  // The voice-owned subset, not the workspace's AudioPreferences: this feature
   // must not import the one that composes it. The caller passes a superset,
   // which is assignable, and the six fields this actually reads are named here
   // rather than left as `any` for the reader to reverse-engineer.
-  audioPreferences: LiveKitAudioProcessingPreferences,
+  audioPreferences: VoiceAudioPreferences,
   shouldEmitReconnectStatus: (
     key: LiveKitReconnectStatusKey,
     cooldownMs: number,
@@ -163,90 +168,51 @@ export function useLivekitSession(
   const [
     remoteParticipantAudioPreferences,
     setRemoteParticipantAudioPreferences,
-  ] = useState<Record<string, RemoteParticipantAudioPreference>>(
+  ] = useState<Record<string, VoiceParticipantAudio>>(
     readStoredParticipantAudio,
   );
   const [activeNoiseSuppressionMode, setActiveNoiseSuppressionMode] =
     useState<ActiveNoiseSuppressionMode>("none");
-  const [liveKitConnectionState, setLiveKitConnectionState] =
-    useState<LiveKitConnectionStatus>("disconnected");
-  const liveKitSessionRef = useRef<LiveKitMediaSession | null>(null);
+  const [voiceMembers, setVoiceMembers] = useState<VoiceMemberMap>({});
+  const [voiceConnectionState, setVoiceConnectionState] =
+    useState<VoiceConnectionState>("disconnected");
+  const voiceSessionRef = useRef<VoiceSession | null>(null);
+  // Cameras and screen shares, which stay with LiveKit (see voice-session.ts).
+  const liveKitSessionRef = useRef<LiveKitVideoSession | null>(null);
   const remoteParticipantAudioPreferencesRef = useRef<
-    Record<string, RemoteParticipantAudioPreference>
+    Record<string, VoiceParticipantAudio>
   >({});
-  // The two halves of "who is talking", kept as refs because either callback
-  // can fire on its own and the answer needs both.
-  const remoteStreamsRef = useRef<ParticipantMediaMap>({});
-  const activeSpeakersRef = useRef<string[]>([]);
-  const measuredSpeakingRef = useRef<string[]>([]);
-
   useEffect(() => {
     remoteParticipantAudioPreferencesRef.current =
       remoteParticipantAudioPreferences;
     saveStoredParticipantAudio(remoteParticipantAudioPreferences);
   }, [remoteParticipantAudioPreferences]);
 
+  // The room this page found its voice in after a reload.
+  const [adoptedVoiceRoom, setAdoptedVoiceRoom] = useState<AdoptedVoiceRoom | null>(null);
+  // How often an admin switched the microphone off; its button is the shell's.
+  const [micSwitchedOff, setMicSwitchedOff] = useState(0);
+  // What the shell knows about the rooms goes in here, and the way into one
+  // comes out; everything else about the session is voiceSessionRef's.
+  const voiceSwitchRef = useRef<VoiceSwitch | null>(null);
+
   // Stable initialization of the session
   useEffect(() => {
-    // The same answer the stage's own tiles arrive at, published once for
-    // everything that draws a ring somewhere else (the sidebar roster).
-    //
-    // Measured audio first, the server's list only for people this client is
-    // not receiving at all — deafened, or not yet subscribed — because that is
-    // the one window where there is nothing local to measure. Exactly the rule
-    // useLobbyParticipants applies per tile; it lives here as well so the two
-    // surfaces cannot start disagreeing about who is talking.
-    const publishSpeakingUserIds = (): void => {
-      const streams = remoteStreamsRef.current;
-      const speaking = new Set<string>(measuredSpeakingRef.current);
-
-      for (const userId of activeSpeakersRef.current) {
-        if (!streams[userId]) {
-          speaking.add(userId);
+    let liveKitLink: LiveKitVideoLink | undefined;
+    const voiceEvents: VoiceSessionEvents = {
+      onMembersChanged: setVoiceMembers,
+      onSpeakingChanged: (userIds) => {
+        // A session on its way out must not light a ring after the reset below.
+        if (voiceSwitchRef.current === voiceSwitch) {
+          useSpeakingStore.getState().setSpeakingUserIds(userIds);
         }
-      }
-
-      useSpeakingStore
-        .getState()
-        .setSpeakingUserIds([...speaking].sort());
-    };
-
-    const session = new LiveKitMediaSession({
-      onRemoteStreamsChanged: (nextStreams: ParticipantMediaMap) => {
-        remoteStreamsRef.current = nextStreams;
-        setRemoteParticipantStreams(nextStreams);
-        publishSpeakingUserIds();
       },
-      onSpeakingChanged: (identities: string[]) => {
-        measuredSpeakingRef.current = identities;
-        publishSpeakingUserIds();
-      },
-      onActiveSpeakersChanged: (speakerIds: string[]) => {
-        // A new array only when the SET of speakers actually changed. LiveKit
-        // re-emits this on the server's speaker update — repeatedly, for the
-        // whole time one person keeps talking — and each emission used to hand
-        // React a fresh array identity, re-rendering the entire workspace shell
-        // and every panel under it for a list that had not changed.
-        //
-        // Sorted first, because LiveKit orders that list by audio level: with two
-        // people talking the same two ids arrive in a different order every few
-        // hundred milliseconds, which an index-by-index comparison reads as a
-        // change. Nothing downstream cares about the order — every consumer asks
-        // whether one id is present.
-        const sorted = [...speakerIds].sort();
-        activeSpeakersRef.current = sorted;
-        publishSpeakingUserIds();
-      },
-      onConnectionStateChanged: (
-        state: LiveKitConnectionStatus,
-        detail?: LiveKitConnectionStateDetail,
-      ) => {
-        const expected = detail?.expected === true;
+      onConnectionStateChanged: (state, { expected }) => {
         mediaDiagnostics.record("session", "connection-state", {
           state,
           expected,
         });
-        setLiveKitConnectionState(state);
+        setVoiceConnectionState(state);
 
         // This client left on purpose. The badge has been updated above; there
         // is nothing to recover and nobody to warn.
@@ -271,7 +237,7 @@ export function useLivekitSession(
         }
 
         if (state === "disconnected" && activeLobbyRef.current) {
-          // A server-enforced kick also disconnects LiveKit. Don't claim
+          // A server-enforced kick also disconnects voice. Don't claim
           // we're "reconnecting" (we're not — the reconnect loop itself
           // refuses to rejoin a lobby the user was just kicked from).
           if (kickedLobbyIdRef.current === activeLobbyRef.current) {
@@ -307,39 +273,94 @@ export function useLivekitSession(
           allowed ? "ok" : "warn",
         );
       },
+      onMicrophoneSwitchedOff: () => setMicSwitchedOff((times) => times + 1),
       onNoiseSuppressionModeChanged: (mode: ActiveNoiseSuppressionMode) => {
         setActiveNoiseSuppressionMode(mode);
       },
+      onStats: (stats) => {
+        useVoiceStatsStore.getState().setStats(stats);
+        liveKitLink?.setVoiceRoundTrip(stats.rttMs);
+      },
+      onConnectionQualityChanged: (userId, quality) => {
+        useConnectionQualityStore.getState().setQuality(userId, quality);
+      },
+      // One diagnostics session per room. A room rebuilt for the same lobby —
+      // after a drop, or in place of one that died — continues the session, so
+      // the drop and the recovery read as one timeline (the connect-request
+      // entry says what happened). Any other room starts a session of its own,
+      // which closes the previous one, so every room keeps its own lobby,
+      // summary and problem tags.
+      //
+      // Moving rooms used to be written into the running session as
+      // "lobby-changed" — but the teardown had already ended that session, so
+      // the marker and everything the new room did after it were lost.
+      onRoomStarted: (roomId, client, provider) => {
+        useVoiceEngineDevicesStore.setState({ carrier: provider ?? null });
+        if (!mediaDiagnostics.isActiveFor(roomId)) {
+          mediaDiagnostics.startSession(roomId, client);
+        }
+        if (provider) {
+          mediaDiagnostics.setVoiceProvider(provider);
+        }
+      },
+      onRoomEnded: () => {
+        useVoiceEngineDevicesStore.setState({ carrier: null });
+        void mediaDiagnostics.endSession();
+      },
+    };
+    const videoEvents: LiveKitVideoEvents = {
+      onRemoteStreamsChanged: setRemoteParticipantStreams,
       // Straight into the store, not React state: this fires once a second for
       // the whole time the user is in a room, and only the connection card and
       // the two panels behind it read a single number out of it.
-      onMediaStats: (snapshot: MediaStatsSnapshot) => {
+      onMediaStats: (snapshot) => {
         useMediaStatsStore.getState().setSnapshot(snapshot);
       },
       // Same reasoning, different shape: only the badge on a share tile and
       // the cue that reacts to it care who is watching.
-      onScreenWatchersChanged: (watchers: ScreenWatcherMap) => {
+      onScreenWatchersChanged: (watchers) => {
         useScreenWatchersStore.getState().setWatchers(watchers);
       },
       onCallEncryptionChanged: (state) => {
         useCallEncryptionStore.getState().setEncryption(state);
       },
-      onPausedTracksChanged: (paused: PausedTrackMap) => {
+      onPausedTracksChanged: (paused) => {
         usePausedTracksStore.getState().setPaused(paused);
       },
-      onConnectionQualityChanged: (identity: string, quality: string) => {
-        useConnectionQualityStore
-          .getState()
-          .setQuality(identity, quality as ParticipantConnectionQuality);
+    };
+    const stopEngineDiagnostics = window.desktopApi?.onVoiceEngineEvent?.((event) =>
+      mediaDiagnostics.recordEngineEvent(event),
+    );
+    const voiceSwitch: VoiceSwitch = createVoiceSwitch({
+      userId: currentUserId,
+      events: voiceEvents,
+      videoEvents,
+      bridge: {
+        attach: () => window.desktopApi.voiceEngineAttach(),
+        onEvent: (listener) => window.desktopApi.onVoiceEngineEvent(listener),
+        command: (command) => window.desktopApi.voiceEngineCommand(command),
+        createMediaSession: (request) => window.desktopApi.createMediaSession(request),
+        createLiveKitToken: (payload) => window.desktopApi.createLiveKitToken(payload),
       },
+      createLiveKit: (...args) => {
+        const liveKit = createLiveKitVoice(...args);
+        liveKitLink = liveKit.link;
+        return liveKit;
+      },
+      createEngine: createEngineVoice,
+      pageSound: { start: startPageSound, stop: stopPageSound },
+      onAdopted: setAdoptedVoiceRoom,
     });
+    const { voice, video } = voiceSwitch;
 
-    liveKitSessionRef.current = session;
+    voiceSwitchRef.current = voiceSwitch;
+    voiceSessionRef.current = voice;
+    liveKitSessionRef.current = video;
 
-    session.setVideoPublishPreferences(videoPreferences);
+    video.setVideoPublishPreferences(videoPreferences);
 
     // Apply any current audio preferences immediately
-    session.setAudioProcessingPreferences({
+    voice.setAudioPreferences({
       enhancedNoiseSuppressionEnabled:
         audioPreferences.enhancedNoiseSuppressionEnabled,
       echoCancellationEnabled: audioPreferences.echoCancellationEnabled,
@@ -349,6 +370,7 @@ export function useLivekitSession(
       masterVolume: audioPreferences.masterVolume,
       microphoneVolume: audioPreferences.microphoneVolume,
       voiceLevellingEnabled: audioPreferences.voiceLevellingEnabled,
+      engine: audioPreferences.engine,
     });
 
     // The expensive, room-independent half of the microphone chain: an
@@ -357,8 +379,8 @@ export function useLivekitSession(
     // resolved, which is the window where you can hear everyone and nobody can
     // hear you. Fire-and-forget: a failure falls back to the browser filters and
     // the publish path retries it anyway.
-    void session.warmUpMicrophoneChain();
-    void session.warmUpVideoEncoders();
+    void voice.warmUp();
+    void video.warmUpVideoEncoders();
 
     void (async () => {
       const context = await window.desktopApi?.getMediaDiagnosticsContext?.();
@@ -380,23 +402,25 @@ export function useLivekitSession(
     for (const [participantUserId, preference] of Object.entries(
       remoteParticipantAudioPreferencesRef.current,
     )) {
-      session.setRemoteParticipantAudioPreference(participantUserId, preference);
+      voice.setParticipantAudio(participantUserId, preference);
     }
 
     return () => {
+      voiceSwitchRef.current = null;
+      voiceSessionRef.current = null;
       liveKitSessionRef.current = null;
-      remoteStreamsRef.current = {};
-      activeSpeakersRef.current = [];
-      measuredSpeakingRef.current = [];
       useMediaStatsStore.getState().setSnapshot(EMPTY_MEDIA_STATS);
+      useVoiceStatsStore.getState().setStats(EMPTY_VOICE_STATS);
       useScreenWatchersStore.getState().setWatchers({});
       usePausedTracksStore.getState().reset();
       useSpeakingStore.getState().setSpeakingUserIds([]);
       useConnectionQualityStore.getState().reset();
-      void session.disconnect();
+      stopEngineDiagnostics?.();
+      void voiceSwitch.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    currentUserId,
     setStatus,
     shouldEmitReconnectStatus,
     activeLobbyRef,
@@ -416,8 +440,8 @@ export function useLivekitSession(
 
   // Sync preferences without recreating the session
   useEffect(() => {
-    if (liveKitSessionRef.current) {
-      liveKitSessionRef.current.setAudioProcessingPreferences({
+    if (voiceSessionRef.current) {
+      voiceSessionRef.current.setAudioPreferences({
         enhancedNoiseSuppressionEnabled:
           audioPreferences.enhancedNoiseSuppressionEnabled,
         echoCancellationEnabled: audioPreferences.echoCancellationEnabled,
@@ -428,6 +452,7 @@ export function useLivekitSession(
         masterVolume: audioPreferences.masterVolume,
         microphoneVolume: audioPreferences.microphoneVolume,
         voiceLevellingEnabled: audioPreferences.voiceLevellingEnabled,
+        engine: audioPreferences.engine,
       });
     }
   }, [
@@ -439,15 +464,21 @@ export function useLivekitSession(
     audioPreferences.masterVolume,
     audioPreferences.microphoneVolume,
     audioPreferences.voiceLevellingEnabled,
+    audioPreferences.engine,
   ]);
 
   return {
+    voiceSessionRef,
+    voiceSwitchRef,
+    adoptedVoiceRoom,
+    micSwitchedOff,
+    voiceMembers,
     liveKitSessionRef,
     remoteParticipantStreams,
     remoteParticipantAudioPreferences,
     setRemoteParticipantAudioPreferences,
     activeNoiseSuppressionMode,
     remoteParticipantAudioPreferencesRef,
-    liveKitConnectionState,
+    voiceConnectionState,
   };
 }

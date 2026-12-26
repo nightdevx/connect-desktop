@@ -1,19 +1,13 @@
 import { create } from "zustand";
+import type { VoiceConnectionQuality } from "../voice-session";
 
-export type ParticipantConnectionQuality =
-  | "excellent"
-  | "good"
-  | "poor"
-  | "lost"
-  | "unknown";
-
-export type ConnectionQualityMap = Record<string, ParticipantConnectionQuality>;
+export type ConnectionQualityMap = Record<string, VoiceConnectionQuality>;
 
 const EMPTY: ConnectionQualityMap = {};
 
 interface ConnectionQualityState {
   qualityByIdentity: ConnectionQualityMap;
-  setQuality: (identity: string, quality: ParticipantConnectionQuality) => void;
+  setQuality: (identity: string, quality: VoiceConnectionQuality) => void;
   removeParticipant: (identity: string) => void;
   reset: () => void;
 }
@@ -52,7 +46,7 @@ export const useConnectionQualityStore = create<ConnectionQualityState>(
 
 export const useConnectionQuality = (
   identity: string | null | undefined,
-): ParticipantConnectionQuality =>
+): VoiceConnectionQuality =>
   useConnectionQualityStore((state) =>
     identity ? (state.qualityByIdentity[identity] ?? "unknown") : "unknown",
   );

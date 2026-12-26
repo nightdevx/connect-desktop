@@ -1,0 +1,4 @@
+# Commit of the engine repository (the same one as native/ekran-engine) that a
+# release builds ses-engine.exe from: one 40-character SHA on its own line.
+# No SHA means the voice engine is not shipped; the release goes on without it.
+1c5ede9f1783fab404ba0ef1cdae025982abafb8

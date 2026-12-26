@@ -56,6 +56,8 @@ if (process.env.SENTRY_DSN && !isDev) {
 import { cleanupBeforeAppQuit, registerIpcHandlers } from "./ipc";
 import { streamHub } from "./ipc/context";
 import { scheduleCapabilityProbe, screenFeature } from "./ekran-engine/instance";
+import { startVoiceEngine } from "./ses-engine/instance";
+import { installPageSound } from "./ses-engine/page-sound";
 import { installPictureProtocol, registerPictureScheme } from "./picture-protocol";
 import {
   startFreeGamesPoller,
@@ -422,6 +424,7 @@ function createMainWindow(): BrowserWindow {
 
   win.once("ready-to-show", () => {
     scheduleCapabilityProbe();
+    startVoiceEngine(() => streamHub.refreshFeatures());
     if (startHiddenInTray) {
       startHiddenInTray = false;
       // maximize() would show it, so that waits for the first show.
@@ -551,6 +554,7 @@ if (hasSingleInstanceLock) {
     setClientOutdatedHandler(requireAppUpdate);
     registerIpcHandlers();
     registerStreamingIpcHandlers();
+    installPageSound();
     installGlobalHotkeys();
     // Runs for the whole session, not only while the page is open: a
     // giveaway that starts while the app sits in the tray is exactly the one

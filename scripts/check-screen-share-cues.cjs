@@ -134,20 +134,20 @@ const run = async () => {
   const { useWorkspaceAudioCues, __render, __reset } = await build();
   const played = globalThis.__cues.played;
   const room = (props) => () =>
-    useWorkspaceAudioCues({ liveKitConnectionState: "connected", currentUserId: "me", ...props });
+    useWorkspaceAudioCues({ voiceConnectionState: "connected", currentUserId: "me", ...props });
 
   // a room: the roster carries the engine share
   __reset();
   const streams = { me: media(), bob: media() };
-  __render(room({ activeLobbyId: "l1", lobbyMembers: [member("me"), member("bob")], remoteParticipantStreams: streams }));
-  __render(room({ activeLobbyId: "l1", lobbyMembers: [member("me"), member("bob", true)], remoteParticipantStreams: streams }));
+  __render(room({ activeLobbyId: "l1", lobbyMembers: [member("me"), member("bob")], voiceMembers: streams }));
+  __render(room({ activeLobbyId: "l1", lobbyMembers: [member("me"), member("bob", true)], voiceMembers: streams }));
   assert.deepEqual(played, ["playScreenEnabled"], "an engine share start played no cue");
-  __render(room({ activeLobbyId: "l1", lobbyMembers: [member("me"), member("bob")], remoteParticipantStreams: streams }));
+  __render(room({ activeLobbyId: "l1", lobbyMembers: [member("me"), member("bob")], voiceMembers: streams }));
   assert.deepEqual(played.splice(0), ["playScreenEnabled", "playScreenDisabled"], "an engine share stop played no cue");
 
   // a 1:1 call: the peer's ekran share attribute
   __reset();
-  const call = (streamsNow) => room({ activeLobbyId: "call_c1", lobbyMembers: [member("me"), member("bob")], remoteParticipantStreams: streamsNow });
+  const call = (streamsNow) => room({ activeLobbyId: "call_c1", lobbyMembers: [member("me"), member("bob")], voiceMembers: streamsNow });
   __render(call({ me: media(), bob: media() }));
   __render(call({ me: media(), bob: media({ ekranShareId: "s1" }) }));
   __render(call({ me: media(), bob: media() }));
@@ -156,7 +156,7 @@ const run = async () => {
   // the sharer hears a viewer leave their engine share
   __reset();
   const own = [member("me", true), member("bob"), member("carol")];
-  const props = { activeLobbyId: "l2", lobbyMembers: own, remoteParticipantStreams: { me: media(), bob: media(), carol: media() } };
+  const props = { activeLobbyId: "l2", lobbyMembers: own, voiceMembers: { me: media(), bob: media(), carol: media() } };
   globalThis.__cues.watchers = { me: ["bob", "carol"] };
   __render(room(props));
   globalThis.__cues.watchers = { me: ["bob"] };

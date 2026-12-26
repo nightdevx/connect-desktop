@@ -5,6 +5,7 @@ import { ClusterOutlined, LockOutlined, MessageOutlined, TeamOutlined, ToolOutli
 import adminService from "../services/admin-service";
 import type { AdminRuntimeSettings, AdminRuntimeSettingsPatch } from "@shared/auth-contracts";
 import { AdminPageHeader, AdminSection } from "./admin-primitives";
+import AdminVoiceEngine from "./admin-voice-engine";
 import { toast } from "@/services/toast";
 
 /**
@@ -282,6 +283,14 @@ export default function AdminSettings() {
           </div>
         </div>
       </AdminSection>
+
+      {settings.sesMotor && (
+        <AdminVoiceEngine
+          value={settings.sesMotor}
+          saving={saving}
+          onChange={(sesMotor) => void apply({ sesMotor })}
+        />
+      )}
 
       <AdminSection
         title="Oda limitleri"

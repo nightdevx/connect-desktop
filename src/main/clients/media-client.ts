@@ -2,7 +2,9 @@ import { gzipSync } from "node:zlib";
 import type { LiveKitTokenPayload } from "../../shared/desktop-api-types";
 import type { MediaDiagnosticsBatchWire } from "../../shared/media-diagnostics";
 import type { EkranTicket, EkranTicketRequest } from "../../shared/screen-engine-bridge";
-import type { BaseClient } from "./base-client";
+import type { VoiceRoomRef } from "../../shared/voice-engine-bridge";
+import { VOICE_FEATURE } from "../ses-engine/voice-engine";
+import { DesktopApiError, FEATURES_HEADER, getClientFeatures, type BaseClient } from "./base-client";
 
 export class MediaClient {
   public constructor(private readonly baseClient: BaseClient) {}
@@ -10,8 +12,9 @@ export class MediaClient {
   public async createLiveKitToken(
     accessToken: string,
     room?: string,
+    videoOnly?: boolean,
   ): Promise<LiveKitTokenPayload> {
-    const payload = room ? { room } : {};
+    const payload = { ...(room ? { room } : {}), ...(videoOnly ? { videoOnly } : {}) };
     return this.baseClient.request<LiveKitTokenPayload>("/media/livekit/token", {
       method: "POST",
       headers: {
@@ -19,6 +22,34 @@ export class MediaClient {
       },
       body: JSON.stringify(payload),
     });
+  }
+
+  /**
+   * How to enter a room's voice, whichever system carries it; the answer is not
+   * checked here. A backend that does not know the route has only LiveKit.
+   */
+  public async createMediaSession(
+    accessToken: string,
+    room: VoiceRoomRef | { kind: "test" },
+    withoutVoiceEngine: boolean,
+  ): Promise<unknown> {
+    const features = getClientFeatures().split(",");
+    try {
+      return await this.baseClient.request<unknown>("/media/session", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          [FEATURES_HEADER]: features.filter((name) => !withoutVoiceEngine || name !== VOICE_FEATURE).join(","),
+        },
+        body: JSON.stringify({ room }),
+      });
+    } catch (error) {
+      if (room.kind === "test" || !(error instanceof DesktopApiError) || error.statusCode !== 404) {
+        throw error;
+      }
+      const livekit = await this.createLiveKitToken(accessToken, room.kind === "call" ? `call_${room.id}` : room.id);
+      return { voiceProvider: "livekit", livekit };
+    }
   }
 
   /** A ticket for the screen server; 403 (ekran_disabled and others) means LiveKit. */

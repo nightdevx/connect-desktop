@@ -140,7 +140,9 @@ export class RoomEventManager {
     _previous: unknown,
     participant: Participant,
   ) => {
-    if (participant.identity !== this.room.localParticipant.identity) {
+    // Without LiveKit's voice the grant never holds a microphone, and says
+    // nothing about the one the room hears.
+    if (this.remoteMediaHandler.videoOnly || participant.identity !== this.room.localParticipant.identity) {
       return;
     }
 
@@ -212,6 +214,7 @@ export class RoomEventManager {
       source: pub.source,
       deafened: this.remoteMediaHandler.isDeafenedNow(),
       watchingScreen: this.isWatchingScreen(participant.identity),
+      videoOnly: this.remoteMediaHandler.videoOnly,
     });
 
     if (subscribe) {

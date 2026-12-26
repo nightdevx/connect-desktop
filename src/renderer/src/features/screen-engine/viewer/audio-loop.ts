@@ -1,3 +1,4 @@
+import { openDirectSound } from "@/services/page-sound";
 import { DEFAULT_LOOP_LATENCY_MS } from "./screen-audio";
 
 // The page's WebRTC loop for a share's sound (F0.11): decoded frames go into a
@@ -5,6 +6,9 @@ import { DEFAULT_LOOP_LATENCY_MS } from "./screen-audio";
 // of an <audio> element. Chromium's echo canceller takes WebRTC playout as its
 // reference, so a viewer's microphone does not send the share back; played any
 // other way it is not cancelled (−51.6 dB here, 0 dB otherwise).
+//
+// In a room of our voice engine the frames go to the engine instead, which
+// plays them itself and needs no loop; the loop waits, empty, for its end.
 
 declare class MediaStreamTrackGenerator extends MediaStreamTrack {
   constructor(init: { kind: "audio" });
@@ -40,6 +44,7 @@ export function openAudioLoop(): AudioLoop {
   const audio = new Audio();
   const sender = new RTCPeerConnection();
   const receiver = new RTCPeerConnection();
+  const direct = openDirectSound();
   let closed = false;
   let latency = DEFAULT_LOOP_LATENCY_MS;
   let last = { delay: 0, count: 0 };
@@ -96,9 +101,13 @@ export function openAudioLoop(): AudioLoop {
         data.close();
         return;
       }
+      if (direct.write(data)) {
+        data.close();
+        return;
+      }
       writer.write(data).catch(() => data.close());
     },
-    latencyMs: () => latency,
+    latencyMs: () => direct.latencyMs() ?? latency,
     setSinkId: (deviceId) => {
       if (audio.sinkId !== deviceId) {
         void audio.setSinkId(deviceId).catch(() => undefined);
@@ -106,6 +115,7 @@ export function openAudioLoop(): AudioLoop {
     },
     close: () => {
       closed = true;
+      direct.close();
       clearInterval(poll);
       void writer.close().catch(() => undefined);
       generator.stop();

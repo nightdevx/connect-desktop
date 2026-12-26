@@ -1,5 +1,6 @@
-export { LiveKitMediaSession } from "./stream-manager";
-export { EKRAN_SHARE_ATTRIBUTE, setCallAttribute } from "./call-attributes";
+export { LiveKitMediaSession, type LiveKitVideoSession } from "./stream-manager";
+export { EKRAN_SHARE_ATTRIBUTE, followCallAttributes, setCallAttribute } from "./call-attributes";
+export { CALL_E2EE_ATTRIBUTE, createCallKeys, type CallKeys } from "./call-keys";
 export {
   MediaStatsCollector,
   EMPTY_MEDIA_STATS,
@@ -28,3 +29,4 @@ export {
 } from "./screen-watchers";
 export * from "./types";
 export * from "./constants";
+export { HANDS_FREE_TEXT, SESSION_END_TEXT } from "./session-texts";

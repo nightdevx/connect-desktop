@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Self-check for how the desktop asks to leave a room
-// (src/main/clients/lobby-client.ts, leaveLobby).
+// (src/main/clients/lobby-client.ts, leaveLobby) and what it makes of the
+// answer (use-workspace-lobby-actions.ts, leaveActiveLobby).
 //
 // The server's body decoder refuses unknown fields. So anything the client adds
 // to a leave -- why it is leaving, that it means every room -- has to ride the
@@ -11,6 +12,8 @@
 //   BODY      only { lobbyId } or {} -- never the reason, never the flag.
 //   ALL       no lobbyId means every room, and says so with all=1.
 //   REASON    travels as ?reason=, and only when there is one.
+//   GONE      a deleted room is a room left: the voice ends and nothing is said.
+//             Any other refusal keeps the user in the room and says so.
 //
 //   node scripts/check-lobby-leave.cjs
 
@@ -20,6 +23,86 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
 const projectRoot = path.join(__dirname, "..");
+
+// What the hook imports, reduced to what leaving uses.
+const FAKES = {
+  react: "export const useState = (value) => [value, () => {}];",
+  "../../services": "export default { leaveLobby: async () => globalThis.leaveAnswer };",
+  "@/features/voice": "export const voiceConnectRequest = (trigger) => ({ trigger });",
+  "@/features/sound-effects": "export const soundEffectManager = new Proxy({}, { get: () => () => {} });",
+  "@/features/workspace/workspace-utils": "export const getApiErrorMessage = (error) => error.message;",
+  "@/features/guilds": "export const useGuildUi = {};",
+};
+
+const checkAnswers = async (build, outDir) => {
+  await build({
+    root: projectRoot,
+    logLevel: "error",
+    configFile: false,
+    publicDir: false,
+    plugins: [
+      {
+        name: "fakes",
+        enforce: "pre",
+        resolveId: (id) => (id in FAKES ? `\0fake:${id}` : null),
+        load: (id) => (id.startsWith("\0fake:") ? FAKES[id.slice(6)] : null),
+      },
+    ],
+    build: {
+      outDir,
+      emptyOutDir: false,
+      ssr: true,
+      lib: {
+        entry: path.join(
+          projectRoot,
+          "src/renderer/src/features/workspace/hooks/lobby/use-workspace-lobby-actions.ts",
+        ),
+        formats: ["es"],
+        fileName: () => "use-workspace-lobby-actions.mjs",
+      },
+    },
+  });
+  const { useWorkspaceLobbyActions } = await import(
+    pathToFileURL(path.join(outDir, "use-workspace-lobby-actions.mjs")).href
+  );
+
+  const leave = async (answer) => {
+    globalThis.leaveAnswer = answer;
+    const seen = { room: "oyun-odasi", said: [], voiceEnded: false };
+    await useWorkspaceLobbyActions({
+      activeLobbyId: "oyun-odasi",
+      setActiveLobbyId: (id) => {
+        seen.room = id;
+      },
+      setStatus: (message) => seen.said.push(message),
+      clearActiveLobbyReconnectTimer: () => {},
+      resetLocalMediaCapture: () => {},
+      activeLobbyReconnectAttemptRef: { current: 0 },
+      activeLobbyReconnectInFlightRef: { current: false },
+      activeLobbyPasswordRef: { current: null },
+      hasLiveSnapshotRef: { current: true },
+      lobbyTransitionRef: { current: { isLeaving: false, joiningLobbyId: null } },
+      voiceSessionRef: {
+        current: {
+          disconnect: async () => {
+            seen.voiceEnded = true;
+          },
+        },
+      },
+    }).leaveActiveLobby("kicked");
+    return seen;
+  };
+  const refused = (code) => ({ ok: false, error: { code, message: code } });
+  const left = { room: null, said: [], voiceEnded: true };
+
+  assert.deepEqual(await leave({ ok: true, data: {} }), left);
+  assert.deepEqual(await leave(refused("LOBBY_NOT_FOUND")), left, "a deleted room must be left like any other");
+  assert.deepEqual(await leave(refused("REQUEST_TIMEOUT")), {
+    room: "oyun-odasi",
+    said: ["Odadan ayrılınamadı: REQUEST_TIMEOUT"],
+    voiceEnded: false,
+  });
+};
 
 const main = async () => {
   const { build } = await import("vite");
@@ -101,8 +184,10 @@ const main = async () => {
     }
   }
 
+  await checkAnswers(build, outDir);
+
   fs.rmSync(outDir, { recursive: true, force: true });
-  console.log("lobby-leave self-check passed (body stays { lobbyId }, metadata in the query)");
+  console.log("lobby-leave self-check passed (body stays { lobbyId }, metadata in the query, a deleted room is left)");
 };
 
 main().catch((error) => {

@@ -252,6 +252,19 @@ export function registerAppHandlers(): void {
     }
   });
 
+  // Windows only: where a user allows the microphone for desktop apps.
+  handle("desktop:open-microphone-settings", async () => {
+    try {
+      if (process.platform !== "win32") {
+        return ok({ opened: false });
+      }
+      await shell.openExternal("ms-settings:privacy-microphone");
+      return ok({ opened: true });
+    } catch (error) {
+      return fail(error);
+    }
+  });
+
   handle("desktop:running-game", async () => {
     try {
       return ok({ name: await detectGame() });

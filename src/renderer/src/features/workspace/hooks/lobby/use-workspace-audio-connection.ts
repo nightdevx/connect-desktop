@@ -1,19 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  classifyIcePath,
-  downlinkVoiceJitterMs,
-  downlinkVoiceLossPct,
   INITIAL_HELD_READINGS,
-  poolPacketLossPct,
   stepHeldReadings,
   type HeldReadingsState,
   type IcePathKind,
-  type MediaIcePaths,
 } from "@shared/media-stats";
-import type {
-  LiveKitConnectionStatus,
-  MediaStatsSnapshot,
-} from "@/features/livekit";
+import type { VoiceConnectionState, VoiceStats } from "@/features/voice";
 
 export type AudioConnectionTone = "ok" | "warn" | "error" | "idle";
 
@@ -59,8 +51,8 @@ interface NavigatorConnectionLike {
 
 interface UseWorkspaceAudioConnectionParams {
   activeLobbyId: string | null;
-  liveKitConnectionState?: LiveKitConnectionStatus;
-  mediaStats: MediaStatsSnapshot;
+  voiceConnectionState?: VoiceConnectionState;
+  voiceStats: VoiceStats;
 }
 
 const PING_EMA_ALPHA = 0.35;
@@ -127,50 +119,6 @@ const createIdleAudioSnapshot = (): AudioConnectionSnapshot => {
   };
 };
 
-const PATH_SEVERITY: Record<IcePathKind, number> = {
-  udp: 0,
-  tcp: 1,
-  relay: 2,
-};
-
-// The publisher and subscriber connections are separate and can land on
-// different paths; the one that is worse is what the user hears.
-const worstTransportPath = (paths: MediaIcePaths): IcePathKind | null => {
-  let worst: IcePathKind | null = null;
-  for (const kind of [
-    classifyIcePath(paths.publisher),
-    classifyIcePath(paths.subscriber),
-  ]) {
-    if (kind && (worst === null || PATH_SEVERITY[kind] > PATH_SEVERITY[worst])) {
-      worst = kind;
-    }
-  }
-  return worst;
-};
-
-const windowsOf = (
-  tracks: { window: { packets: number; packetsLost: number } | null }[],
-): { packets: number; packetsLost: number }[] => {
-  const windows: { packets: number; packetsLost: number }[] = [];
-  for (const track of tracks) {
-    if (track.window) {
-      windows.push(track.window);
-    }
-  }
-  return windows;
-};
-
-const maxOrNull = (values: (number | null)[]): number | null => {
-  let best: number | null = null;
-  for (const value of values) {
-    if (value === null) {
-      continue;
-    }
-    best = best === null ? value : Math.max(best, value);
-  }
-  return best;
-};
-
 /**
  * Connection quality derived from real WebRTC stats.
  *
@@ -180,8 +128,8 @@ const maxOrNull = (values: (number | null)[]): number | null => {
  */
 export const useWorkspaceAudioConnection = ({
   activeLobbyId,
-  liveKitConnectionState,
-  mediaStats,
+  voiceConnectionState,
+  voiceStats,
 }: UseWorkspaceAudioConnectionParams): AudioConnectionSnapshot => {
   const [audioConnection, setAudioConnection] =
     useState<AudioConnectionSnapshot>(createIdleAudioSnapshot);
@@ -206,12 +154,7 @@ export const useWorkspaceAudioConnection = ({
       return;
     }
 
-    // Voice quality is what the badge is about: a struggling 1440p screen share
-    // is expected to shed bitrate and must not paint the call as broken.
-    const audioOut = mediaStats.outbound.filter((entry) => entry.kind === "audio");
-    const audioIn = mediaStats.inbound.filter((entry) => entry.kind === "audio");
-
-    const rttMs = mediaStats.rttMs;
+    const { rttMs, packetLossPct, jitterMs, transportPath } = voiceStats;
     if (rttMs !== null) {
       successfulSamplesRef.current += 1;
       smoothedPingRef.current =
@@ -219,28 +162,14 @@ export const useWorkspaceAudioConnection = ({
           ? rttMs
           : smoothedPingRef.current * (1 - PING_EMA_ALPHA) +
             rttMs * PING_EMA_ALPHA;
-    } else if (mediaStats.at > 0) {
+    } else if (voiceStats.at > 0) {
       failedSamplesRef.current += 1;
     }
 
     const effectivePingMs = smoothedPingRef.current;
-    // The worse of this machine's two directions. Uplink is pooled over what it
-    // sends. Download is not pooled over every inbound track: the SFU forwards
-    // a speaker's own uplink loss as a gap, so one remote on bad Wi-Fi painted
-    // everyone else's card. downlinkVoiceLossPct says why the lowest voice is
-    // this machine's share.
-    const packetLossPct = maxOrNull([
-      poolPacketLossPct(windowsOf(audioOut)),
-      downlinkVoiceLossPct(audioIn),
-    ]);
-    // Not the worst inbound track: that counted muted microphones, whose
-    // jitter freezes at whatever their last packet left, screen-share audio,
-    // and any one remote's bad uplink. downlinkVoiceJitterMs says why.
-    const jitterMs = downlinkVoiceJitterMs(mediaStats.inbound);
-
     // Judged on the raw round trip, not the smoothed one shown: the smoothing
     // is for a steady number on screen, and it drags a spike out.
-    const step = stepHeldReadings(previousReadingsRef.current, mediaStats.at, {
+    const step = stepHeldReadings(previousReadingsRef.current, voiceStats.at, {
       rttMs,
       packetLossPct,
       jitterMs,
@@ -277,7 +206,6 @@ export const useWorkspaceAudioConnection = ({
     // Not an error on its own — the call works — but not the path the server
     // is built for, and the numbers above can look fine right up to the first
     // lost packet, which on TCP stalls everything queued behind it.
-    const transportPath = worstTransportPath(mediaStats.icePaths);
     if (transportPath && transportPath !== "udp" && tone === "ok") {
       tone = "warn";
       reason = "path";
@@ -289,18 +217,18 @@ export const useWorkspaceAudioConnection = ({
 
     // Transport state wins over the numbers: stats go stale the moment the
     // peer connection drops, and stale-but-good numbers must not read as green.
-    if (liveKitConnectionState === "closed") {
+    if (voiceConnectionState === "closed") {
       // Ended deliberately by the server, so nothing is retrying behind this.
       tone = "error";
       reason = "disconnected";
       statusText = "Ses bağlantısı sonlandırıldı";
-    } else if (liveKitConnectionState === "disconnected") {
+    } else if (voiceConnectionState === "disconnected") {
       tone = "error";
       reason = "disconnected";
       statusText = `Ses bağlantısı yok${pingDisplay}`;
     } else if (
-      liveKitConnectionState === "reconnecting" ||
-      liveKitConnectionState === "connecting"
+      voiceConnectionState === "reconnecting" ||
+      voiceConnectionState === "connecting"
     ) {
       if (tone !== "error") {
         tone = "warn";
@@ -321,10 +249,10 @@ export const useWorkspaceAudioConnection = ({
       successfulSamples: successfulSamplesRef.current,
       failedSamples: failedSamplesRef.current,
       lastMeasuredAt:
-        mediaStats.at > 0 ? new Date(mediaStats.at).toISOString() : null,
+        voiceStats.at > 0 ? new Date(voiceStats.at).toISOString() : null,
       ...getNetworkSnapshot(),
     });
-  }, [activeLobbyId, liveKitConnectionState, mediaStats]);
+  }, [activeLobbyId, voiceConnectionState, voiceStats]);
 
   return audioConnection;
 };

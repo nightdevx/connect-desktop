@@ -36,7 +36,7 @@ const projectRoot = path.join(__dirname, "..");
 // function reads; the label is only here to make a failure legible.
 const mediaState = (label, isLocal = false) => ({
   label,
-  participant: { isLocal },
+  isLocal,
   isSpeaking: false,
 });
 

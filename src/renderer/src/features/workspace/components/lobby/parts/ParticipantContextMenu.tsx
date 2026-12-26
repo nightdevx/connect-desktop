@@ -1,4 +1,4 @@
-import type { RemoteParticipantAudioPreference } from "@/features/livekit";
+import type { VoiceParticipantAudio } from "@/features/voice";
 import { OdakMenu } from "@/ui/odak-menu";
 import { isRemoteParticipantMuted } from "../../../hooks/media/use-remote-participant-audio";
 import type { MoveTarget } from "./member-move";
@@ -11,7 +11,7 @@ interface ParticipantContextMenuProps {
   userId: string;
   name: string;
   avatarUrl?: string | null;
-  preference: RemoteParticipantAudioPreference;
+  preference: VoiceParticipantAudio;
   isScreenSharing: boolean;
   onClose: () => void;
   onMute: (muted: boolean) => void;
