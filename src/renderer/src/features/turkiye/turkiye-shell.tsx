@@ -368,7 +368,8 @@ export function TurkiyeShell({
       const faces = root?.querySelector<HTMLElement>(".tth-pick-row");
       cover(
         panel ? -panel.getBoundingClientRect().right - AIR : 0,
-        root && faces ? root.clientHeight - faces.offsetTop : 0,
+        // Not its rect, it is still sliding in; its offset does not count its own zoom.
+        root && faces ? root.clientHeight - faces.offsetTop * faces.currentCSSZoom : 0,
       );
     };
     makeRoom();
