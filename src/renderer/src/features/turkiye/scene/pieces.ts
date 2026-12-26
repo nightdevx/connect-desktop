@@ -213,15 +213,20 @@ export class PawnsView {
     return this.lively || this.playing(["win"]);
   }
 
+  /** On the board to be seen: in the game, or out of it and flying about. */
+  private seen(view: PawnView): boolean {
+    return !view.out || this.glide?.view === view;
+  }
+
   private playing(clips: FigureClip[]): boolean {
-    return !this.still && this.pawns.some(({ figure, clip, out }) => figure !== null && !out && clips.includes(clip));
+    return !this.still && this.pawns.some((view) => view.figure !== null && this.seen(view) && clips.includes(view.clip));
   }
 
   public update(seconds: number): void {
     this.glideOn(seconds);
-    for (const { figure, out, rate } of this.pawns) {
-      if (!out) {
-        figure?.update(seconds * rate);
+    for (const view of this.pawns) {
+      if (this.seen(view)) {
+        view.figure?.update(seconds * view.rate);
       }
     }
   }
@@ -358,7 +363,7 @@ export class PawnsView {
   public arrange(): void {
     this.pawns.forEach((view, seat) => {
       // Whoever went bankrupt may still fly about, and is seen for as long as it does.
-      view.group.visible = !view.out || this.glide?.view === view;
+      view.group.visible = this.seen(view);
       if (this.glide?.view === view) {
         // It comes home by itself.
         return;

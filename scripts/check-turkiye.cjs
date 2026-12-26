@@ -1204,6 +1204,36 @@ const main = async () => {
       const allowed = /content="[^"]*connect-src ([^;"]*)/.exec(page)[1].split(" ");
       assert.ok(pictured.length === 0 || allowed.includes("blob:"), `connect-src must allow blob: or these figures are white: ${pictured.join(", ")}`);
     }
+    // --- a bankrupt figure that flies freely still beats its wings ------------------
+    {
+      const { PawnsView } = await bundle("src/renderer/src/features/turkiye/scene/pieces.ts");
+      const { MeshBasicMaterial, Object3D } = await import("three");
+      const moved = TURKIYE_PAWNS.map(() => 0);
+      const figures = TURKIYE_PAWNS.map((_, pawn) => ({
+        object: new Object3D(),
+        play: () => new Promise(() => undefined),
+        update: (seconds) => {
+          moved[pawn] += seconds;
+        },
+        still: () => undefined,
+        wings: { takeoff: 1, beat: 1, land: 1 },
+        dispose: () => undefined,
+      }));
+      const pawns = new PawnsView({ paint: new MeshBasicMaterial(), anisotropy: 1 }, false, () => 0);
+      pawns.adopt(figures);
+      pawns.fill([0, 1]);
+      pawns.set(0, 5, true, false);
+      pawns.soar(0);
+      pawns.update(0.1);
+      assert.ok(moved[0] > 0, "a bankrupt figure in free flight stands stiff");
+      assert.equal(pawns.lively, true, "a bankrupt figure in free flight is not drawn every frame");
+      // Bankrupt and on the ground: gone, and nothing to move.
+      pawns.set(1, 5, true, false);
+      const before = moved[1];
+      pawns.update(0.1);
+      assert.equal(moved[1], before, "a bankrupt figure on the ground is still animated");
+      assert.ok(before > 0, "a figure in the game stands stiff");
+    }
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
