@@ -1147,42 +1147,6 @@
     flex: none;
     overflow: visible;
   }
-
-  /* Over the other player's hand there is still less: the whole rent instead of
-     the picture. A mortgaged place keeps it, its sign hangs there. */
-  .tth-hud[data-trade] .ttk-deed:not([data-mortgaged]) > .ttk-scene,
-  .tth-hud[data-trade] .ttk-rent small {
-    display: none;
-  }
-
-  .tth-hud[data-trade] .ttk-deed:not([data-mortgaged]) > .ttk-owner {
-    overflow: hidden;
-  }
-
-  .tth-hud[data-trade] .ttk-deed:not([data-mortgaged]) > .ttk-owner > .tth-pawn {
-    margin-bottom: -12px;
-  }
-
-  .tth-hud[data-trade] .ttk-rent {
-    display: grid;
-    grid: repeat(3, 19px) / auto-flow minmax(0, 1fr);
-  }
-
-  .tth-hud[data-trade] .ttk-rent[data-kind="transport"] {
-    grid-template-rows: repeat(2, 28px);
-  }
-
-  .tth-hud[data-trade] .ttk-rent > div {
-    height: auto;
-  }
-
-  .tth-hud[data-trade] .ttk-rent > [data-now] dd {
-    font-size: 17px;
-  }
-
-  .tth-hud[data-trade] .ttk-acts .tth-button {
-    min-height: 36px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -11,6 +11,9 @@ const RULES = TURKIYE_RULES;
 
 /** Shares of a card's height that show when another lies over it, and pixels between piles. */
 const PILE = { loose: 0.42, tight: 0.36, gap: 14, gapTight: 10, smallest: 0.75, shared: 3, rackGap: 16, rackSmallest: 0.6 };
+/** Where the piles have a place of their own no card has to cover another, and one
+ *  stays this many pixels wide: it is there to be read and pressed. */
+const SPREAD = { most: 1.08, least: 44 };
 
 export const money = (amount: number): string => `₺${amount.toLocaleString("tr-TR")}`;
 
@@ -91,11 +94,12 @@ function fitPlaces(
   piles: readonly number[],
   card: { w: number; h: number },
   room: { w: number; h: number },
+  most: number,
 ): { step: number; gap: number; scale: number } {
   // Nothing measured yet.
   if (card.w === 0 || room.w === 0) return { step: 0, gap: PILE.gap, scale: 1 };
   const covered = Math.max(...piles) - 1;
-  const [loose, tight] = [card.h * PILE.loose, card.h * PILE.tight];
+  const [loose, tight] = [card.h * most, card.h * PILE.tight];
   const across = (gap: number): number => piles.length * card.w + (piles.length - 1) * gap;
   const scale = Math.max(
     PILE.smallest,
@@ -113,16 +117,22 @@ function fitPlaces(
 
 /** My own places in their corner: piles side by side as long as they fit, and
  *  after that a rack, the heads alone with one region under the other. Only what
- *  the smallest rack has no room for scrolls sideways. */
+ *  the smallest rack has no room for scrolls sideways. `spread`: they have a
+ *  place of their own. */
 export function layPlaces(
   groups: ReturnType<typeof placesOf>,
   card: { w: number; h: number },
   room: { w: number; h: number },
+  spread = false,
 ): { piles: typeof groups; rack: boolean; step: number; gap: number; scale: number } {
   const piles = pilesOf(groups, card.w, room.w);
-  const fit = fitPlaces(piles.map(({ tiles }) => tiles.length), card, room);
+  const fit = fitPlaces(piles.map(({ tiles }) => tiles.length), card, room, spread ? SPREAD.most : PILE.loose);
   const across = (columns: number, gap: number): number => columns * card.w + (columns - 1) * gap;
-  if (card.w === 0 || across(piles.length, fit.gap) * fit.scale <= room.w + 0.5) return { piles, rack: false, ...fit };
+  const covered = Math.max(0, ...piles.map(({ tiles }) => tiles.length - 1));
+  const fits =
+    across(piles.length, fit.gap) * fit.scale <= room.w + 0.5 &&
+    (card.h + covered * fit.step) * fit.scale <= room.h + 0.5;
+  if (card.w === 0 || fits) return { piles, rack: false, ...fit };
 
   const head = card.h * PILE.tight;
   const columns = (tall: number): number => {
@@ -134,9 +144,13 @@ export function layPlaces(
     }
     return count;
   };
+  const smallest = spread ? Math.max(PILE.rackSmallest, SPREAD.least / card.w) : PILE.rackSmallest;
   let scale = 1;
-  while (scale > PILE.rackSmallest && across(columns(room.h / scale), PILE.gap) > room.w / scale) scale -= 0.02;
-  return { piles: groups, rack: true, step: head, gap: PILE.gap, scale: Math.max(scale, PILE.rackSmallest) };
+  while (scale > smallest && across(columns(room.h / scale), PILE.gap) > room.w / scale) scale -= 0.02;
+  // The tallest one is never cut.
+  const tallest = Math.max(...groups.map(({ tiles }) => tiles.length)) * head;
+  scale = Math.min(Math.max(scale, smallest), room.h / tallest);
+  return { piles: groups, rack: true, step: head, gap: PILE.gap, scale };
 }
 
 /** Where a piece has come to last, as far as the board is shown. A board that

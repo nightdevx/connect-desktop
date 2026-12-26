@@ -10,8 +10,8 @@ import { ActionDock } from "./action-dock";
 import { Auction } from "./auction";
 import { CardReveal } from "./card-reveal";
 import { EventFeed } from "./event-feed";
-import { arrivalOf, nameOf } from "./helpers";
-import { SeatBadge } from "./icons";
+import { arrivalOf } from "./helpers";
+import { Icon } from "./icons";
 import { MyPlaces } from "./my-places";
 import { Places } from "./places";
 import { PlayerBar } from "./player-bar";
@@ -22,6 +22,9 @@ import { TradeButton } from "./trade-button";
 const AIR = 10;
 /** Where the lowest tag under the player bar ends, with some air. */
 const BAR = 104;
+/** The same where the view buttons lie in a row under it, and how high the line over
+ *  the card stands that says what has just happened. */
+const SPLIT = { bar: 128, line: 26 };
 
 interface Props extends TurkiyeHudProps {
   /** How many pixels the panels take from the board: on the right, at the bottom and at the top. */
@@ -47,10 +50,12 @@ export function TurkiyeHud(props: Props) {
   // To whoever trades, what somebody owns lies in their own corner.
   if (trade && openSeat !== null) setOpenSeat(null);
 
-  /** The place under the pointer, in a hand or in the trays: found on the map. */
+  /** The place under the pointer, among somebody's places or in the deal: found on
+   *  the map. Without one it is the place whose card is open, then the whole deal. */
   const [looked, setLooked] = useState<number | null>(null);
   if (!trade && looked !== null) setLooked(null);
-  const outlined = trade ? (looked !== null ? [looked] : [...trade.draft.give, ...trade.draft.want]).join() : "";
+  const eyed = looked ?? selectedTile;
+  const outlined = trade ? (eyed !== null ? [eyed] : [...trade.draft.give, ...trade.draft.want]).join() : "";
   useEffect(() => {
     highlight(outlined ? outlined.split(",").map(Number) : []);
   }, [outlined, highlight]);
@@ -99,7 +104,7 @@ export function TurkiyeHud(props: Props) {
     onDeck(draws ? () => draw() : null);
     return () => onDeck(null);
   }, [draws, onDeck]);
-  /** From a hand into the trays: its card opens beside them. */
+  /** From somebody's places into the deal; its card opens under the map. */
   const pickTile = (tile: number) => {
     selectTile(tile);
     const part = trade?.part(tile);
@@ -128,7 +133,7 @@ export function TurkiyeHud(props: Props) {
   const tileProps = { table, board, mySeat, settled, busy, act };
   let side = null;
   let shown: number | null = null;
-  if (rules) {
+  if (rules && !trade) {
     // Nothing: the rules lie there.
   } else if (selectedTile !== null) {
     shown = selectedTile;
@@ -163,6 +168,9 @@ export function TurkiyeHud(props: Props) {
     );
   }
 
+  // Whoever trades has the board on the left, a card under it, and the trade on
+  // the right.
+  const split = trade !== null;
   const win = useGameWindow();
   const hud = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
@@ -173,12 +181,13 @@ export function TurkiyeHud(props: Props) {
     if (!hud.current || !column.current || !foot.current) return;
     // The HUD is zoomed in big windows, the canvas is not.
     const room = hud.current.getBoundingClientRect();
+    const zoom = room.width / hud.current.clientWidth;
     cover(
       room.right - column.current.getBoundingClientRect().left + AIR,
-      room.bottom - foot.current.getBoundingClientRect().top + AIR,
-      (BAR * room.width) / hud.current.clientWidth,
+      room.bottom - foot.current.getBoundingClientRect().top + AIR + (split ? SPLIT.line * zoom : 0),
+      (split ? SPLIT.bar : BAR) * zoom,
     );
-  }, [cover]);
+  }, [cover, split]);
   useEffect(() => {
     measure();
     win.addEventListener("resize", measure);
@@ -188,40 +197,31 @@ export function TurkiyeHud(props: Props) {
     };
   }, [win, measure, cover, trading]);
 
-  /** What a player can put into the trade, in their own corner. */
-  const hand = (seat: number, side: "left" | "right") => (
-    <div className="ttr-hand" data-side={side}>
-      <p title={table.players[seat]?.username}>
-        <SeatBadge seat={seat} size={22} />
-        <b>
-          {side === "right" ? (
-            nameOf(table, mySeat, seat)
-          ) : (
-            // The narrowest window has room for the first word only.
-            <>
-              Sen<span>in yerlerin</span>
-            </>
-          )}
-        </b>
-      </p>
-      <MyPlaces
-        key={seat}
-        {...{ table, board, mySeat, settled, seat, shown }}
-        badge={(tile) => {
-          const part = trade?.part(tile);
-          return part === "add" && trade?.deal ? undefined : (part ?? undefined);
-        }}
-        onOpen={pickTile}
-        onLook={setLooked}
-      />
-    </div>
+  /** What a player can put into the trade. */
+  const hand = (seat: number) => (
+    <MyPlaces
+      key={seat}
+      {...{ table, board, mySeat, settled, seat, shown }}
+      badge={(tile) => {
+        const part = trade?.part(tile);
+        return part === "add" && trade?.deal ? undefined : (part ?? undefined);
+      }}
+      spread
+      onOpen={pickTile}
+      onLook={setLooked}
+    />
+  );
+  const feed = (
+    <EventFeed table={table} events={board.events} mySeat={mySeat} brief={rules || trading}>
+      <TradeButton {...props} />
+    </EventFeed>
   );
 
   return (
     <div
       ref={hud}
       className="tth-hud"
-      data-trade={trade ? "" : undefined}
+      data-trade={split ? "" : undefined}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || (selectedTile === null && openSeat === null)) return;
         event.stopPropagation();
@@ -244,9 +244,13 @@ export function TurkiyeHud(props: Props) {
         )}
         {trade ? (
           <>
-            {hand(mySeat, "left")}
-            <TradeTable {...props} settled={settled} trade={trade} onOpen={openTile} onLook={setLooked} />
-            {trade.partner >= 0 && hand(trade.partner, "right")}
+            {side ?? (
+              <p className="ttr-empty">
+                <Icon name="card" size={26} />
+                Bir yere tıkla, kartı burada açılsın
+              </p>
+            )}
+            {feed}
           </>
         ) : trading ? (
           <TradeWatch {...props} />
@@ -264,10 +268,14 @@ export function TurkiyeHud(props: Props) {
         )}
       </div>
       <div ref={column} className="tth-column">
-        {side}
-        <EventFeed table={table} events={board.events} mySeat={mySeat} brief={rules || trading}>
-          <TradeButton {...props} />
-        </EventFeed>
+        {trade ? (
+          <TradeTable {...props} settled={settled} trade={trade} hand={hand} onOpen={openTile} onLook={setLooked} />
+        ) : (
+          <>
+            {side}
+            {feed}
+          </>
+        )}
       </div>
       {reveal && (
         <CardReveal

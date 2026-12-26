@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 
 import { turkiyeMove } from "@shared/turkiye";
 import type { TurkiyePanelProps } from "../contract";
@@ -24,7 +24,7 @@ import type { Trade } from "./use-trade";
 const MONEY_STEP = 50;
 /** The long idle limit is no hurry: the clock shows for the last minute only. */
 const HURRY = 60;
-/** The buttons between the trays change with what lies there. Each waits until that
+/** The buttons under the deal change with what lies there. Each waits until that
  *  could be seen: a second click, or one already on its way, meant something else. */
 const SEEN_MS = 700;
 
@@ -47,6 +47,8 @@ function useRound({ table, board, deadline }: Pick<TurkiyePanelProps, "table" | 
 
 interface Props extends TurkiyePanelProps {
   trade: Trade;
+  /** The places of a player, to pick from. */
+  hand: (seat: number) => ReactNode;
   onOpen: (tile: number) => void;
   onLook: (tile: number | null) => void;
 }
@@ -94,13 +96,16 @@ function Cash({ label, amount, most, onSet }: { label: string; amount: number; m
   );
 }
 
-/** The trade round in the place of the dock: what one gives on the left, what the
- *  other gives on the right, and the one decision between them. */
+/** The trade round, the right half of the screen. A sheet for each of the two: what
+ *  they give on top, and under it the places it is picked from. Below both the one
+ *  decision, and what there is to do. */
 export function TradeTable(props: Props) {
-  const { table, board, mySeat, settled, busy, act, trade, onOpen, onLook } = props;
+  const { table, board, mySeat, settled, busy, act, trade, hand, onOpen, onLook } = props;
   const { others, partner, deal, draft } = trade;
-  // An answered offer takes its buttons along, and the keyboard with them.
-  const box = useAdoptFocus<HTMLElement>(`${partner}:${deal?.id ?? 0}`, IDLE_FOCUS);
+  // An answered offer takes its buttons along, a place that leaves the deal its own,
+  // and the keyboard with them.
+  const laid = draft.give.length + draft.want.length;
+  const box = useAdoptFocus<HTMLElement>(`${partner}:${deal?.id ?? 0}:${laid}`, IDLE_FOCUS);
   const locked = busy || !settled;
   const name = (seat: number): string => nameOf(table, mySeat, seat);
   const lookOf = usePawnOf();
@@ -128,7 +133,7 @@ export function TradeTable(props: Props) {
   };
 
   const whole = partner < 0 ? [] : completions(board, { from: mySeat, to: partner, give: draft.give, want: draft.want });
-  const tray = (side: Side) => {
+  const sheet = (side: Side) => {
     const giver = side === "give" ? mySeat : partner;
     const taker = side === "give" ? partner : mySeat;
     const tiles = draft[side];
@@ -136,25 +141,22 @@ export function TradeTable(props: Props) {
     const { color } = lookOf(giver);
     const [who, does] = side === "give" ? ["Sen", "verirsin"] : [name(partner), "verir"];
     const title = `${who} ${does}`;
-    const regions = whole
-      .filter(({ seat }) => seat === taker)
-      .map(({ region }) => regionName(region))
-      .join(", ");
-    // The regions first: only a long name may be cut.
-    const note = !regions
-      ? ""
-      : taker === mySeat
-        ? `${regions} ${board.seats[mySeat]!.team ? "takımında" : "sende"} tamam`
-        : `${regions} tamam: ${name(taker)}`;
+    const regions = whole.filter(({ seat }) => seat === taker).map(({ region }) => regionName(region));
+    // What they are first: only a long name may be cut.
+    const says = (what: string) =>
+      taker === mySeat
+        ? `${what} ${board.seats[mySeat]!.team ? "takımında" : "sende"} tamam`
+        : `${what} tamam: ${name(taker)}`;
+    const note = regions.length === 0 ? "" : says(regions.length > 1 ? `${regions.length} bölge` : regions[0]!);
     const sum = sumOf(board, tiles, cash);
-    const hint = !board.tiles.some((place, tile) => place.owner === giver && !houseLocked(board, tile))
-      ? "Takas edilecek yeri yok"
-      : side === "give"
-        ? "Vereceğin yere soldan tıkla"
-        : "İstediğin yere sağdan tıkla";
+    const bare = !board.tiles.some((place, tile) => place.owner === giver && !houseLocked(board, tile));
+    const [hint, places] =
+      side === "give"
+        ? [bare ? "Takas edecek yerin yok" : "Vereceğin yere aşağıdan tıkla", deal ? "Yerlerin" : "Verebileceğin yerler"]
+        : [bare ? "Takas edecek yeri yok" : "İstediğin yere aşağıdan tıkla", deal ? "Yerleri" : "İsteyebileceğin yerler"];
     return (
       <section
-        className="ttr-tray"
+        className="ttr-sheet"
         data-side={side}
         style={{ "--tt-seat": color, "--on": inkOn(color) } as CSSProperties}
         aria-label={title}
@@ -199,18 +201,30 @@ export function TradeTable(props: Props) {
             />
           )}
         </div>
-        <p className="ttr-note" data-good={taker === mySeat || undefined} title={note || undefined}>
+        <p className="ttr-note" data-good={taker === mySeat || undefined} title={note ? says(regions.join(", ")) : undefined}>
           {note}
         </p>
+        <h4>{places}</h4>
+        {hand(giver)}
       </section>
     );
   };
 
-  const middle = () => {
+  /** What there is to do, and the buttons for it. */
+  const decision = () => {
     if (incoming) {
       const possible = offerStillPossible(board, deal);
       return (
         <>
+          <p role="status">
+            {possible ? (
+              <>
+                <b>{name(partner)}</b> sana bu takası öneriyor
+              </>
+            ) : (
+              "Bu takas artık yapılamıyor"
+            )}
+          </p>
           <Button
             tone="main"
             className="ttr-go"
@@ -235,10 +249,7 @@ export function TradeTable(props: Props) {
     if (deal) {
       return (
         <>
-          <p role="status">
-            <b>Gönderildi</b>
-            Yanıt bekleniyor
-          </p>
+          <p role="status">Teklifin gönderildi, yanıt bekleniyor</p>
           <Button
             off={locked || unseen}
             onPress={() => {
@@ -251,24 +262,23 @@ export function TradeTable(props: Props) {
         </>
       );
     }
-    const empty = draft.give.length + draft.want.length === 0;
-    const returned = trade.returned(partner);
-    // What became of the last offer stands where it was made.
-    const outcome = returned ? "Takas olmadı" : empty && haveTraded(board, mySeat, partner) ? "Takas yapıldı" : "";
+    const empty = laid === 0;
+    const { under } = trade;
+    // What became of the last offer comes first.
+    const text = trade.returned(partner)
+      ? "Takas olmadı. İstersen değiştirip yeniden gönder."
+      : under
+        ? under.from === mySeat
+          ? "Teklifini değiştiriyorsun"
+          : "Karşı teklifini hazırlıyorsun"
+        : !empty
+          ? "Hazırsan teklifi gönder"
+          : haveTraded(board, mySeat, partner)
+            ? "Takas yapıldı"
+            : "Takas edilecek yerleri seç";
     return (
       <>
-        {outcome ? (
-          <p role="status">
-            <b>{outcome}</b>
-            {returned && !trade.under && "İstersen değiştir"}
-          </p>
-        ) : (
-          !trade.under && (
-            <span className="ttr-swap">
-              <Icon name="swap" size={26} />
-            </span>
-          )
-        )}
+        <p role="status">{text}</p>
         <Button
           tone="main"
           className="ttr-go"
@@ -278,12 +288,10 @@ export function TradeTable(props: Props) {
         >
           Teklifi gönder
         </Button>
-        {trade.under ? (
+        {under && (
           <Button tone="quiet" off={unseen} onPress={trade.putAside}>
-            {trade.under.from === mySeat ? "Gönderdiğine dön" : "Gelen teklifi gör"}
+            {under.from === mySeat ? "Gönderdiğine dön" : "Gelen teklifi gör"}
           </Button>
-        ) : (
-          !returned && <small>{empty && "En az bir yer seç"}</small>
         )}
       </>
     );
@@ -330,7 +338,7 @@ export function TradeTable(props: Props) {
           {...press(locked, () => act(turkiyeMove.ready(!ready)))}
         >
           <i>{ready && <Icon name="check" size={14} />}</i>
-          Takasım bitti
+          <span>Takasım bitti</span>
           <b>{done}</b>
         </button>
       </header>
@@ -340,10 +348,13 @@ export function TradeTable(props: Props) {
       {partner < 0 ? (
         <p className="ttr-nobody">Şu an takas yapılabilecek kimse yok.</p>
       ) : (
-        <div className="ttr-mat" data-deal={incoming ? "in" : deal ? "sent" : undefined} key={partner}>
-          {tray("give")}
-          <div className="ttr-mid">{middle()}</div>
-          {tray("want")}
+        <div className="ttr-mat" key={partner}>
+          {sheet("give")}
+          <span className="ttr-swap">
+            <Icon name="swap" size={24} />
+          </span>
+          {sheet("want")}
+          <div className="ttr-mid">{decision()}</div>
         </div>
       )}
     </section>

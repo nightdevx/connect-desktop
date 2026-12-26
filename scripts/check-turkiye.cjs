@@ -403,21 +403,31 @@ const main = async () => {
     {
       const held = board([]);
       const priced = TURKIYE_RULES.tiles.filter(({ price }) => price > 0);
-      // The corner in windows of 1024, 1280 and 1624 pixels.
-      for (const [card, room] of [
+      // The corner in windows of 1024, 1280 and 1624 pixels; in a trade the half
+      // sheet in windows of 1024, 1280 and 1584 pixels, and of 720 by 480, where
+      // the piles are too tall and only their heads show. Cards stay large enough
+      // to read there, so many of them scroll sideways.
+      for (const [card, room, spread = false] of [
         [{ w: 52, h: 68 }, { w: 253, h: 132 }],
         [{ w: 64, h: 84 }, { w: 381, h: 132 }],
         [{ w: 64, h: 84 }, { w: 508, h: 132 }],
+        [{ w: 64, h: 84 }, { w: 204, h: 144 }, true],
+        [{ w: 76, h: 100 }, { w: 265, h: 235 }, true],
+        [{ w: 88, h: 116 }, { w: 338, h: 404 }, true],
+        [{ w: 52, h: 68 }, { w: 159, h: 68 }, true],
       ]) {
         for (let count = 1; count <= priced.length; count += 1) {
           priced.forEach(({ id }, index) => (held.tiles[id] = { owner: index < count ? 0 : -1, level: 0, mortgaged: false }));
           const groups = placesOf(held, 0);
-          const { piles, rack, step, gap, scale } = layPlaces(groups, card, room);
+          const { piles, rack, step, gap, scale } = layPlaces(groups, card, room, spread);
           assert.equal(piles.flatMap(({ tiles }) => tiles).length, count, "a place is missing");
           if (piles.length < groups.length) {
             assert.ok((piles.length + 1) * (card.w + 10) - 10 > room.w, `${count} places share more piles than they must`);
           }
           assert.ok(scale >= 0.64 && gap >= 10 && step >= 0.35 * card.h, "too small to read");
+          // Four in one pile, all of transport, are the one exception.
+          const four = groups.some(({ tiles }) => tiles.length > 3);
+          assert.ok(!spread || scale * card.w > (four ? 35 : 43.9), `${count} places are ${scale * card.w} wide each in a trade`);
           // Laid out as the style sheet does it, a column of a rack fills up first.
           const columns = [];
           for (const { tiles } of piles) {
@@ -429,7 +439,7 @@ const main = async () => {
           const tall = Math.max(...columns.map((column) => column.tall)) * scale;
           const wide = (columns.length * card.w + (columns.length - 1) * gap) * scale;
           assert.ok(tall <= room.h + 0.01, `${count} places are ${tall} tall`);
-          assert.ok(wide <= room.w + 0.5, `${count} places are ${wide} wide, the corner ${room.w}`);
+          assert.ok(wide <= room.w + 0.5 || (spread && rack && scale * card.w < 46), `${count} places are ${wide} wide, the corner ${room.w}`);
         }
       }
     }
