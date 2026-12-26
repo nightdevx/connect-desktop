@@ -32,6 +32,7 @@ import { ViewButtons, type TurkiyeLook } from "./menu/view-buttons";
 import { createPlayback, type Playback } from "./playback";
 import { press } from "./press";
 import { TurkiyeResult } from "./result/turkiye-result";
+import { createSoarSender, type SoarFlight } from "./soar-sender";
 import { useTurkiyeSounds } from "./sounds";
 import { useTurkiyeTable } from "./use-turkiye-table";
 import { isMyTurkiyeTurn, multiplayerService, useGameActivityByUser } from "@/features/minigames";
@@ -243,6 +244,7 @@ export function TurkiyeShell({
   const [quality, setQuality] = useState(readQuality);
   const [reducedMotion] = useState(() => win.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const sceneRef = useRef<TurkiyeScene | null>(null);
+  const soarOut = useRef<(flight: SoarFlight) => void>(() => undefined);
   const sounds = useTurkiyeSounds();
   const { play: playSound } = sounds;
   /** Only the viewer is told whose turn it is. */
@@ -287,6 +289,7 @@ export function TurkiyeShell({
           },
           onCue: (cue, seat) => onCue(cue, seat),
           onLost: setSceneFailed,
+          onSoar: (flight) => soarOut.current(flight),
         });
         sceneRef.current = made;
         setScene(made);
@@ -576,6 +579,36 @@ export function TurkiyeShell({
   useEffect(() => {
     onScene((current) => current.crown(champion));
   }, [scene, champion, onScene]);
+  // The table hears of the flight, and what the others fly is shown here.
+  useEffect(() => {
+    if (!tableId) return;
+    soarOut.current = createSoarSender((flight) => multiplayerService.soar({ tableId, ...flight }));
+    const unsubscribe = multiplayerService.onLobbyStreamEvent((event) => {
+      if (event.type !== "minigame-soar" || event.tableId !== tableId || event.seat === mySeat) return;
+      onScene((current) => current.lead(event.seat, event.on, event.x, event.z));
+    });
+    return () => {
+      soarOut.current = () => undefined;
+      unsubscribe();
+    };
+  }, [tableId, mySeat, onScene]);
+  // While the others play, the player of a figure with wings may fly it about: F
+  // takes it up and brings it home, and it follows the pointer while that is pressed.
+  const idle = running && mySeat >= 0 && table?.turn !== mySeat;
+  useEffect(() => {
+    if (!idle) {
+      if (mySeat >= 0) onScene((current) => current.soar(mySeat, false));
+      return;
+    }
+    const onKey = (event: KeyboardEvent): void => {
+      const { target } = event;
+      const typing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+      if (event.code !== "KeyF" || event.repeat || typing || event.ctrlKey || event.metaKey || event.altKey) return;
+      onScene((current) => current.soar(mySeat));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [scene, idle, mySeat, onScene]);
   // Whose turn it is belongs to the story too: the next player must not light up
   // while the last one's piece is still on its way.
   const turn = settled ? undefined : board?.events.filter((event) => event.kind === "turn").at(-1)?.seat;

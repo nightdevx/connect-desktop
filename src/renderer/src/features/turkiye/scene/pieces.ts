@@ -12,6 +12,7 @@ import {
   type Object3D,
   PlaneGeometry,
   Quaternion,
+  type Ray,
   Vector3,
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -20,7 +21,7 @@ import { type Shared, canvasTexture } from "./board";
 import { PAWN_BASE, character } from "./characters";
 import type { Figure, FigureClip } from "./figures/types";
 import { Kit } from "./kit";
-import { TILE_COUNT, TILE_TOP, WALKING, lineSlot, passing, pawnSlot, route } from "./layout";
+import { CELL, INNER_D, INNER_W, TILE_COUNT, TILE_TOP, WALKING, lineSlot, passing, pawnSlot, route } from "./layout";
 import { DIE_SIZE, coin, die, dieUp } from "./models";
 import { clamp, easeInOut, easeOut, lerp, pop, steady } from "./motion";
 import { PALETTE } from "./palette";
@@ -44,9 +45,58 @@ interface PawnView {
   stuck: boolean;
 }
 
+/** One figure flies freely, steered by its player, while its stand keeps its tile. */
+interface Glide {
+  seat: number;
+  view: PawnView;
+  wings: Wings;
+  /** up: it takes off. air: it flies. down: it lands. */
+  stage: "up" | "air" | "down";
+  /** Seconds into the stage. */
+  clock: number;
+  /** It goes home to land, not where it is sent. */
+  back: boolean;
+  /** This screen steers it. Not: another player's screen says where it goes. */
+  own: boolean;
+  to: Vector3 | null;
+  heading: number;
+  speed: number;
+  lean: number;
+  /** From 0 on its stand to 1 at its height. */
+  air: number;
+}
+
 /** Short legs cannot keep up with the pace along the board: the clip runs this
     much faster than drawn, more would be a blur, and the base slides the rest. */
 const WALK_RATE = 2.3;
+
+type Wings = NonNullable<Figure["wings"]>;
+/** A figure with wings walks to a tile this near and flies to any further one. */
+const ON_FOOT = 3;
+/** How much faster than drawn it takes off, lands and at most beats its wings.
+ *  The takeoff ends in a slow levelling out: faster, and it snaps flat. */
+const [UP_RATE, DOWN_RATE, BEAT_RATE] = [1.6, 2, 1.6];
+/** The part of the takeoff after which the feet are off the ground, and of the
+ *  landing after which they are down again: it only gets on in between. */
+const [LEAVES, LANDS] = [36 / 58, 15 / 36];
+/** By air a corner is cut round over this much of the way before and after it. */
+const ROUND = 1.2;
+/** Radians it leans into a turn for each radian per second it turns, and at
+ *  most: any further and a wing tip meets the board. */
+const [BANK, LEAN] = [0.085, 0.3];
+/** A free flight: board units a second at most, how high over its tile, how fast
+ *  it comes about, and how it leans: up there no wing tip meets the board. */
+const [SOAR_SPEED, SOAR_HEIGHT, SOAR_TURN] = [7, 1.1, 5];
+/** This near to where it is sent it begins to hang in the air. */
+const SOAR_NEAR = 1.4;
+const [SOAR_BANK, SOAR_LEAN] = [0.15, 0.55];
+/** The pointer leads it by its back, this high over the tiles. */
+const SOAR_EYE = SOAR_HEIGHT + 0.9;
+/** It stays over the board and a little way around it. */
+const [SOAR_X, SOAR_Z] = [INNER_W / 2 + 2.5 * CELL, INNER_D / 2 + 2.5 * CELL];
+/** A flight: the takeoff, the landing and a stretch between that grows with the way. */
+const flyTime = (steps: number, wings: Wings): number =>
+  (wings.takeoff / UP_RATE + wings.land / DOWN_RATE) * 1000 + 60 + steps * 110;
 
 function shadowed(part: Object3D): void {
   part.castShadow = true;
@@ -68,6 +118,10 @@ export class PawnsView {
   /** Both in the order of TURKIYE_PAWNS; the simple ones until the figures are here. */
   private readonly simple: Mesh[];
   private figures: Figure[] = [];
+  private glide: Glide | null = null;
+  /** Hears what the flier this screen steers does, for the other screens:
+   *  up or down, and where it heads (null: it hangs where it is). */
+  public tell: ((on: boolean, to: Vector3 | null) => void) | null = null;
 
   /** `still`: figures change pose, but do not move (reduced motion). `ground`: how
    *  much higher than the bare tile they stand on one. */
@@ -151,7 +205,7 @@ export class PawnsView {
   /** Somebody does something short: worth every frame. What goes on for minutes,
    *  such as standing in traffic or the winner's dance, is not. */
   public get lively(): boolean {
-    return this.playing(["walk", "wave", "throw", "cheer", "sad", "fly", "lose"]);
+    return this.playing(["walk", "wave", "throw", "cheer", "sad", "fly", "lose", "takeoff", "land"]);
   }
 
   /** Somebody moves enough for the shadow to show it. */
@@ -164,6 +218,7 @@ export class PawnsView {
   }
 
   public update(seconds: number): void {
+    this.glideOn(seconds);
     for (const { figure, out, rate } of this.pawns) {
       if (!out) {
         figure?.update(seconds * rate);
@@ -174,7 +229,8 @@ export class PawnsView {
   /** Plays a clip once and goes back to standing; a dance goes on for good. */
   public act(seat: number, clip: FigureClip): void {
     const view = this.pawns[seat];
-    if (view !== undefined && !view.out) {
+    // Whoever flies freely has no hands free.
+    if (view !== undefined && !view.out && this.glide?.view !== view) {
       this.show(view, clip);
     }
   }
@@ -183,6 +239,7 @@ export class PawnsView {
   public crown(winner: number): void {
     this.pawns.forEach((view, seat) => {
       if (seat === winner ? view.clip !== "win" : view.clip === "win") {
+        this.settle(view, true);
         this.show(view, seat === winner ? "win" : this.rest(view));
       }
     });
@@ -192,6 +249,7 @@ export class PawnsView {
     const view = this.pawns[seat];
     if (view !== undefined && view.stuck !== stuck) {
       view.stuck = stuck;
+      this.settle(view, true);
       this.show(view, this.rest(view));
     }
   }
@@ -235,6 +293,7 @@ export class PawnsView {
     this.simple.forEach(({ geometry }) => geometry.dispose());
     this.figures.forEach((figure) => figure.dispose());
     this.figures = [];
+    this.glide = null;
   }
 
   public setMover(seat: number): void {
@@ -243,6 +302,11 @@ export class PawnsView {
       this.pawns.forEach((view) => this.show(view, this.rest(view)));
     }
     this.mover = seat;
+    // Its turn: the one another screen flies comes home, whatever that screen said last.
+    if (this.glide?.seat === seat && !this.glide.own) {
+      this.glide.back = true;
+      this.glide.to = null;
+    }
     this.arrange();
   }
 
@@ -293,7 +357,12 @@ export class PawnsView {
   /** Everybody to their own place on their tile, at once, facing the players. */
   public arrange(): void {
     this.pawns.forEach((view, seat) => {
-      view.group.visible = !view.out;
+      // Whoever went bankrupt may still fly about, and is seen for as long as it does.
+      view.group.visible = !view.out || this.glide?.view === view;
+      if (this.glide?.view === view) {
+        // It comes home by itself.
+        return;
+      }
       const { at, scale } = this.slot(seat);
       view.group.position.copy(at);
       view.group.scale.setScalar(scale);
@@ -309,28 +378,36 @@ export class PawnsView {
     // Nobody has the turn before the start.
     this.ring.visible = view !== undefined && !view.out && this.line === null;
     if (view !== undefined) {
-      this.ring.position.set(view.group.position.x, TILE_TOP + view.body.position.y, view.group.position.z);
+      // The turn of a free flier begins on its tile, wherever it is on its way home.
+      const flies = this.glide?.view === view;
+      const at = flies ? this.slot(this.mover).at : view.group.position;
+      this.ring.position.set(at.x, TILE_TOP + (flies ? this.ground(view.tile) : view.body.position.y), at.z);
       this.ring.scale.setScalar(view.group.scale.x);
     }
   }
 
-  /** Walks over every tile between; `step(t)` drives the whole walk. */
-  public walk(seat: number, from: number, tile: number): { steps: number; step: (t: number) => void } {
+  /** Walks over every tile between, or flies over them where the figure has wings
+   *  and the way is long; `step(t)` drives the whole of it, in `time` milliseconds. */
+  public walk(seat: number, from: number, tile: number): { steps: number; time: number; step: (t: number) => void } {
     const view = this.pawns[seat];
     const steps = (tile - from + TILE_COUNT) % TILE_COUNT;
     if (view === undefined || steps === 0) {
-      return { steps: 0, step: () => undefined };
+      return { steps: 0, time: 0, step: () => undefined };
     }
+    // Still figures only change pose: a flight would be three of them in a row.
+    const wings = this.still || steps <= ON_FOOT ? undefined : view.figure?.wings;
+    const time = wings === undefined ? walkTime(steps) : flyTime(steps, wings);
+    this.settle(view);
     view.tile = tile;
     const last = this.slot(seat);
     const start = view.group.position.clone();
     const between = Array.from({ length: steps - 1 }, (_, i) => (from + 1 + i) % TILE_COUNT);
     const at = ({ x, z }: { x: number; z: number }): Vector3 => new Vector3(x, TILE_TOP, z);
     const go = view.figure !== null
-      ? this.stroll(view, route(from, tile, start, last.at).map(at), [from, from, ...between, tile, tile].map(this.ground), last.scale, walkTime(steps))
+      ? this.stroll(view, route(from, tile, start, last.at).map(at), [from, from, ...between, tile, tile].map(this.ground), last.scale, time, wings)
       // Short hops on a long way: they hurry instead of bouncing wildly.
       : this.hops(view, [start, ...between.map((id) => at(passing(id))), last.at], clamp(2.4 / steps, 0.1, 0.34), last.scale);
-    return { steps, step: this.together(go, seat) };
+    return { steps, time, step: this.together(go, seat) };
   }
 
   /** Those who stay close ranks or make room while `go` moves somebody. */
@@ -338,7 +415,7 @@ export class PawnsView {
     const others = this.pawns.flatMap((view, index) => {
       const to = this.slot(index);
       const { position, scale } = view.group;
-      return index === seat || view.out || position.distanceTo(to.at) < 0.01
+      return index === seat || view.out || this.glide?.view === view || position.distanceTo(to.at) < 0.01
         ? []
         : [{ view, to, from: position.clone(), size: scale.x }];
     });
@@ -352,28 +429,67 @@ export class PawnsView {
     };
   }
 
-  /** On foot, at an even pace, turning into every corner; `grounds` is how high
-   *  the way lies at each stop, `time` how long it takes in milliseconds. */
-  private stroll(view: PawnView, stops: Vector3[], grounds: number[], scale: number, time: number): (t: number) => void {
+  /** The clips of a flight, one after the other: says how far along the way it is
+   *  at `t`, and how much in the air, both from 0 to 1. */
+  private aloft(view: PawnView, wings: Wings, time: number): (t: number) => { along: number; air: number } {
+    const seconds = time / 1000;
+    const [up, down] = [wings.takeoff / UP_RATE / seconds, wings.land / DOWN_RATE / seconds];
+    const between = (1 - up - down) * seconds;
+    // Whole beats: the landing takes over where the wings are as a beat begins.
+    const beats = Math.max(1, Math.round((between * BEAT_RATE) / wings.beat));
+    const [off, on] = [up * LEAVES, 1 - down * (1 - LANDS)];
+    this.show(view, "takeoff");
+    view.rate = UP_RATE;
+    return (t) => {
+      if (view.clip === "takeoff" && t >= up) {
+        this.show(view, "fly");
+        view.rate = (beats * wings.beat) / between;
+      } else if (view.clip === "fly" && t >= 1 - down) {
+        this.show(view, "land");
+        view.rate = DOWN_RATE;
+      }
+      const part = clamp((t - off) / (on - off), 0, 1);
+      return { along: easeInOut(part), air: easeInOut(clamp(part * 4, 0, 1)) * easeInOut(clamp((1 - part) * 4, 0, 1)) };
+    };
+  }
+
+  /** On foot, at an even pace, turning into every corner, or with `wings` by air
+   *  along the same way, round the corners and leaning into them; `grounds` is
+   *  how high the way lies at each stop, `time` how long it takes in milliseconds. */
+  private stroll(view: PawnView, stops: Vector3[], grounds: number[], scale: number, time: number, wings?: Wings): (t: number) => void {
     const ends = [0];
     for (let i = 1; i < stops.length; i += 1) {
       ends.push(ends[i - 1] + stops[i].distanceTo(stops[i - 1]));
     }
     const length = ends[ends.length - 1];
     const headings = stops.slice(1).map((to, i) => Math.atan2(to.x - stops[i].x, to.z - stops[i].z));
-    this.show(view, "walk");
-    view.rate = WALK_RATE;
+    const air = wings === undefined ? null : this.aloft(view, wings, time);
+    if (air === null) {
+      this.show(view, "walk");
+      view.rate = WALK_RATE;
+    }
     let heading = view.body.rotation.y;
     const size = view.group.scale.x;
     let before = 0;
+    let lean = 0;
+    /** The place this far along the way, corners and all. */
+    const place = (far: number): Vector3 => {
+      let leg = 0;
+      while (leg < headings.length - 1 && far > ends[leg + 1]) {
+        leg += 1;
+      }
+      return new Vector3().lerpVectors(stops[leg], stops[leg + 1], clamp((far - ends[leg]) / Math.max(0.001, ends[leg + 1] - ends[leg]), 0, 1));
+    };
     return (t) => {
       if (t === 1) {
+        view.figure?.lean?.(0);
         this.show(view, this.rest(view));
         this.arrange();
         return;
       }
+      const flown = air?.(t);
       // Sets off and stops softly, even in between.
-      const along = length * (t < 0.1 ? t * t * 5 : t > 0.9 ? 0.9 - (1 - t) ** 2 * 5 + 0.05 : t - 0.05) / 0.9;
+      const along = length * (flown?.along ?? (t < 0.1 ? t * t * 5 : t > 0.9 ? 0.9 - (1 - t) ** 2 * 5 + 0.05 : t - 0.05) / 0.9);
       let leg = 0;
       while (leg < headings.length - 1 && along > ends[leg + 1]) {
         leg += 1;
@@ -383,12 +499,188 @@ export class PawnsView {
       view.body.position.y = lerp(grounds[leg], grounds[leg + 1], part);
       const underway = clamp(Math.min(along, length - along) * 2.5, 0, 1);
       view.group.scale.setScalar(lerp(t < 0.5 ? size : scale, WALKING, underway));
-      const aim = t > 0.93 ? 0 : headings[leg];
-      heading = turned(heading, aim, clamp((t - before) * time * 0.012, 0, 1));
+      let aim = headings[leg];
+      if (flown !== undefined) {
+        // The middle of the stretch around it: that cuts a corner round. It faces the way that stretch runs.
+        const reach = Math.min(ROUND, along, length - along);
+        view.group.position.set(0, 0, 0);
+        for (let i = -4; i <= 4; i += 1) {
+          view.group.position.addScaledVector(place(along + (reach * i) / 4), 1 / 9);
+        }
+        const [from, to] = [place(along - Math.max(reach, 0.02)), place(along + Math.max(reach, 0.02))];
+        aim = Math.atan2(to.x - from.x, to.z - from.z);
+      }
+      const old = heading;
+      heading = turned(heading, t > 0.93 ? 0 : aim, clamp((t - before) * time * 0.012, 0, 1));
+      if (flown !== undefined) {
+        // Into the turn, softly, and only once it is off the ground.
+        const seconds = Math.max(0.001, ((t - before) * time) / 1000);
+        const wanted = clamp((-BANK * (heading - old)) / seconds, -LEAN, LEAN) * flown.air;
+        lean = lerp(lean, wanted, clamp(seconds * 8, 0, 1));
+        view.figure?.lean?.(lean);
+      }
       before = t;
       view.body.rotation.set(0, heading, 0);
       this.placeRing();
     };
+  }
+
+  /** The figure at `seat` takes off and flies where `chase` sends it, its stand
+   *  keeping its tile, or comes home and lands: the other of what it does now,
+   *  unless `on` says which. Only one with wings that stands idle, one at a time;
+   *  one that went bankrupt may too, and is gone again once it is down.
+   *  `own`: this screen steers it, and `tell` hears of it. */
+  public soar(seat: number, on = !this.soaring, own = true): void {
+    const { glide } = this;
+    if (glide !== null) {
+      // A landing is not turned round.
+      if (glide.seat === seat && glide.own === own && glide.stage !== "down") {
+        glide.back = !on;
+        glide.to = null;
+        if (own) {
+          this.tell?.(on, null);
+        }
+      }
+      return;
+    }
+    const view = this.pawns[seat];
+    const wings = view?.figure?.wings;
+    if (!on || view === undefined || wings === undefined || this.still || (!view.out && view.clip !== "idle")) {
+      return;
+    }
+    view.group.visible = true;
+    this.glide = {
+      seat, view, wings, stage: "up", clock: 0, back: false, own, to: null, heading: view.body.rotation.y, speed: 0, lean: 0, air: 0,
+    };
+    this.show(view, "takeoff");
+    view.rate = UP_RATE;
+    if (own) {
+      this.tell?.(true, null);
+    }
+  }
+
+  /** Another screen flies the figure at `seat`: up and to `x`,`z` (none: it hangs
+   *  where it is), or home and down. Nobody here steers it, and the one whose
+   *  turn it is stays down. */
+  public lead(seat: number, on: boolean, x?: number, z?: number): void {
+    this.soar(seat, on && seat !== this.mover, false);
+    const { glide } = this;
+    if (glide === null || glide.own || glide.seat !== seat || glide.back || glide.stage === "down") {
+      return;
+    }
+    glide.to = x === undefined || z === undefined
+      ? null
+      : new Vector3(clamp(x, -SOAR_X, SOAR_X), TILE_TOP, clamp(z, -SOAR_Z, SOAR_Z));
+  }
+
+  /** One flies freely and goes where this screen sends it. */
+  public get soaring(): boolean {
+    return this.glide !== null && this.glide.own && !this.glide.back && this.glide.stage !== "down";
+  }
+
+  /** Sends the free flier to where `ray` meets its height; null: it stays where it is. */
+  public chase(ray: Ray | null): void {
+    const { glide } = this;
+    if (glide === null || !this.soaring) {
+      return;
+    }
+    const reach = ray === null ? 0 : (TILE_TOP + SOAR_EYE - ray.origin.y) / ray.direction.y;
+    glide.to = ray === null || !(reach > 0) ? null : ray.at(reach, new Vector3());
+    glide.to?.set(clamp(glide.to.x, -SOAR_X, SOAR_X), TILE_TOP, clamp(glide.to.z, -SOAR_Z, SOAR_Z));
+    this.tell?.(true, glide.to);
+  }
+
+  /** Ends a free flight at once, for the game itself moves that figure now;
+   *  `home`: and puts it on its tile. */
+  private settle(view: PawnView, home = false): void {
+    if (this.glide?.view !== view) {
+      return;
+    }
+    const { own, back } = this.glide;
+    this.glide = null;
+    view.figure?.lean?.(0);
+    view.figure?.leave?.(null);
+    // Cut short before it was called home: the other screens have not heard.
+    if (own && !back) {
+      this.tell?.(false, null);
+    }
+    if (home) {
+      this.arrange();
+    }
+  }
+
+  /** Moves the free flier on: towards where it is sent, slower the nearer it is,
+   *  facing the way it goes and leaning into its turns; home, down and onto its
+   *  stand when it is called back. */
+  private glideOn(seconds: number): void {
+    const { glide } = this;
+    if (glide === null) {
+      return;
+    }
+    const { view, wings } = glide;
+    const home = this.slot(glide.seat);
+    const ground = this.ground(view.tile);
+    const at = view.group.position;
+    glide.clock += seconds;
+    let [far, turn, high] = [0, 0, 0];
+    if (glide.stage === "down") {
+      const part = clamp(glide.clock / (wings.land / DOWN_RATE), 0, 1);
+      if (part === 1) {
+        this.settle(view);
+        this.show(view, this.rest(view));
+        this.arrange();
+        return;
+      }
+      at.lerp(home.at, clamp(seconds * 10, 0, 1));
+      // To the front once the feet are down.
+      glide.heading = turned(glide.heading, this.line ?? 0, part < LANDS ? 0 : clamp(seconds * 6, 0, 1));
+    } else {
+      if (glide.stage === "up" && glide.clock >= wings.takeoff / UP_RATE) {
+        glide.stage = "air";
+        this.show(view, "fly");
+      }
+      const off = glide.stage === "air" || glide.clock >= (wings.takeoff / UP_RATE) * LEAVES;
+      const to = glide.back ? home.at : glide.to;
+      let ahead = 0;
+      if (off && to !== null) {
+        const [x, z] = [to.x - at.x, to.z - at.z];
+        far = Math.hypot(x, z);
+        // Close by it drifts the last of the way as it hangs there: coming about
+        // for every step would throw it from side to side.
+        const near = clamp(1 - far / SOAR_NEAR, 0, 1);
+        const old = glide.heading;
+        glide.heading = turned(old, Math.atan2(x, z), clamp(seconds * SOAR_TURN * (1 - near) ** 2, 0, 1));
+        turn = (glide.heading - old) / Math.max(0.001, seconds);
+        // It comes about before it gets on: what lies behind it is not flown away from.
+        ahead = Math.max(0.3, Math.cos(Math.atan2(x, z) - glide.heading)) * (1 - near);
+        const drift = near * clamp(seconds * 3, 0, 1);
+        at.x += x * drift;
+        at.z += z * drift;
+      }
+      // It brakes harder than it gets going, or it would shoot past.
+      const wanted = Math.min(SOAR_SPEED, far * 3) * ahead;
+      glide.speed = lerp(glide.speed, wanted, clamp(seconds * (wanted < glide.speed ? 12 : 4), 0, 1));
+      at.x += Math.sin(glide.heading) * glide.speed * seconds;
+      at.z += Math.cos(glide.heading) * glide.speed * seconds;
+      high = !off ? 0 : glide.back ? clamp(far / 2, 0, 1) : 1;
+      if (glide.stage === "air") {
+        view.rate = lerp(1.1, BEAT_RATE, glide.speed / SOAR_SPEED);
+        if (glide.back && far < 0.1 && glide.air < 0.06) {
+          glide.stage = "down";
+          glide.clock = 0;
+          this.show(view, "land");
+          view.rate = DOWN_RATE;
+        }
+      }
+    }
+    glide.air = lerp(glide.air, high, clamp(seconds * 3, 0, 1));
+    glide.lean = lerp(glide.lean, clamp(-SOAR_BANK * turn, -SOAR_LEAN, SOAR_LEAN) * glide.air, clamp(seconds * 8, 0, 1));
+    view.group.scale.setScalar(home.scale);
+    view.body.position.y = ground + SOAR_HEIGHT * glide.air;
+    view.body.rotation.set(0, glide.heading, 0);
+    view.figure?.lean?.(glide.lean);
+    // Out of the game it holds no tile: its stand flies with it.
+    view.figure?.leave?.(view.out ? null : home.at.clone().setY(TILE_TOP + ground));
   }
 
   /** Straight there, in one high arc. */
@@ -397,6 +689,7 @@ export class PawnsView {
     if (view === undefined) {
       return () => undefined;
     }
+    this.settle(view);
     view.tile = tile;
     const last = this.slot(seat);
     if (view.figure !== null) {
@@ -443,6 +736,7 @@ export class PawnsView {
     if (view === undefined) {
       return () => undefined;
     }
+    this.settle(view);
     const { x } = view.group.scale;
     return (t) => {
       view.group.scale.setScalar(Math.max(0.001, x * (1 - easeInOut(t))));

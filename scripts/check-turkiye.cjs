@@ -1006,6 +1006,43 @@ const main = async () => {
       assert.equal(sitsElsewhere(at("chess", { winner: 0 })), false, "a finished game holds nobody back");
       assert.equal(sitsElsewhere(at("chess", { draw: true })), false, "nor does a drawn one");
     }
+    // --- a free flight, told to the table ----------------------------------------
+    {
+      const { createSoarSender } = await bundle("src/renderer/src/features/turkiye/soar-sender.ts");
+      const sent = [];
+      let open = 0;
+      let most = 0;
+      const send = createSoarSender(async (flight) => {
+        sent.push(flight);
+        most = Math.max(most, (open += 1));
+        await tick(5);
+        open -= 1;
+      }, 20);
+
+      for (let x = 0; x < 20; x += 1) send({ on: true, x, z: 0 });
+      assert.deepEqual(sent, [{ on: true, x: 0, z: 0 }], "the first goes at once, the rest wait");
+      await tick(80);
+      assert.deepEqual(sent.at(-1), { on: true, x: 19, z: 0 }, "what it ends on is what the table hears");
+      assert.equal(sent.length, 2, "what changed meanwhile is not sent one by one");
+
+      send({ on: true, x: 19, z: 0 });
+      await tick(40);
+      assert.equal(sent.length, 2, "the same again is not news");
+
+      send({ on: false });
+      await tick(40);
+      assert.deepEqual(sent.at(-1), { on: false }, "coming down is told");
+      assert.equal(most, 1, "one request at a time");
+
+      // A server that refuses must not stop the next one from going out.
+      const tried = [];
+      const failing = createSoarSender((flight) => (tried.push(flight), Promise.reject(new Error("429"))), 5);
+      failing({ on: true });
+      await tick(30);
+      failing({ on: false });
+      await tick(30);
+      assert.equal(tried.length, 2, "a refused flight does not block the next");
+    }
     // --- the window of its own ---------------------------------------------------
     {
       const { isGameWindowRequest } = await bundle("src/main/window-state.ts");
@@ -1068,7 +1105,11 @@ const main = async () => {
           board: { state: () => ({ owner: -1, level: 0, mortgaged: false }), set: () => [] },
           pawns: {
             animated: true, setMover: still, act: still, hold: still, position: () => null, leave: () => still, leap: () => still,
-            walk: (seat, from, tile) => ({ steps: (tile - from + 36) % 36, step: still }),
+            // The walk says how long it takes, since a figure with wings flies the long ones: here, as on foot.
+            walk: (seat, from, tile) => {
+              const steps = (tile - from + 36) % 36;
+              return { steps, time: Math.min(3000, Math.max(700, 380 + steps * 270)), step: still };
+            },
           },
           dice: { center: null, throw: () => still, glow: still, hop: () => still },
           doubles: { show: () => still },
@@ -1167,7 +1208,7 @@ const main = async () => {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 
-  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, sold squares, line-up, locked view, glances, character screen, picture quality, table list, other games, own window, sounds, figure pictures)");
+  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, sold squares, line-up, locked view, glances, character screen, picture quality, table list, other games, own window, sounds, figure pictures, free flight)");
 };
 
 main().catch((error) => {

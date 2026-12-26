@@ -66,6 +66,7 @@ import type { GuildAction, GuildCalls } from "./guild-contracts";
 import type {
   MinigameLeaderboard,
   MinigameScoreMap,
+  MinigameSoar,
   MinigameTable,
   MinigameTableOverview,
   MultiplayerGameId,
@@ -406,6 +407,9 @@ export type LobbyStreamEvent =
       table: MinigameTable | null;
       at?: string;
     }
+  // A figure's free flight at a game table. Lossy: a dropped one is superseded
+  // by the next.
+  | ({ type: "minigame-soar" } & MinigameSoar)
   | {
       type: "music-state";
       lobbyId: string;
@@ -878,6 +882,13 @@ export interface DesktopApi {
     cell?: number;
     move?: string;
   }) => Promise<DesktopResult<{ table: MinigameTable | null }>>;
+  // A figure's free flight: `on` = airborne, `x`/`z` = where it flies toward.
+  soarMinigame: (payload: {
+    tableId: string;
+    on: boolean;
+    x?: number;
+    z?: number;
+  }) => Promise<DesktopResult<{ ok: boolean }>>;
   // Every solo game this account holds a record at. Read once when the page
   // opens; a submission answers with the new value, so nothing polls.
   listMinigameScores: (payload?: { guildId?: string }) => Promise<DesktopResult<{ scores: MinigameScoreMap }>>;

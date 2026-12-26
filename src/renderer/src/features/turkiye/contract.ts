@@ -46,6 +46,10 @@ export interface TurkiyeSceneOptions {
   onCue: (cue: TurkiyeCue, seat: number) => void;
   /** True when the graphics card has not given the picture back for a while. */
   onLost: (lost: boolean) => void;
+  /** What the figure this screen flies with `soar` does, for the other screens:
+   *  up or down, and the point it heads for (none: it hangs where it is). Called
+   *  on every change, many times a second while the pointer moves. */
+  onSoar?: (flight: { on: boolean; x?: number; z?: number }) => void;
 }
 
 /** The scene knows nothing of React, the socket or the rules. */
@@ -71,6 +75,14 @@ export interface TurkiyeScene {
   crown(seat: number): void;
   /** Outlines tiles, for the trade table and the property list. */
   highlight(tiles: number[]): void;
+  /** The figure at `seat`, if it has wings, takes off and from then on follows the
+   *  pointer while that is pressed on the board, its stand keeping its tile, or
+   *  comes home and lands: the other of what it does now, unless `on` says which.
+   *  The other screens hear of it through `onSoar`. */
+  soar(seat: number, on?: boolean): void;
+  /** Shows what another screen's `onSoar` said of the figure at `seat`. That
+   *  figure is not steered from here, and stays down while it is its turn. */
+  lead(seat: number, on: boolean, x?: number, z?: number): void;
   setQuality(quality: SceneQuality): void;
   /** Stops drawing while false (window hidden, another section on screen). */
   setActive(active: boolean): void;

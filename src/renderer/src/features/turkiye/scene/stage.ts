@@ -105,6 +105,8 @@ export class TurkiyeStage implements TurkiyeScene {
   /** The button that is down: the left one turns the board, the right one slides it. */
   private press: { x: number; y: number; dragged: boolean; slide: boolean } | null = null;
   private over: Target | null = null;
+  /** The pointer is down and leads the figure that flies freely. */
+  private steering = false;
   private lost = 0;
 
   public constructor(private readonly options: TurkiyeSceneOptions, load: LoadFigures | null = loadFigures) {
@@ -129,6 +131,9 @@ export class TurkiyeStage implements TurkiyeScene {
     this.board = new BoardView(this.shared);
     this.landmarks = new LandmarksView(this.shared);
     this.pawns = new PawnsView(this.shared, options.reducedMotion, (tile) => this.board.height(tile));
+    // To the centimetre: finer than that is the hand shaking, and every change is a request.
+    const near = (value: number): number => Math.round(value * 100) / 100;
+    this.pawns.tell = (on, to) => options.onSoar?.(to === null ? { on } : { on, x: near(to.x), z: near(to.z) });
     this.dice = new DiceView(this.shared);
     this.decks = new DecksView(this.shared);
     const coins = new CoinsView(this.shared);
@@ -303,6 +308,25 @@ export class TurkiyeStage implements TurkiyeScene {
     this.changed();
   }
 
+  public soar(seat: number, on?: boolean): void {
+    this.pawns.soar(seat, on);
+    this.wake();
+  }
+
+  public lead(seat: number, on: boolean, x?: number, z?: number): void {
+    this.pawns.lead(seat, on, x, z);
+    this.wake();
+  }
+
+  /** Sends the free flier to where the pointer is; null: the pointer let go. */
+  private steer(event: PointerEvent | null): void {
+    this.steering = event !== null;
+    if (event !== null) {
+      this.ray.setFromCamera(this.spot(event.clientX, event.clientY), this.rig.camera);
+    }
+    this.pawns.chase(event === null ? null : this.ray.ray);
+  }
+
   public highlight(tiles: number[]): void {
     this.board.mark(tiles);
     this.look();
@@ -468,6 +492,12 @@ export class TurkiyeStage implements TurkiyeScene {
     const { canvas, onTile, onDeck } = this.options;
     const { signal } = this.listeners;
     canvas.addEventListener("pointerdown", (event) => {
+      // While one flies freely the pointer leads it and does not turn the board.
+      if (event.button === 0 && !this.menu && this.pawns.soaring) {
+        canvas.setPointerCapture(event.pointerId);
+        this.steer(event);
+        return;
+      }
       // The figure that is being chosen stays in the middle.
       const slide = event.button === 2 && !this.picking;
       if ((event.button === 0 || slide) && !this.menu) {
@@ -476,6 +506,10 @@ export class TurkiyeStage implements TurkiyeScene {
       }
     }, { signal });
     canvas.addEventListener("pointermove", (event) => {
+      if (this.steering) {
+        this.steer(event);
+        return;
+      }
       const { press } = this;
       if (press === null) {
         this.hover(this.menu ? null : this.pick(event));
@@ -498,6 +532,10 @@ export class TurkiyeStage implements TurkiyeScene {
       this.look();
     }, { signal });
     canvas.addEventListener("pointerup", (event) => {
+      if (this.steering) {
+        this.steer(null);
+        return;
+      }
       const { press } = this;
       this.press = null;
       if (press === null) {
@@ -515,6 +553,7 @@ export class TurkiyeStage implements TurkiyeScene {
       }
     }, { signal });
     canvas.addEventListener("pointercancel", () => {
+      this.steer(null);
       this.press = null;
       this.hover(null);
     }, { signal });
