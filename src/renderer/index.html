@@ -29,7 +29,9 @@
          that was compromised or merely careless could point the renderer at any
          host it liked and use the request as a beacon. (connect-src is already
          `https:`, but that is exercised by first-party code with first-party
-         URLs, which is a different trust question.)
+         URLs, which is a different trust question. Its blob: is for the pictures
+         inside a 3D model: the loader reads them back through an address of the
+         page's own making, and paints the model white when it may not.)
 
          CheapShark's thumbnails come from whichever CDN the tracked store uses
          — eight different ones in a single page of deals — so that set is open
@@ -38,7 +40,7 @@
          placeholder: a missing cover, never a broken layout. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; img-src 'self' data: connect-picture: https://klipy.com https://*.klipy.com https://cdn1.epicgames.com https://cdn2.epicgames.com https://www.gamerpower.com https://www.freetogame.com https://shared.fastly.steamstatic.com https://cdn.akamai.steamstatic.com; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; frame-src 'self' http://127.0.0.1:*; connect-src 'self' connect-picture: ws://localhost:5173 http://localhost:5173 ws://127.0.0.1:7880 http://127.0.0.1:7880 ws://127.0.0.1:* https: wss:"
+      content="default-src 'self'; img-src 'self' data: connect-picture: https://klipy.com https://*.klipy.com https://cdn1.epicgames.com https://cdn2.epicgames.com https://www.gamerpower.com https://www.freetogame.com https://shared.fastly.steamstatic.com https://cdn.akamai.steamstatic.com; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; frame-src 'self' http://127.0.0.1:*; connect-src 'self' blob: connect-picture: ws://localhost:5173 http://localhost:5173 ws://127.0.0.1:7880 http://127.0.0.1:7880 ws://127.0.0.1:* https: wss:"
     />
     <title>Connect</title>
     <!-- No font host: Space Grotesk and JetBrains Mono ship with the app
