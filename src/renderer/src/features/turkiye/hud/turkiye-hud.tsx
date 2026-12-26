@@ -47,8 +47,14 @@ export function TurkiyeHud(props: Props) {
   const { phase } = board;
   const trading = phase === "trade";
   const trade = useTrade(props);
-  // To whoever trades, what somebody owns lies in their own corner.
-  if (trade && openSeat !== null) setOpenSeat(null);
+  // Whoever trades has the board on the left, a card under it, and the trade on
+  // the right.
+  const split = trade !== null;
+  // What somebody owns lies in their half.
+  if (split && openSeat !== null) setOpenSeat(null);
+  // A card that was looked at for the trade goes with it: the next one to show is
+  // of the place somebody comes to.
+  useEffect(() => (split ? () => selectTile(null) : undefined), [split, selectTile]);
 
   /** The place under the pointer, among somebody's places or in the deal: found on
    *  the map. Without one it is the place whose card is open, then the whole deal. */
@@ -168,9 +174,6 @@ export function TurkiyeHud(props: Props) {
     );
   }
 
-  // Whoever trades has the board on the left, a card under it, and the trade on
-  // the right.
-  const split = trade !== null;
   const win = useGameWindow();
   const hud = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
