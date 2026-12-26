@@ -4,11 +4,13 @@ import logo from "@/assets/turkiye/logo.svg";
 import { isTableOpen, type MinigameTable } from "@shared/minigames";
 import type { SceneQuality } from "../contract";
 import { useGameKeys } from "../game-window";
+import type { TurkiyeSounds } from "../sounds";
 import { HowTo } from "../hud/how-to";
 import { Icon } from "../hud/icons";
 import { Button, useAdoptFocus } from "../hud/parts";
 import { press } from "../press";
 import { ELSEWHERE } from "../use-turkiye-table";
+import { SoundLevelControl } from "./sound-level-control";
 import { TableList } from "./table-list";
 
 type Page = "home" | "tables" | "rules" | "settings";
@@ -29,6 +31,7 @@ interface Props {
   seat: { myTurn: boolean } | null;
   quality: SceneQuality;
   onQuality: (quality: SceneQuality) => void;
+  sounds: TurkiyeSounds;
   onReturn: () => void;
   onOpen: () => void;
   onJoin: (tableId: string) => void;
@@ -37,7 +40,7 @@ interface Props {
 }
 
 export function StartScreen(props: Props) {
-  const { tables, loading, busy, elsewhere, seat, quality } = props;
+  const { tables, loading, busy, elsewhere, seat, quality, sounds } = props;
   const { onQuality, onReturn, onOpen, onJoin, onWatch, onExit } = props;
   const [page, setPage] = useState<Page>("home");
   /** The page just left: its button gets the keyboard back. */
@@ -130,6 +133,7 @@ export function StartScreen(props: Props) {
               </button>
             ))}
           </div>
+          <SoundLevelControl sounds={sounds} />
         </Sheet>
       ) : (
         <Sheet title="Masalar" onBack={back} focusKey={tables.map(({ id }) => id).join()}>

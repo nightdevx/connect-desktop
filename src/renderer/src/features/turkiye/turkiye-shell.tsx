@@ -8,6 +8,8 @@ import {
   ImportOutlined,
   LogoutOutlined,
   MenuOutlined,
+  MutedOutlined,
+  SoundOutlined,
 } from "@ant-design/icons";
 import { isTableFinished } from "@shared/minigames";
 import { TURKIYE_PAWNS, type TurkiyeBoard, type TurkiyeDeck } from "@shared/turkiye";
@@ -16,7 +18,7 @@ import { closeTurkiye, setTurkiyeDressed, takeTurkiyeJoin, useTurkiyeView } from
 import { useUiStore } from "@/store/ui-store";
 import { asText } from "./as-text";
 import { useCarried } from "./carried";
-import type { SceneFocus, SceneQuality, TurkiyePanelProps, TurkiyeScene } from "./contract";
+import type { SceneFocus, SceneQuality, TurkiyeCue, TurkiyePanelProps, TurkiyeScene } from "./contract";
 import { gameShown, onGameShownChange, takeIn, takeOut, useGameKeys, useGameWindow } from "./game-window";
 import { HowTo } from "./hud/how-to";
 import { Confirm } from "./hud/parts";
@@ -24,11 +26,13 @@ import { SeatPawns } from "./hud/seat-pawns";
 import { TurkiyeHud } from "./hud/turkiye-hud";
 import { TurkiyeLobby } from "./lobby/turkiye-lobby";
 import { TurkiyePick } from "./lobby/turkiye-pick";
+import { SoundLevelControl } from "./menu/sound-level-control";
 import { StartScreen } from "./menu/start-screen";
 import { ViewButtons, type TurkiyeLook } from "./menu/view-buttons";
 import { createPlayback, type Playback } from "./playback";
 import { press } from "./press";
 import { TurkiyeResult } from "./result/turkiye-result";
+import { useTurkiyeSounds } from "./sounds";
 import { useTurkiyeTable } from "./use-turkiye-table";
 import { isMyTurkiyeTurn, multiplayerService, useGameActivityByUser } from "@/features/minigames";
 
@@ -239,6 +243,12 @@ export function TurkiyeShell({
   const [quality, setQuality] = useState(readQuality);
   const [reducedMotion] = useState(() => win.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const sceneRef = useRef<TurkiyeScene | null>(null);
+  const sounds = useTurkiyeSounds();
+  const { play: playSound } = sounds;
+  /** Only the viewer is told whose turn it is. */
+  const onCue = useEffectEvent((cue: TurkiyeCue, seat: number) => {
+    if (cue !== "turn" || seat === mySeat) playSound(cue);
+  });
   const qualityRef = useRef(quality);
   const [selectedTile, selectTile] = useState<number | null>(null);
   const [reveal, setReveal] = useState<{ card: string; seat: number } | null>(null);
@@ -275,6 +285,7 @@ export function TurkiyeShell({
             deckDraw.current = null;
             draw?.();
           },
+          onCue: (cue, seat) => onCue(cue, seat),
           onLost: setSceneFailed,
         });
         sceneRef.current = made;
@@ -594,6 +605,7 @@ export function TurkiyeShell({
   const micOn = voice !== null && voice.micEnabled && !voice.micLocked;
   const micLabel = micOn ? "Mikrofonu kapat" : "Mikrofonu aç";
   const soundLabel = voice?.headphoneEnabled ? "Sesi kapat" : "Sesi aç";
+  const gameSoundLabel = sounds.on ? "Oyun seslerini kapat" : "Oyun seslerini aç";
   const outside = win !== window;
   const moveLabel = outside ? "Oyunu Connect penceresine geri al" : "Oyunu ayrı pencereye al";
   // The taskbar says whose turn it is while another window is in front.
@@ -680,6 +692,7 @@ export function TurkiyeShell({
             seat={game.table && game.mySeat >= 0 ? { myTurn: isMyTurkiyeTurn(game.table, currentUserId) } : null}
             quality={quality}
             onQuality={chooseQuality}
+            sounds={sounds}
             onReturn={() => enter(() => undefined)}
             onOpen={() => enter(game.open)}
             onJoin={(id) => enter(() => join(id))}
@@ -728,6 +741,17 @@ export function TurkiyeShell({
             </button>
           </>
         ) : null}
+        {atStart ? null : (
+          <button
+            type="button"
+            className={`tt-shell-button is-icon${sounds.on ? "" : " is-bad"}`}
+            aria-label={gameSoundLabel}
+            title={gameSoundLabel}
+            onClick={sounds.toggle}
+          >
+            {sounds.on ? <SoundOutlined /> : <MutedOutlined />}
+          </button>
+        )}
         {/* The start screen has these among its own buttons. */}
         {atStart ? null : (
             <div className="tt-shell-view" ref={viewRef}>
@@ -754,6 +778,7 @@ export function TurkiyeShell({
                       <option value="low">Düşük</option>
                     </select>
                   </label>
+                  <SoundLevelControl sounds={sounds} />
                   {table?.started ? (
                     <button
                       type="button"

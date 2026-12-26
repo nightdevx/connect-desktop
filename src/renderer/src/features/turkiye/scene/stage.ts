@@ -145,6 +145,7 @@ export class TurkiyeStage implements TurkiyeScene {
       scene: this.scene, timeline: this.timeline, rig: this.rig, view: this.view,
       board: this.board, pawns: this.pawns, dice: this.dice, doubles,
       decks: this.decks, coins, confetti, reducedMotion: options.reducedMotion,
+      sound: options.onCue,
     });
 
     canvas.style.touchAction = "none";

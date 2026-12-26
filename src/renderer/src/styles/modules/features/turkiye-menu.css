@@ -165,6 +165,11 @@
   gap: 6px;
 }
 
+.ttm-sheet .tt-sound-level {
+  margin-top: 18px;
+  font: 600 17px/1.2 var(--tt-text);
+}
+
 /* The page has the title and the way back in its own sign. */
 .tth-lobby .ttm-rules {
   padding: 14px 0 6px;

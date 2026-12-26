@@ -1045,6 +1045,111 @@ const main = async () => {
       delete globalThis.window;
     }
 
+    // --- sounds: each at the moment its picture shows, none for a skipped one ---
+    {
+      const { Director } = await bundle("src/renderer/src/features/turkiye/scene/director.ts");
+      const { Timeline } = await bundle("src/renderer/src/features/turkiye/scene/motion.ts");
+      globalThis.window = globalThis;
+      const still = () => undefined;
+      const everything = new Set();
+
+      /** Plays one event in steps of 10 ms; what was heard, and after how many ms. */
+      const film = async (next, { reducedMotion = false, instantly = false, doubles = 0, skipAt = -1 } = {}) => {
+        const heard = [];
+        let ms = 0;
+        let over = false;
+        const timeline = new Timeline(still);
+        const director = new Director({
+          timeline, reducedMotion,
+          sound: (cue, seat) => {
+            heard.push({ cue, seat, ms });
+            everything.add(cue);
+          },
+          board: { state: () => ({ owner: -1, level: 0, mortgaged: false }), set: () => [] },
+          pawns: {
+            animated: true, setMover: still, act: still, hold: still, position: () => null, leave: () => still, leap: () => still,
+            walk: (seat, from, tile) => ({ steps: (tile - from + 36) % 36, step: still }),
+          },
+          dice: { center: null, throw: () => still, glow: still, hop: () => still },
+          doubles: { show: () => still },
+          decks: { invite: still, at: still, lift: () => still },
+          rig: { locked: false, follow: still, release: still, escort: () => false },
+          confetti: { rain: () => still },
+        });
+        director.recount(doubles);
+        void director.play(next, instantly).then(() => (over = true));
+        const settle = () => new Promise((resolve) => setImmediate(resolve));
+        await settle();
+        while (!over || timeline.busy) {
+          if (ms === skipAt) director.skip();
+          timeline.update(0.01);
+          ms += 10;
+          await settle();
+          assert.ok(ms < 9000, `${next.kind} never ends`);
+        }
+        director.dispose();
+        return heard;
+      };
+      const cues = async (...of) => (await film(...of)).map(({ cue }) => cue);
+
+      const card = TURKIYE_RULES.cards[0].id;
+      const atOnce = {
+        buy: "buy", start: "start", gain: "gain", collect: "gain", pay: "pay", rent: "pay", help: "pay", pot: "pot",
+        build: "build", sell: "sell", mortgage: "lock", redeem: "lock", card: "card", stuck: "stuck", free: "free",
+        auctionStart: "auction", bid: "bid", auctionEnd: "sold", tradeOpen: "trade-open", trade: "trade",
+        turn: "turn", debt: "debt", bankrupt: "bankrupt", over: "win",
+      };
+      for (const [kind, cue] of Object.entries(atOnce)) {
+        const next = event(1, kind, { seat: 1, tile: 3, amount: 50, card, offer: { from: 0, to: 1, give: [], want: [] } });
+        assert.deepEqual(await film(next), [{ cue, seat: 1, ms: 0 }], kind);
+        assert.deepEqual(await film(next, { instantly: true }), [], `${kind} is not shown, so not heard`);
+      }
+      for (const kind of ["jump", "left", "tradeClose"]) assert.deepEqual(await cues(event(1, kind, { tile: 3 })), [], kind);
+      assert.deepEqual(await cues(event(1, "auctionEnd", { seat: -1, tile: 3 })), [], "nobody bought it");
+
+      // The hand lets go after 330 ms; the first die is on the table 344 ms later.
+      const [dice, ...rest] = await film(event(1, "roll", { dice: [3, 4] }));
+      assert.equal(dice.cue, "dice");
+      assert.ok(Math.abs(dice.ms - 674) <= 20, `the dice are heard at ${dice.ms} ms`);
+      assert.deepEqual(rest, []);
+      assert.deepEqual(await cues(event(1, "die", { dice: [5] })), ["die"]);
+      assert.deepEqual(await cues(event(1, "roll", { dice: [2, 2] })), ["dice", "double"]);
+      assert.deepEqual(await cues(event(1, "roll", { dice: [2, 2] }), { doubles: 2 }), ["dice"], "the third double is no luck");
+
+      const walk = (steps, how) => film(event(1, "move", { from: 34, tile: (34 + steps) % 36 }), how);
+      assert.deepEqual((await walk(8)).map(({ cue }) => cue), [0, 1, 2, 3, 4, 5, 0, 1].map((note) => `step-${note}`), "a note for every square");
+      for (const steps of [1, 2, 7, 12, 35]) {
+        const notes = await walk(steps);
+        const apart = notes.slice(1).map(({ ms }, index) => ms - notes[index].ms);
+        assert.ok(notes.length > 0 && Math.min(...apart, 999) >= 140, `${steps} squares: notes ${Math.min(...apart)} ms apart`);
+      }
+      const cut = await walk(8, { skipAt: 1000 });
+      assert.ok(cut.length > 0 && cut.every(({ ms }) => ms <= 1000), "a skipped walk goes silent");
+      assert.equal((await walk(8, { reducedMotion: true })).length, 1, "a cut is one step");
+      assert.deepEqual(await cues(event(1, "roll", { dice: [3, 4] }), { reducedMotion: true }), ["dice"]);
+      delete globalThis.window;
+
+      const { readSounds, withLevel } = await bundle("src/renderer/src/features/turkiye/sound-level.ts");
+      const fresh = { on: true, level: 100 };
+      for (const broken of [null, "", "off", "{", "null", "[]", '{"on":1,"level":100}', '{"on":true,"level":0}', '{"on":true,"level":201}', '{"on":true,"level":"9"}']) {
+        assert.deepEqual(readSounds(broken), fresh, `stored as ${broken}`);
+      }
+      assert.deepEqual(readSounds(JSON.stringify({ on: false, level: 35 })), { on: false, level: 35 });
+      assert.deepEqual(withLevel(fresh, 35), { on: true, level: 35 });
+      assert.deepEqual(withLevel({ on: true, level: 35 }, 0), { on: false, level: 35 }, "all the way down is off, and remembers what it was");
+      assert.deepEqual(withLevel({ on: false, level: 35 }, 60), { on: true, level: 60 }, "turned up again it is on");
+
+      const sounds = path.join(projectRoot, "src/renderer/src/assets/turkiye/sounds");
+      const files = fs.readdirSync(sounds).filter((name) => name.endsWith(".wav"));
+      assert.deepEqual(files.map((name) => name.slice(0, -4)).sort(), [...everything].sort(), "one file for every sound, none unused");
+      for (const name of files) {
+        const wav = fs.readFileSync(path.join(sounds, name));
+        const loudest = wav.subarray(44).reduce((top, _, at, data) => (at % 2 ? top : Math.max(top, Math.abs(data.readInt16LE(at)))), 0);
+        assert.deepEqual([wav.readUInt16LE(22), wav.readUInt32LE(24), wav.readUInt16LE(34)], [1, 24000, 16], name);
+        assert.ok(loudest > 800 && loudest < 9900, `${name} peaks at ${loudest}: too quiet or too loud`);
+      }
+    }
+
     // A picture inside a figure is read back through a blob: address. Where the
     // page's policy refuses it, the loader goes on without and the figure is white.
     {
@@ -1062,7 +1167,7 @@ const main = async () => {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 
-  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, sold squares, line-up, locked view, glances, character screen, picture quality, table list, other games, own window, figure pictures)");
+  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, sold squares, line-up, locked view, glances, character screen, picture quality, table list, other games, own window, sounds, figure pictures)");
 };
 
 main().catch((error) => {
