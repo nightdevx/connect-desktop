@@ -163,7 +163,7 @@ export class Director {
       case "build":
       case "sell": {
         const { level } = this.world.board.state(tile);
-        const next = clamp(level + (event.kind === "build" ? 1 : -1), 0, 5);
+        const next = clamp(level + (event.kind === "build" ? (event.count ?? 1) : -1), 0, 5);
         this.say(run, seat, event.kind === "build" ? -amount : amount);
         await this.change(run, [[tile, { level: next }]]);
         return;

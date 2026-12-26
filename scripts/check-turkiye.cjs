@@ -93,7 +93,7 @@ const main = async () => {
     const { TURKIYE_RULES } = await bundle("src/shared/turkiye-rules.ts");
     const { TURKIYE_PAWNS, turkiyeMove } = await bundle("src/shared/turkiye.ts");
     const { createPlayback, applyEvent } = await bundle("src/renderer/src/features/turkiye/playback.ts");
-    const { arrivalOf, canBuild, canMortgage, canSell, cashAction, heldOfKind, helpNeeded, layPlaces, ownsRegion, placesOf } =
+    const { arrivalOf, canBuild, canMortgage, canSell, cashAction, heldOfKind, helpNeeded, houseCost, layPlaces, mostHouses, ownsRegion, placesOf, spreadHouses } =
       await bundle("src/renderer/src/features/turkiye/hud/helpers.ts");
     const { arrivalCost } = await bundle("src/renderer/src/features/turkiye/hud/arrival.ts");
     const { listTablesInto, putTable } = await bundle("src/renderer/src/features/minigames/table-sync.ts");
@@ -301,6 +301,40 @@ const main = async () => {
       assert.equal(cashAction(held, one.id, both).move, turkiyeMove.redeem(one.id));
       assert.equal(cashAction(held, two.id, both).move, turkiyeMove.mortgage(two.id));
       assert.equal(cashAction(held, two.id, { raise: false, redeem: true }), null);
+    }
+
+    // --- many houses at once: the card shows what the server will build --------
+    {
+      const land = board([]);
+      land.seats = [{ ...land.seats[0], money: 2000 }, { ...land.seats[0], money: 2000 }];
+      const region = TURKIYE_RULES.tiles.filter(({ region }) => region === "dogu").map(({ id }) => id);
+      const [kars, van, erzurum] = region;
+      const levels = (...to) => region.forEach((id, i) => (land.tiles[id] = { owner: 0, level: to[i], mortgaged: false }));
+      const spread = (tile, count) => spreadHouses(land, tile, count).map(({ to }) => to);
+      levels(0, 0, 0);
+      // The same cases as TestTurkiyeBuildsManyHousesAtOnce in the backend.
+      assert.deepEqual(spread(van, 2), [0, 1, 1], "the card's own city first, then the dearest");
+      levels(0, 1, 1);
+      assert.deepEqual(spread(van, 5), [2, 3, 2]);
+      levels(2, 3, 2);
+      assert.deepEqual(spread(kars, 8), [5, 5, 5]);
+      assert.equal(mostHouses(land, kars, 0), 8, "no more than fit");
+      land.seats[0].money = 3 * houseCost(kars) - 1;
+      assert.equal(mostHouses(land, erzurum, 0), 2, "no more than there is money for");
+      assert.equal(mostHouses(land, kars, 1), 0, "nothing on somebody else's land");
+      land.tiles[van].mortgaged = true;
+      assert.equal(mostHouses(land, kars, 0), 0, "nothing beside a mortgage");
+      land.tiles[van].mortgaged = false;
+      land.tiles[van].owner = 1;
+      assert.equal(mostHouses(land, kars, 0), 0, "nothing before the region is whole");
+      assert.equal(turkiyeMove.houses(van, 4), `houses:${van}:4`);
+
+      levels(0, 1, 1);
+      const paid = land.seats[0].money;
+      const built = applyEvent(land, event(1, "build", { tile: van, amount: 100, count: 2 }));
+      assert.equal(built.tiles[van].level, 3, "one event may put up more than one house");
+      assert.equal(built.seats[0].money, paid - 100);
+      assert.equal(applyEvent(land, event(1, "build", { tile: van, amount: 50 })).tiles[van].level, 2);
     }
 
     // --- a side counts together, and everybody sells only their own ------------
