@@ -1204,6 +1204,16 @@ const main = async () => {
       const allowed = /content="[^"]*connect-src ([^;"]*)/.exec(page)[1].split(" ");
       assert.ok(pictured.length === 0 || allowed.includes("blob:"), `connect-src must allow blob: or these figures are white: ${pictured.join(", ")}`);
     }
+    // --- a key pressed in the game's own window -------------------------------------
+    {
+      const { typesInto } = await bundle("src/renderer/src/features/turkiye/typing.ts");
+      // What is in another window is no HTMLElement of this one: only what it says of itself counts.
+      assert.equal(typesInto({ tagName: "INPUT", isContentEditable: false }), true, "a key typed into a field of the game's own window flies the figure");
+      assert.equal(typesInto({ tagName: "SELECT", isContentEditable: false }), true, "a key in a list of the game's own window flies the figure");
+      assert.equal(typesInto({ tagName: "DIV", isContentEditable: true }), true, "a key typed into editable text flies the figure");
+      assert.equal(typesInto({ tagName: "CANVAS", isContentEditable: false }), false, "a key on the board counts as typing");
+      assert.equal(typesInto(null), false, "a key with no target counts as typing");
+    }
     // --- a bankrupt figure that flies freely still beats its wings ------------------
     {
       const { PawnsView } = await bundle("src/renderer/src/features/turkiye/scene/pieces.ts");
