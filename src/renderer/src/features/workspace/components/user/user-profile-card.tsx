@@ -87,6 +87,8 @@ interface UserProfileCardProps {
    * Friends and DMs leave it out and keep the account badge.
    */
   guildId?: string | null;
+  /** Asked when a window opens that this card would lie over. */
+  onClose?: () => void;
 }
 
 /** The band + avatar frame, shared by the real card and its loading skeleton. */
@@ -119,6 +121,7 @@ export function UserProfileCard({
   onPhotoPreviewChange,
   selfFooter,
   guildId,
+  onClose,
 }: UserProfileCardProps): ReactElement {
   const { card, isLoading, isUnavailable } = useUserCard(userId);
   const serverRole = useServerRole(guildId, userId);
@@ -150,6 +153,7 @@ export function UserProfileCard({
     // Its own window does the joining, and says no when a game elsewhere would
     // be lost for it.
     if (activity.game === "turkiye") {
+      onClose?.();
       openTurkiye(activity.tableId);
       return;
     }
@@ -167,7 +171,7 @@ export function UserProfileCard({
         setWorkspaceSection("minigames");
       })
       .finally(() => setJoining(false));
-  }, [activity, joining, setSelectedMinigame, setWorkspaceSection]);
+  }, [activity, joining, onClose, setSelectedMinigame, setWorkspaceSection]);
 
   /**
    * Asks somebody to the table this account is at.
@@ -642,6 +646,7 @@ export function UserProfileCardAnchor({
       content={
         <UserProfileCard
           {...cardProps}
+          onClose={onClose}
           onPhotoPreviewChange={(open) => {
             isPhotoPreviewOpen.current = open;
           }}
@@ -714,7 +719,7 @@ export function UserProfileCardPopover({
       rootClassName="ct-profile-card-popover"
       trigger="click"
       placement={placement}
-      content={<UserProfileCard {...cardProps} />}
+      content={<UserProfileCard {...cardProps} onClose={() => setIsOpen(false)} />}
     >
       {children}
     </Popover>
