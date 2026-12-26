@@ -357,7 +357,8 @@ export class PawnsView {
   /** Everybody to their own place on their tile, at once, facing the players. */
   public arrange(): void {
     this.pawns.forEach((view, seat) => {
-      view.group.visible = !view.out;
+      // Whoever went bankrupt may still fly about, and is seen for as long as it does.
+      view.group.visible = !view.out || this.glide?.view === view;
       if (this.glide?.view === view) {
         // It comes home by itself.
         return;
@@ -526,7 +527,8 @@ export class PawnsView {
 
   /** The figure at `seat` takes off and flies where `chase` sends it, its stand
    *  keeping its tile, or comes home and lands: the other of what it does now,
-   *  unless `on` says which. Only one with wings that stands idle, one at a time.
+   *  unless `on` says which. Only one with wings that stands idle, one at a time;
+   *  one that went bankrupt may too, and is gone again once it is down.
    *  `own`: this screen steers it, and `tell` hears of it. */
   public soar(seat: number, on = !this.soaring, own = true): void {
     const { glide } = this;
@@ -543,9 +545,10 @@ export class PawnsView {
     }
     const view = this.pawns[seat];
     const wings = view?.figure?.wings;
-    if (!on || view === undefined || wings === undefined || this.still || view.out || view.clip !== "idle") {
+    if (!on || view === undefined || wings === undefined || this.still || (!view.out && view.clip !== "idle")) {
       return;
     }
+    view.group.visible = true;
     this.glide = {
       seat, view, wings, stage: "up", clock: 0, back: false, own, to: null, heading: view.body.rotation.y, speed: 0, lean: 0, air: 0,
     };
@@ -615,10 +618,6 @@ export class PawnsView {
       return;
     }
     const { view, wings } = glide;
-    if (view.out) {
-      this.settle(view);
-      return;
-    }
     const home = this.slot(glide.seat);
     const ground = this.ground(view.tile);
     const at = view.group.position;
@@ -680,7 +679,8 @@ export class PawnsView {
     view.body.position.y = ground + SOAR_HEIGHT * glide.air;
     view.body.rotation.set(0, glide.heading, 0);
     view.figure?.lean?.(glide.lean);
-    view.figure?.leave?.(home.at.clone().setY(TILE_TOP + ground));
+    // Out of the game it holds no tile: its stand flies with it.
+    view.figure?.leave?.(view.out ? null : home.at.clone().setY(TILE_TOP + ground));
   }
 
   /** Straight there, in one high arc. */
