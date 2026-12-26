@@ -70,6 +70,7 @@ import { useEkranWatchSync } from "./workspace-shell/use-ekran-watch-sync";
 import { useDesktopPreferences } from "./workspace-shell/use-desktop-preferences";
 import { useLobbyEmotePlayback } from "./workspace-shell/use-lobby-emote-playback";
 import { useGameActivitySync } from "@/features/minigames";
+import { TurkiyeHost } from "@/features/turkiye";
 import {
   GuildCreateDialog,
   GuildHome,
@@ -1871,6 +1872,23 @@ function WorkspaceShell({
           looking at -- and Ayarlar and Yönetim, the two that used to hide it,
           are exactly where you are least likely to notice you are still live. */}
       {workspaceSection !== "users" && !hasNoSidebar && quickControls}
+
+      {/* Over everything but the call card, dialogs, toasts and the update
+          gate. The voice buttons are the app's own, only drawn again. */}
+      <TurkiyeHost
+        currentUserId={currentUserId}
+        voice={
+          activeLobbyId
+            ? {
+                micEnabled,
+                micLocked,
+                headphoneEnabled,
+                onToggleMic: handleMicToggle,
+                onToggleHeadphone: handleHeadphoneToggle,
+              }
+            : null
+        }
+      />
 
       <CallDock
         callState={callState}

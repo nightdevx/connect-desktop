@@ -6,7 +6,12 @@
 // and the only state that outlives a session is a personal best in
 // localStorage. Adding a networked game later means adding a service here; it
 // does not mean changing anything below.
-export { MINIGAMES, findMinigame } from "./minigames-catalog";
+export { MINIGAMES, ALL_MINIGAMES, findMinigame } from "./minigames-catalog";
+// Türkiye Turu draws its own window over the same table list.
+export { useMultiplayerTables } from "./use-multiplayer-tables";
+export { multiplayerService, type TableSettings } from "./multiplayer-service";
+export { tableArrivedAt } from "./table-sync";
+export { isMyTurkiyeTurn, sitsElsewhere } from "./turkiye-turn";
 export { MinigamesMainPanel } from "./components/minigames-main-panel";
 export { MinigamesSidebarPanel } from "./components/minigames-sidebar-panel";
 export {

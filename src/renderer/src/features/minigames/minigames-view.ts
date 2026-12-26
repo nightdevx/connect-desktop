@@ -22,4 +22,4 @@ export const showMinigameList = (): void => useMinigamesView.setState({ browsing
  * One of eight tile colours per game (odak-oyunlar.css), so a game wears the
  * same colour on its card, its table row and its page header.
  */
-export const gameTone = (id: MinigameId): number => MINIGAME_IDS.indexOf(id) % 8;
+export const gameTone = (id: MinigameId): number => Math.max(0, MINIGAME_IDS.indexOf(id)) % 8;

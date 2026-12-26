@@ -1,3 +1,5 @@
+import type { TurkiyeBoard, TurkiyeMode } from "./turkiye";
+
 /**
  * The wire shapes of the multiplayer games, shared by main and the renderer.
  *
@@ -40,6 +42,7 @@ export const MULTIPLAYER_GAME_IDS = [
   "okey",
   "rummy1",
   "poker",
+  "turkiye",
 ] as const;
 
 export type MultiplayerGameId = (typeof MULTIPLAYER_GAME_IDS)[number];
@@ -82,6 +85,7 @@ export const MULTIPLAYER_SEATS: Record<
   okey: { min: 2, max: 4 },
   rummy1: { min: 2, max: 4 },
   poker: { min: 2, max: 4 },
+  turkiye: { min: 2, max: 6 },
 };
 
 /**
@@ -100,6 +104,10 @@ export interface MinigameTableOptions {
   handSize: number;
   /** Chairs this table has, at most the catalogue maximum for the game. */
   maxSeats: number;
+  /** Türkiye Turu only. */
+  mode?: TurkiyeMode;
+  /** Türkiye Turu only: two teams instead of everybody alone. */
+  teams?: boolean;
 }
 
 export interface MinigamePlayer {
@@ -114,6 +122,10 @@ export interface MinigamePlayer {
    * rather than false on a seat somebody is still in.
    */
   left?: boolean;
+  /** Türkiye Turu: the figure this player moves; absent for the first one. */
+  pawn?: number;
+  /** Türkiye Turu with teams: an id of TURKIYE_TEAMS. */
+  team?: number;
 }
 
 /** Drop a mark on a grid: XOX, Connect Four, Gomoku and the two bigger boards. */
@@ -445,9 +457,12 @@ export interface MinigameTable {
   fleet?: MinigameFleetBoard;
   rummy?: MinigameRummyBoard;
   poker?: MinigamePokerBoard;
+  turkiye?: TurkiyeBoard;
 
   createdAt: string;
   updatedAt: string;
+  /** Rises on every publish; a lower one is stale. Absent from an older server. */
+  rev?: number;
 }
 
 /** Whether the table can still take a move. Mirrors Table.Finished. */

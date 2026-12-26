@@ -53,7 +53,9 @@ export type MinigameId =
   | "battleship"
   | "okey"
   | "rummy1"
-  | "poker";
+  | "poker"
+  // Full-window game with its own entry: a table game, but in none of the lists.
+  | "turkiye";
 
 /**
  * Sidebar order, and the only place it is decided. Grouped the way the sidebar

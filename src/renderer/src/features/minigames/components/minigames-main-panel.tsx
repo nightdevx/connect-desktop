@@ -23,6 +23,7 @@ import { GameInfoDialog } from "./game-info-dialog";
 import { LiveTables } from "./live-tables";
 import { MinigameLeaderboard } from "./minigame-leaderboard";
 import { MinigamesHome } from "./minigames-home";
+import { TurkiyeBanner } from "./turkiye-banner";
 
 interface MinigamesMainPanelProps {
   currentUserId: string;
@@ -237,6 +238,7 @@ export function MinigamesMainPanel({ currentUserId }: MinigamesMainPanelProps) {
             two-player game is the other way round in both halves. Showing both
             everywhere gave each of them half a rail and left one of them empty. */}
           <div className="ct-minigames-rail">
+            <TurkiyeBanner currentUserId={currentUserId} compact />
             {isSolo && entry.formatScore ? (
               <MinigameLeaderboard
                 // Remounted per board, which is what resets the difficulty this card

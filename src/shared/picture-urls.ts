@@ -100,6 +100,20 @@ export const attachPictureUrls = <T>(value: T): T => {
   return value;
 };
 
+/**
+ * A member's own playing piece in Türkiye Turu: two files they keep in this
+ * app's data folder (turkiye/). Only this computer has and shows them; they are
+ * not part of the app and never sent to anybody.
+ */
+export const OWN_FIGURE = {
+  model: `${PICTURE_SCHEME}://own/karakterim.glb`,
+  portrait: `${PICTURE_SCHEME}://own/karakterim.webp`,
+} as const;
+
+/** The file one of the two addresses above names, or null for any other address. */
+export const ownFigureFile = (raw: string): string | null =>
+  raw === OWN_FIGURE.model || raw === OWN_FIGURE.portrait ? raw.slice(raw.lastIndexOf("/") + 1) : null;
+
 /** The image type of a picture's bytes, read from its signature. */
 export const sniffImageType = (bytes: Uint8Array): string => {
   const ascii = (start: number, end: number): string =>

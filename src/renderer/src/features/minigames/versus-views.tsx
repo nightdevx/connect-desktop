@@ -147,6 +147,12 @@ export const VERSUS_VIEWS: Record<MultiplayerGameId, VersusView> = {
     Aside: PokerAside,
     shape: () => ({ columns: 14, rows: 12 }),
   },
+
+  // Never drawn here: features/turkiye has its own full window.
+  turkiye: {
+    Board: () => null,
+    shape: () => ({ columns: 1, rows: 1 }),
+  },
 };
 
 function square(size: number): { columns: number; rows: number } {

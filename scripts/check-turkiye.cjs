@@ -1,0 +1,761 @@
+#!/usr/bin/env node
+// Self-check for Türkiye Turu's pure parts: the copy of the rules, the spelling
+// of the moves, and the playback that paces the server's events.
+//
+// Playback is the part that breaks without breaking the page: an event played
+// twice, money that changes before the piece arrives, or one animation that
+// never settles and leaves every button disabled for the rest of the game.
+//
+//   node scripts/check-turkiye.cjs
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+
+const projectRoot = path.join(__dirname, "..");
+const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const event = (id, kind, more = {}) => ({
+  id,
+  kind,
+  seat: 0,
+  other: -1,
+  tile: -1,
+  from: -1,
+  amount: 0,
+  ...more,
+});
+
+const board = (events, more = {}) => ({
+  phase: "roll",
+  seats: [0, 1].map(() => ({ pos: 0, money: 1000, bankrupt: false, left: false, stuck: false, freeCards: 0, worth: 1000 })),
+  tiles: Array.from({ length: 40 }, () => ({ owner: -1, level: 0, mortgaged: false })),
+  dice: [],
+  pot: 0,
+  round: 1,
+  events,
+  ...more,
+});
+
+/** A playback whose animations finish when the test says so. */
+function rig(createPlayback, limits, hidden = () => false) {
+  const log = { played: [], shown: [], placed: [], reveals: [], skips: 0, finish: null };
+  const playback = createPlayback(
+    {
+      play: (next) =>
+        new Promise((resolve) => {
+          log.played.push(next.id);
+          if (next.kind === "bid" || next.kind === "turn" || next.kind === "debt") resolve();
+          else log.finish = resolve;
+        }),
+      skip: () => (log.skips += 1),
+      show: (shown, settled) => log.shown.push({ shown, settled }),
+      place: (placed) => log.placed.push(placed),
+      reveal: (card) => log.reveals.push(card),
+      hidden,
+    },
+    limits,
+  );
+  const last = () => log.shown.at(-1);
+  const step = async () => {
+    log.finish();
+    await tick();
+  };
+  return { playback, log, last, step };
+}
+
+const main = async () => {
+  const { build } = await import("vite");
+  const cacheRoot = path.join(projectRoot, "node_modules", ".cache");
+  fs.mkdirSync(cacheRoot, { recursive: true });
+  const outDir = fs.mkdtempSync(path.join(cacheRoot, "ct-turkiye-"));
+
+  // An ssr build names its file after the entry, whatever fileName says.
+  const bundle = async (entry) => {
+    await build({
+      root: projectRoot,
+      logLevel: "error",
+      configFile: false,
+      publicDir: false,
+      resolve: { alias: { "@shared": path.join(projectRoot, "src", "shared") } },
+      build: {
+        outDir,
+        emptyOutDir: false,
+        ssr: true,
+        lib: { entry: path.join(projectRoot, entry), formats: ["es"] },
+      },
+    });
+    return import(pathToFileURL(path.join(outDir, `${path.basename(entry, ".ts")}.mjs`)).href);
+  };
+
+  try {
+    const { TURKIYE_RULES } = await bundle("src/shared/turkiye-rules.ts");
+    const { TURKIYE_PAWNS, turkiyeMove } = await bundle("src/shared/turkiye.ts");
+    const { createPlayback, applyEvent } = await bundle("src/renderer/src/features/turkiye/playback.ts");
+    const { arrivalOf, canBuild, canMortgage, canSell, cashAction, heldOfKind, helpNeeded, layPlaces, ownsRegion, placesOf } =
+      await bundle("src/renderer/src/features/turkiye/hud/helpers.ts");
+    const { arrivalCost } = await bundle("src/renderer/src/features/turkiye/hud/arrival.ts");
+    const { listTablesInto, putTable } = await bundle("src/renderer/src/features/minigames/table-sync.ts");
+
+    // --- the rules copy ------------------------------------------------------
+    const server = path.join(require("./backend-dir.cjs"), "internal", "minigame");
+    const source = path.join(server, "turkiye_rules.json");
+    if (fs.existsSync(source)) {
+      assert.deepEqual(
+        TURKIYE_RULES,
+        JSON.parse(fs.readFileSync(source, "utf8")),
+        "src/shared/turkiye-rules.ts is stale: run node scripts/sync-turkiye-rules.cjs",
+      );
+      const [, figures] = /figures\(\) int \{ return (\d+) \}/.exec(fs.readFileSync(path.join(server, "turkiye.go"), "utf8"));
+      assert.equal(Number(figures), TURKIYE_PAWNS.length, "the server gives out another number of characters");
+    } else {
+      console.log("check-turkiye: connect-backend not found, the rules cross-check was SKIPPED");
+    }
+
+    // --- every class the screens name has a rule: a merge once lost some -------
+    {
+      const read = (dir, wanted) => fs.readdirSync(path.join(projectRoot, dir), { recursive: true })
+        .filter(wanted).map((name) => [name, fs.readFileSync(path.join(projectRoot, dir, name), "utf8")]);
+      const css = read("src/renderer/src/styles/modules/features", (name) => name.startsWith("turkiye"))
+        .map(([, text]) => text).join("\n");
+      const missing = read("src/renderer/src/features/turkiye", (name) => name.endsWith(".tsx") && !name.startsWith("dev"))
+        .flatMap(([name, text]) => [...text.matchAll(/className="([^"]+)"/g)]
+          .flatMap(([, names]) => names.split(/\s+/).filter((one) => /^tt[a-z]?-/.test(one) && !css.includes(`.${one}`)))
+          .map((one) => `${name}: ${one}`));
+      assert.deepEqual(missing, []);
+    }
+
+    // --- moves -----------------------------------------------------------------
+    assert.deepEqual(
+      [
+        turkiyeMove.roll(),
+        turkiyeMove.freeCard(),
+        turkiyeMove.buy(3),
+        turkiyeMove.pass(3),
+        turkiyeMove.bid(24, 150),
+        turkiyeMove.fold(24),
+        turkiyeMove.back(),
+        turkiyeMove.help(),
+        turkiyeMove.vote(true),
+        turkiyeMove.ready(false),
+        turkiyeMove.offer(2, [5, 6], 120, [], 0),
+        turkiyeMove.accept(7),
+      ],
+      ["roll", "freecard", "buy:3", "pass:3", "bid:24:150", "fold:24", "back", "help", "vote:1", "ready:0", "offer:2:5,6:120::0", "accept:7"],
+    );
+
+    // --- order, and money that follows the piece ------------------------------
+    {
+      const { playback, log, last, step } = rig(createPlayback);
+      playback.push(board([event(1, "turn", { amount: 1 })]));
+      assert.deepEqual(log.played, [], "the first board is drawn, not replayed");
+      assert.equal(last().settled, true);
+
+      const events = [
+        event(1, "turn", { amount: 1 }),
+        event(2, "move", { from: 0, tile: 3 }),
+        event(3, "buy", { tile: 3, amount: 60 }),
+      ];
+      const live = board(events);
+      live.seats[0] = { ...live.seats[0], pos: 3, money: 940 };
+      live.tiles[3] = { owner: 0, level: 0, mortgaged: false };
+      playback.push(live);
+      assert.deepEqual(log.played, [2]);
+      assert.equal(last().settled, false);
+      assert.equal(last().shown.seats[0].money, 1000, "money moved before the piece arrived");
+      assert.equal(last().shown.seats[0].pos, 0);
+      assert.deepEqual(last().shown.events.map((e) => e.id), [1], "the feed told an event before it was played");
+
+      // The same frame again must not queue anything twice, and must not move
+      // the pieces under a running animation.
+      const placed = log.placed.length;
+      playback.push(live);
+      assert.equal(log.placed.length, placed, "a frame moved the pieces mid-animation");
+
+      await step();
+      assert.deepEqual(log.played, [2, 3]);
+      assert.equal(last().shown.seats[0].pos, 3);
+      assert.equal(last().shown.seats[0].money, 1000);
+      assert.equal(last().shown.tiles[3].owner, -1);
+      await step();
+      assert.equal(last().settled, true);
+      assert.equal(last().shown, live, "settled means the live board itself");
+    }
+
+    // --- events that take no time never unsettle the board --------------------
+    {
+      const { playback, log, last } = rig(createPlayback);
+      playback.push(board([event(1, "turn")]));
+      playback.push(board([event(1, "turn"), event(2, "bid"), event(3, "debt")], { phase: "auction" }));
+      assert.deepEqual(log.played, [2, 3]);
+      assert.equal(last().settled, true);
+      assert.equal(last().shown.phase, "auction");
+      assert.ok(log.shown.every((entry) => entry.settled), "a bid disabled the buttons");
+    }
+
+    // --- gap, backlog, hidden window, reconnect -------------------------------
+    {
+      const skipped = (name, prepare, events, hidden) => {
+        const { playback, log, last } = rig(createPlayback, undefined, hidden);
+        playback.push(board([event(1, "turn")]));
+        prepare(playback);
+        playback.push(board(events));
+        assert.deepEqual(log.played, [], `${name}: should skip to the live board`);
+        assert.equal(last().settled, true, name);
+      };
+      const nothing = () => {};
+      skipped("gap", nothing, [event(5, "gain", { amount: 1 })]);
+      skipped("backlog", nothing, Array.from({ length: 30 }, (_, i) => event(i + 2, "gain", { amount: 1 })));
+      skipped("hidden window", nothing, [event(2, "gain")], () => true);
+      skipped("reconnect", (playback) => playback.resync(), [event(2, "gain")]);
+    }
+
+    // --- an animation that never ends is abandoned -----------------------------
+    {
+      const { playback, log, last } = rig(createPlayback, { stallMs: 20, cardMs: 20, backlogMs: 12000 });
+      playback.push(board([]));
+      playback.push(board([event(1, "move", { from: 0, tile: 2 }), event(2, "gain", { amount: 5 })]));
+      await tick(80);
+      assert.deepEqual(log.played, [1, 2]);
+      assert.equal(log.skips, 2);
+      assert.equal(last().settled, true);
+    }
+
+    // --- a card waits to be read ----------------------------------------------
+    {
+      const { playback, log, last, step } = rig(createPlayback);
+      playback.push(board([]));
+      playback.push(board([event(1, "card", { card: "s1" }), event(2, "gain", { amount: 5 })]));
+      await step();
+      assert.deepEqual(log.reveals, [{ card: "s1", seat: 0 }]);
+      await tick(10);
+      assert.deepEqual(log.played, [1], "the game moved on under an unread card");
+      playback.dismissCard();
+      await tick();
+      assert.deepEqual(log.played, [1, 2]);
+      assert.equal(log.reveals.at(-1), null);
+      // jump() ends whatever is playing at once.
+      playback.jump();
+      assert.equal(last().settled, true);
+      assert.equal(log.skips, 1);
+      playback.dispose();
+    }
+    // --- whoever walks away stays on the board until that is told --------------
+    {
+      const { playback, log, last, step } = rig(createPlayback);
+      playback.push(board([]));
+      const live = board([event(1, "move", { from: 0, tile: 2 }), event(2, "left", { seat: 1 })]);
+      live.seats[1] = { ...live.seats[1], left: true, money: 0 };
+      playback.push(live);
+      await step();
+      assert.deepEqual(log.played, [1, 2]);
+      assert.equal(log.placed.at(-1).seats[1].left, false, "gone before their event");
+      await step();
+      assert.equal(log.placed.at(-1).seats[1].left, true);
+      assert.equal(last().settled, true);
+    }
+
+    // --- fines feed the festival pot, the bank keeps the rest ------------------
+    {
+      const after = [
+        event(1, "pay", { amount: 80 }),
+        event(2, "free", { amount: 50 }),
+        event(3, "free"),
+        event(4, "buy", { tile: 3, amount: 60 }),
+      ].reduce(applyEvent, board([]));
+      assert.equal(after.pot, 130);
+    }
+
+    // --- a team-mate's help goes from one purse to the other -------------------
+    {
+      const after = applyEvent(board([]), event(1, "help", { seat: 1, other: 0, amount: 120 }));
+      assert.deepEqual(after.seats.map(({ money }) => money), [1120, 880]);
+    }
+
+    // --- doubles in a row are counted between two boards of the server --------
+    {
+      const rolls = [[2, 2], [5, 5], [1, 1], [3, 4]].map((dice, i) => event(i + 1, "roll", { dice }));
+      const counts = rolls.map((_, i) => rolls.slice(0, i + 1).reduce(applyEvent, board([], { doubles: 0 })).doubles);
+      assert.deepEqual(counts, [1, 2, 3, 0]);
+      assert.equal([rolls[0], event(2, "turn", { seat: 1 })].reduce(applyEvent, board([], { doubles: 0 })).doubles, 0);
+    }
+
+    // --- what a bankrupt player still has goes to the creditor -----------------
+    {
+      const debtor = event(1, "bankrupt", { amount: 130 });
+      const owed = applyEvent(board([]), { ...debtor, other: 1 });
+      assert.deepEqual(owed.seats.map(({ money }) => money), [0, 1130]);
+      const bank = applyEvent(board([]), debtor);
+      assert.deepEqual(bank.seats.map(({ money }) => money), [0, 1000]);
+    }
+
+    // --- a mortgaged place still counts, and offers only the way back ----------
+    {
+      const held = board([]);
+      const [one, two] = TURKIYE_RULES.tiles.filter((tile) => tile.kind === "utility");
+      held.tiles[one.id] = { owner: 0, level: 0, mortgaged: true };
+      held.tiles[two.id] = { owner: 0, level: 0, mortgaged: false };
+      assert.equal(heldOfKind(held, "utility", 0), 2);
+      const both = { raise: true, redeem: true };
+      assert.equal(cashAction(held, one.id, both).move, turkiyeMove.redeem(one.id));
+      assert.equal(cashAction(held, two.id, both).move, turkiyeMove.mortgage(two.id));
+      assert.equal(cashAction(held, two.id, { raise: false, redeem: true }), null);
+    }
+
+    // --- a side counts together, and everybody sells only their own ------------
+    {
+      const teams = board([]);
+      const seat = (team, money) => ({ ...teams.seats[0], team, money });
+      teams.seats = [seat(1, 1000), seat(2, 1000), seat(1, 40)];
+      const own = (owner, tile, level = 0) => (teams.tiles[tile] = { owner, level, mortgaged: false });
+      const [kars, van, erzurum] = TURKIYE_RULES.tiles.filter(({ region }) => region === "dogu").map(({ id }) => id);
+      own(0, kars, 1);
+      own(2, van, 1);
+      own(2, erzurum);
+      assert.ok(ownsRegion(teams, kars), "team-mates hold a region together");
+      assert.equal(canBuild(teams, erzurum, 0), "", "a team-mate's city may be built on");
+      assert.notEqual(canBuild(teams, erzurum, 2), "", "whoever builds pays");
+      assert.notEqual(canBuild(teams, erzurum, 1), "", "the other side may not");
+      assert.notEqual(canBuild(teams, kars, 0), "", "houses go up evenly over the whole region");
+      assert.equal(canSell(teams, van), "");
+      assert.equal(canMortgage(teams, erzurum), "Önce bölgedeki evleri sat");
+      own(2, van);
+      assert.equal(canMortgage(teams, erzurum), "", "a team-mate's houses do not stand in the way");
+      own(1, erzurum);
+      assert.ok(!ownsRegion(teams, kars));
+      const [one, two] = TURKIYE_RULES.tiles.filter((tile) => tile.kind === "utility");
+      own(0, one.id);
+      own(2, two.id);
+      assert.equal(heldOfKind(teams, "utility", 0), 2);
+      assert.equal(heldOfKind(teams, "utility", 1), 0);
+
+      const debt = { ...teams, phase: "debt", debt: { seat: 2, amount: 160, creditor: 1 } };
+      assert.deepEqual(helpNeeded(debt, 0), { seat: 2, amount: 120 });
+      assert.equal(helpNeeded(debt, 1), null, "the other side does not help");
+      assert.equal(helpNeeded(debt, 2), null, "nobody helps themselves");
+      assert.equal(helpNeeded(teams, 0), null);
+      debt.seats = debt.seats.map((one) => ({ ...one, team: 0 }));
+      assert.equal(helpNeeded(debt, 0), null, "nobody is a team-mate without teams");
+      assert.ok(!ownsRegion(debt, kars));
+    }
+
+    // --- whose place is shown: the last piece to arrive ------------------------
+    {
+      const walked = [
+        event(1, "turn"),
+        event(2, "move", { tile: 3 }),
+        event(3, "roll"),
+        event(4, "move", { tile: 9 }),
+      ];
+      assert.equal(arrivalOf(board([event(1, "turn")]), 0), null, "nobody has come to the first corner at the start");
+      assert.deepEqual(arrivalOf(board(walked), 0), { seat: 0, tile: 9 }, "after a double the piece moves again");
+      assert.deepEqual(
+        arrivalOf(board([...walked, event(5, "turn", { seat: 1 })]), 1),
+        { seat: 0, tile: 9 },
+        "it stays until the next piece arrives",
+      );
+      assert.deepEqual(arrivalOf(board([...walked, event(5, "jump", { seat: 0, tile: 29 })]), 0), { seat: 0, tile: 29 });
+      const late = board([], { round: 4 });
+      late.seats[1].pos = 12;
+      assert.deepEqual(arrivalOf(late, 1), { seat: 1, tile: 12 }, "a board without its events");
+      assert.equal(arrivalOf(late, 7), null);
+    }
+
+    // --- what the arrival cost, whatever happens to the place afterwards --------
+    {
+      const [kars, van] = TURKIYE_RULES.tiles.filter(({ region }) => region === "dogu").map(({ id }) => id);
+      const festival = TURKIYE_RULES.tiles.find(({ corner }) => corner === "festival").id;
+      const come = (tile) => [event(1, "turn"), event(2, "roll"), event(3, "move", { tile })];
+      const says = (after, { owner = 1, viewer = 0, tile = kars, ...more } = {}) => {
+        const now = board([...come(tile), ...after], more);
+        now.tiles[tile] = { owner, level: 0, mortgaged: false };
+        return arrivalCost(now, viewer, tile, 0);
+      };
+      const rent = TURKIYE_RULES.tiles[kars].rent[0];
+      const bare = { big: `₺${rent}`, small: "Kira ödersin" };
+      assert.deepEqual(says([]), bare, "the rent that is about to be paid");
+      assert.deepEqual(says([event(4, "rent", { other: 1, tile: kars, amount: rent }), event(5, "turn", { seat: 1 })]), bare);
+      assert.deepEqual(says([event(4, "debt", { other: 1, tile: kars, amount: rent }), event(5, "sell", { tile: van })]), bare);
+
+      const sold = [event(4, "auctionStart", { seat: -1, tile: kars }), event(5, "auctionEnd", { seat: 1, tile: kars, amount: 70 })];
+      for (const viewer of [-1, 0, 1, 2]) {
+        const { big, small } = says(sold, { viewer });
+        assert.equal(big, "Kira yok", "nobody pays rent for a place that was sold after they came");
+        assert.equal(small, viewer === 1 ? "Senin yerin" : "Sahibi var");
+      }
+      const elsewhere = [event(4, "auctionEnd", { seat: 1, tile: van, amount: 70 })];
+      assert.deepEqual(says(elsewhere), bare, "another place's auction changes nothing");
+      const given = [event(4, "tradeOpen", { seat: -1 }), event(5, "trade", { seat: 0, other: 1 })];
+      assert.equal(says(given).big, "Kira yok", "given away in a trade after coming to it");
+      assert.equal(says([event(4, "turn", { seat: 1 })]).big, "Kira yok", "redeemed on the next turn");
+      const paid = [event(4, "rent", { other: 1, tile: kars, amount: rent }), event(5, "tradeOpen", { seat: -1 })];
+      assert.equal(says(paid, { owner: 2, viewer: 2 }).small, "Kira", "the rent went to whoever owned it then");
+      assert.equal(says(paid, { owner: 2, viewer: 1 }).small, "Kira alırsın");
+
+      const pot = (after, amount) => says(after, { owner: -1, tile: festival, pot: amount }).big;
+      assert.equal(pot([], 80), "+₺80");
+      assert.equal(pot([event(4, "pot", { tile: festival, amount: 80 })], 0), "+₺80");
+      assert.equal(pot([event(4, "turn", { seat: 1 }), event(5, "free", { seat: 1, amount: 50 })], 50), "Kasa boş");
+    }
+
+    // --- my places fit into their corner ---------------------------------------
+    {
+      const held = board([]);
+      const priced = TURKIYE_RULES.tiles.filter(({ price }) => price > 0);
+      // The corner in windows of 1024, 1280 and 1624 pixels.
+      for (const [card, room] of [
+        [{ w: 52, h: 68 }, { w: 253, h: 132 }],
+        [{ w: 64, h: 84 }, { w: 381, h: 132 }],
+        [{ w: 64, h: 84 }, { w: 508, h: 132 }],
+      ]) {
+        for (let count = 1; count <= priced.length; count += 1) {
+          priced.forEach(({ id }, index) => (held.tiles[id] = { owner: index < count ? 0 : -1, level: 0, mortgaged: false }));
+          const groups = placesOf(held, 0);
+          const { piles, rack, step, gap, scale } = layPlaces(groups, card, room);
+          assert.equal(piles.flatMap(({ tiles }) => tiles).length, count, "a place is missing");
+          if (piles.length < groups.length) {
+            assert.ok((piles.length + 1) * (card.w + 10) - 10 > room.w, `${count} places share more piles than they must`);
+          }
+          assert.ok(scale >= 0.64 && gap >= 10 && step >= 0.35 * card.h, "too small to read");
+          // Laid out as the style sheet does it, a column of a rack fills up first.
+          const columns = [];
+          for (const { tiles } of piles) {
+            const tall = tiles.length * step + (rack ? 0 : card.h - step);
+            const last = columns.at(-1);
+            if (rack && last && last.tall + 16 + tall <= room.h / scale) last.tall += 16 + tall;
+            else columns.push({ tall });
+          }
+          const tall = Math.max(...columns.map((column) => column.tall)) * scale;
+          const wide = (columns.length * card.w + (columns.length - 1) * gap) * scale;
+          assert.ok(tall <= room.h + 0.01, `${count} places are ${tall} tall`);
+          assert.ok(wide <= room.w + 0.5, `${count} places are ${wide} wide, the corner ${room.w}`);
+        }
+      }
+    }
+
+    // --- the board: 36 equal squares, side by side, and room for six on each ---
+    {
+      const { BASE_D, BASE_W, CELL, TILE_COUNT, WALKING, passing, pawnSlot, tileRect } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
+      const inside = ({ x, z }, reach) => Math.abs(x) + reach < BASE_W / 2 + 1e-9 && Math.abs(z) + reach < BASE_D / 2 + 1e-9;
+      const squares = Array.from({ length: TILE_COUNT }, (_, id) => tileRect(id));
+      assert.equal(squares.length, 36);
+      squares.forEach((one, id) => {
+        assert.ok(one.w === CELL && one.d === CELL && inside(one, CELL / 2), `square ${id} is another size or off the board`);
+        squares.forEach((other, index) => {
+          const [dx, dz] = [Math.abs(one.x - other.x), Math.abs(one.z - other.z)];
+          if (index !== id) assert.ok(Math.max(dx, dz) > CELL - 1e-9, `squares ${id} and ${index} overlap`);
+          if (index === (id + 1) % 36) assert.ok(Math.abs(dx + dz - CELL) < 1e-9, `squares ${id} and ${index} do not touch`);
+        });
+        assert.ok(inside(passing(id), 0.215 * WALKING), `the way past square ${id} leaves the board`);
+        for (let count = 1; count <= 6; count += 1) {
+          const stand = Array.from({ length: count }, (_, index) => pawnSlot(id, count, index));
+          stand.forEach((slot, index) => {
+            const base = 0.215 * slot.scale;
+            assert.ok(inside(slot, base), `${index} of ${count} on square ${id} hangs over`);
+            assert.ok(Math.max(Math.abs(slot.x - one.x), Math.abs(slot.z - one.z)) + base < CELL / 2 + 0.02, `${index} of ${count} stands beside square ${id}`);
+            for (const other of stand.slice(index + 1)) {
+              assert.ok(Math.hypot(slot.x - other.x, slot.z - other.z) > 2 * base, `${count} on square ${id} touch`);
+            }
+          });
+        }
+      });
+    }
+
+    // --- the landmarks and the buildings: nobody inside them, no word behind them
+    {
+      const { CELL, TILE_COUNT, TILE_TOP, WALKING, pawnSlot, route, tileRect } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
+      const { LandmarksView } = await bundle("src/renderer/src/features/turkiye/scene/landmarks.ts");
+      const { buildings } = await bundle("src/renderer/src/features/turkiye/scene/models.ts");
+      const { BUILT, printEnd } = await bundle("src/renderer/src/features/turkiye/scene/tile-face.ts");
+      const { CameraRig } = await bundle("src/renderer/src/features/turkiye/scene/camera.ts");
+      const BASE = 0.215;
+      const houses = [1, 2, 3, 4, 5].map(buildings);
+      const rects = Array.from({ length: TILE_COUNT }, (_, id) => tileRect(id));
+      const tileAt = ({ x, z }) => rects.findIndex((one) => Math.abs(one.x - x) < CELL / 2 && Math.abs(one.z - z) < CELL / 2);
+      const view = new LandmarksView({});
+
+      // Everything that sticks up, by square, over a minute of its movements.
+      const parts = new Map([5, 10, 16, 22, 26, 32].map((id) => [id, []]));
+      const collect = (mesh) => {
+        const points = mesh.geometry.getAttribute("position");
+        const matrix = mesh.matrixWorld.clone();
+        for (let copy = 0; copy < (mesh.count ?? 1); copy += 1) {
+          if (mesh.isInstancedMesh) {
+            mesh.getMatrixAt(copy, matrix);
+          }
+          for (let i = 0; i < points.count; i += 1) {
+            const at = mesh.position.clone().fromBufferAttribute(points, i).applyMatrix4(matrix);
+            const id = tileAt(at);
+            assert.ok(parts.has(id), "a landmark sticks out over another square");
+            parts.get(id).push(at);
+          }
+        }
+      };
+      view.group.updateMatrixWorld(true);
+      view.group.children.forEach(collect);
+      const still = view.group.children[0];
+      for (let seconds = 1; seconds < 60; seconds += 1.7) {
+        view.move(seconds);
+        view.group.updateMatrixWorld(true);
+        view.group.children.filter((mesh) => mesh !== still).forEach(collect);
+      }
+
+      for (const [width, height, right, bottom] of [[1280, 720, 0, 0], [1624, 954, 0, 0], [1920, 1080, 0, 0], [1280, 720, 330, 110], [1920, 1080, 400, 130]]) {
+        const rig = new CameraRig(true);
+        rig.resize(width, height);
+        rig.cover(right, bottom);
+        rig.rested("overview");
+        const eye = rig.camera.position;
+        for (const id of [16, 32]) {
+          const behind = rects.findIndex(({ x, z }) => x === rects[id].x && Math.abs(z + CELL - rects[id].z) < 1e-9);
+          const end = rects[behind].z + printEnd(behind);
+          // Where the line of sight over each point meets the squares again.
+          const hides = parts.get(id).reduce((far, { y, z }) => Math.min(far, eye.z + ((z - eye.z) * (eye.y - TILE_TOP)) / (eye.y - y)), Infinity);
+          assert.ok(hides > end, `${id} covers the print of ${behind} by ${(end - hides).toFixed(3)} at ${width}x${height}`);
+        }
+        // Buildings may touch the hook of a "Ş", but no letter and no price.
+        for (const { id, kind } of TURKIYE_RULES.tiles) {
+          const behind = rects.findIndex(({ x, z }) => x === rects[id].x && Math.abs(z + CELL - rects[id].z) < 1e-9);
+          if (kind !== "city" || behind < 0) continue;
+          for (const geometry of houses) {
+            const at = geometry.getAttribute("position");
+            for (let i = 0; i < at.count; i += 1) {
+              const z = rects[id].z + BUILT + at.getZ(i);
+              const hides = eye.z + ((z - eye.z) * (eye.y - TILE_TOP)) / (eye.y - TILE_TOP - at.getY(i));
+              assert.ok(hides > rects[behind].z + 0.52, `the buildings on ${id} cover ${behind} by ${(rects[behind].z + 0.52 - hides).toFixed(3)}`);
+            }
+          }
+        }
+      }
+
+      // The ground each square's solid parts take, with a hair of tolerance.
+      const spans = (points) => ["x", "z"].flatMap((axis) => points.reduce(([low, high], at) => [Math.min(low, at[axis]), Math.max(high, at[axis])], [Infinity, -Infinity]));
+      const built = houses.slice(3).map((geometry) => {
+        geometry.computeBoundingBox();
+        const { min, max } = geometry.boundingBox;
+        return [min.x, max.x, min.z + BUILT, max.z + BUILT];
+      });
+      const solids = TURKIYE_RULES.tiles.map(({ kind, id }) => {
+        const { x, z } = rects[id];
+        if (parts.has(id)) return [spans(parts.get(id))];
+        return kind === "city" ? built.map(([left, right, far, near]) => [x + left, x + right, z + far, z + near]) : [];
+      });
+      const clear = ({ x, z }, base, id, who) => solids[id].forEach(([left, right, far, near]) => {
+        const gap = Math.hypot(Math.max(left - x, 0, x - right), Math.max(far - z, 0, z - near));
+        assert.ok(gap > base - 0.03, `${who} is ${(base - gap).toFixed(3)} inside what stands on ${id}`);
+      });
+      rects.forEach((_, id) => {
+        for (let count = 1; count <= 6; count += 1) {
+          for (let index = 0; index < count; index += 1) {
+            const slot = pawnSlot(id, count, index);
+            assert.ok(slot.scale > 0.6, `${count} on ${id} are only ${slot.scale.toFixed(2)} big`);
+            clear(slot, BASE * slot.scale, id, `${index} of ${count}`);
+          }
+        }
+        // Three squares on: past everybody who may stand there, out of one's own and into another.
+        const to = (id + 3) % TILE_COUNT;
+        const way = route(id, to, pawnSlot(id, 1, 0), pawnSlot(to, 1, 0));
+        const near = [id, to, (id + 1) % TILE_COUNT, (id + 2) % TILE_COUNT, (id + 35) % TILE_COUNT, (to + 1) % TILE_COUNT];
+        way.slice(1).forEach((next, leg) => {
+          const last = way[leg];
+          for (let part = 0; part <= 1; part += 0.05) {
+            const at = { x: last.x + (next.x - last.x) * part, z: last.z + (next.z - last.z) * part };
+            for (const tile of near) {
+              clear(at, BASE * WALKING, tile, `a walker from ${id}`);
+              for (let count = 1; count <= 5 && tile !== id && tile !== to; count += 1) {
+                for (let index = 0; index < count; index += 1) {
+                  const slot = pawnSlot(tile, count, index);
+                  const gap = Math.hypot(at.x - slot.x, at.z - slot.z) - BASE * (WALKING + slot.scale);
+                  assert.ok(gap > -0.005, `a walker from ${id} runs into ${index} of ${count} on ${tile} by ${(-gap).toFixed(3)}`);
+                }
+              }
+            }
+          }
+        });
+      });
+    }
+
+    // --- a sold square reads like the free one ---------------------------------
+    {
+      const { COIN, FACE, PLATE, drawPlate, drawTile } = await bundle("src/renderer/src/features/turkiye/scene/tile-face.ts");
+      // What is written, in board units: how big, and where from the middle.
+      const written = (draw) => {
+        const lines = [];
+        const canvas = { width: 0, height: 0 };
+        const at = { x: 0, y: 0, across: 1, down: 1 };
+        const kept = [];
+        const known = {
+          save: () => kept.push({ ...at }),
+          restore: () => Object.assign(at, kept.pop()),
+          translate: (x, y) => Object.assign(at, { x: at.x + x * at.across, y: at.y + y * at.down }),
+          scale: (x, y) => Object.assign(at, { across: at.across * x, down: at.down * y }),
+          measureText: (text) => ({ width: text.length * 0.45 * parseFloat(known.font.match(/([\d.]+)px/)[1]) }),
+          fillText: (text, x, y) => {
+            const unit = canvas.width / FACE;
+            const px = parseFloat(known.font.match(/([\d.]+)px/)[1]);
+            lines.push({
+              text, wide: (px * at.across) / unit, high: (px * at.down) / unit,
+              x: (at.x + x * at.across - canvas.width / 2) / unit, y: (at.y + y * at.down - canvas.height / 2) / unit,
+            });
+          },
+        };
+        canvas.getContext = () => new Proxy(known, { get: (all, key) => all[key] ?? (() => undefined) });
+        globalThis.document = { createElement: () => canvas };
+        try {
+          draw();
+        } finally {
+          delete globalThis.document;
+        }
+        return lines;
+      };
+      const near = (one, other, room) => Math.abs(one - other) <= room;
+      for (const tile of TURKIYE_RULES.tiles.filter(({ price }) => price > 0)) {
+        const free = written(() => drawTile(tile, { owner: -1, level: 0, mortgaged: false }));
+        const price = free.pop();
+        assert.equal(price.text, `₺${tile.price}`);
+        for (const mortgaged of [false, true]) {
+          assert.deepEqual(written(() => drawTile(tile, { owner: 2, level: 0, mortgaged })), free, `${tile.name} reads differently when sold`);
+        }
+        const [sold] = written(() => drawPlate("#123456", null, price.text));
+        assert.ok(near(sold.wide, price.wide, 1e-3) && near(sold.high, price.high, 1e-3), `the price of ${tile.name} changes its size`);
+        // Raised a little, it seems to lie further back.
+        assert.ok(near(sold.y + PLATE.z - PLATE.h / 1.3, price.y, 0.005), `the price of ${tile.name} moves`);
+        assert.ok(sold.x > price.x && sold.x - (price.text.length * 0.45 * price.wide) / 2 > COIN.x + COIN.r, "the price lies under the coin");
+      }
+    }
+
+    // --- waiting for the start: every face shows, nobody stands off the board --
+    {
+      const { BASE_D, BASE_W, lineSlot } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
+      const turn = -0.6;
+      for (let count = 1; count <= 6; count += 1) {
+        const line = Array.from({ length: count }, (_, index) => lineSlot(count, index, turn));
+        line.forEach((one, index) => {
+          const base = 0.215 * one.scale;
+          assert.ok(Math.abs(one.x) + base < BASE_W / 2 && Math.abs(one.z) + base < BASE_D / 2, `${index} of ${count} hangs over`);
+          const next = line[index + 1];
+          if (next) {
+            const [dx, dz] = [next.x - one.x, next.z - one.z];
+            assert.ok(Math.hypot(dx, dz) > 2 * base, `${index} of ${count} stands on somebody's base`);
+            assert.ok(dx * Math.cos(turn) - dz * Math.sin(turn) > 0.4, `${index} of ${count} is hidden`);
+          }
+        });
+      }
+    }
+
+    // --- the character screen: the whole figure, between the buttons and the faces
+    {
+      const { CameraRig } = await bundle("src/renderer/src/features/turkiye/scene/camera.ts");
+      const { TILE_TOP, lineSlot } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
+      const { x, z } = lineSlot(1, 0, -0.6);
+      for (const [width, height] of [[720, 432], [1280, 752], [1920, 1032], [2560, 1392]]) {
+        const rig = new CameraRig(true);
+        rig.resize(width, height);
+        rig.cover(0, 90);
+        rig.rested("pick");
+        const [hat, feet] = [TILE_TOP + 1.06, TILE_TOP].map((y) => {
+          const point = rig.camera.position.clone().set(x, y, z).project(rig.camera);
+          return { x: ((point.x + 1) / 2) * width, y: ((1 - point.y) / 2) * height };
+        });
+        const where = `${width}x${height}: ${Math.round(hat.y)} to ${Math.round(feet.y)}`;
+        assert.ok(hat.y > 56 && feet.y < height - 96, `the figure is covered at ${where}`);
+        assert.ok(feet.y - hat.y > (height - 146) * 0.65, `the figure is small at ${where}`);
+        assert.ok(Math.abs(hat.x - width / 2) < 2, `the figure is off the middle at ${where}`);
+      }
+    }
+
+    // --- "auto" quality: down when frames are late, and up again ---------------
+    {
+      const { Pace } = await bundle("src/renderer/src/features/turkiye/scene/motion.ts");
+      /** Draws for `seconds`; `cost(step)` is what a frame takes. Returns [when, step] of every change. */
+      const draw = (pace, seconds, cost, moving = true) => {
+        const changes = [];
+        for (let ms = 0; ms < seconds * 1000; ) {
+          const gap = cost(pace.step, ms);
+          ms += gap;
+          if (pace.frame(gap, moving)) changes.push([ms / 1000, pace.step]);
+        }
+        return changes;
+      };
+      const slow = draw(new Pace("auto"), 60, () => 60);
+      assert.deepEqual(slow.map(([, step]) => step), [1, 2], "a slow computer gives up both steps and stays there");
+      assert.ok(slow[0][0] > 2 && slow[0][0] < 5, `helped after ${slow[0][0]} s`);
+
+      const busy = new Pace("auto");
+      assert.deepEqual(draw(busy, 1.9, () => 90), [], "the first moments do not count");
+      assert.deepEqual(draw(busy, 30, () => 17), []);
+      draw(busy, 6, () => 50);
+      assert.equal(busy.step, 2);
+      const back = draw(busy, 40, () => 17);
+      assert.deepEqual(back.map(([, step]) => step), [1, 0], "a passing load leaves nothing behind");
+      assert.ok(back[1][0] < 26, `sharp again after ${back[1][0]} s`);
+      draw(busy, 600, () => 17);
+      draw(busy, 2.2, () => 50);
+      assert.ok(draw(busy, 60, () => 17)[0][0] < 14, "an hour later the wait is short again");
+
+      // Too slow for full pixels, fine without them.
+      const tries = draw(new Pace("auto"), 3600, (step) => (step === 0 ? 40 : 17)).filter(([, step]) => step === 0);
+      assert.ok(tries.length >= 3 && tries.length <= 8, `${tries.length} tries in an hour`);
+      tries.slice(1, 4).forEach(([at], i) => assert.ok(at - tries[i][0] > 10 * 4 ** (i + 1), "each wait is longer"));
+      // The same computer at a table where something moves for a few seconds and
+      // then nothing does: a full picture is on time only while nothing moves.
+      for (const [idle, move] of [[12, 3], [55, 4], [90, 6]]) {
+        const table = new Pace("auto");
+        let ups = 0;
+        for (let s = 0; s < 3600; s += idle + move) {
+          ups += draw(table, idle, () => 34, false).filter(([, step]) => step === 0).length;
+          draw(table, move, (step) => (step === 0 ? 40 : 17));
+        }
+        assert.ok(ups <= 8, `${ups} tries in an hour of play, ${idle} s apart`);
+      }
+
+      for (const [quality, step] of [["high", 0], ["low", 2]]) {
+        const fixed = new Pace(quality);
+        assert.deepEqual([draw(fixed, 60, () => 90), draw(fixed, 60, () => 17), fixed.step], [[], [], step]);
+      }
+      const stalled = new Pace("auto");
+      draw(stalled, 5, () => 17);
+      assert.deepEqual(draw(stalled, 60, (_, ms) => (ms % 5 < 1 ? 900 : 17)), [], "a stalled app is no slow picture");
+      assert.deepEqual(draw(stalled, 60, () => 401), []);
+    }
+
+    // --- the table list --------------------------------------------------------
+    {
+      const table = (rev) => ({ id: "t", rev });
+      const held = putTable(new Map(), "t", table(9));
+      assert.equal(putTable(held, "t", table(3)), held, "a late frame replaced a newer one");
+      await tick(5);
+      const askedAt = performance.now();
+      assert.equal(
+        listTablesInto(held, [table(3)], askedAt).get("t").rev,
+        3,
+        "a restarted server's lower rev must win the re-read",
+      );
+      await tick(5);
+      const fresher = putTable(new Map(), "t", table(9));
+      assert.equal(listTablesInto(fresher, [table(3)], askedAt).get("t").rev, 9);
+    }
+
+    // --- a seat at another game --------------------------------------------------
+    {
+      const { sitsElsewhere } = await bundle("src/renderer/src/features/minigames/turkiye-turn.ts");
+      const at = (game, over = {}) => ({ game, winner: null, draw: false, started: true, ...over });
+      assert.equal(sitsElsewhere(null), false);
+      assert.equal(sitsElsewhere(at("turkiye")), false, "the own table is no other game");
+      assert.equal(sitsElsewhere(at("chess")), true, "a running game would be lost");
+      assert.equal(sitsElsewhere(at("chess", { started: false })), true, "a waiting table would close");
+      assert.equal(sitsElsewhere(at("chess", { winner: 0 })), false, "a finished game holds nobody back");
+      assert.equal(sitsElsewhere(at("chess", { draw: true })), false, "nor does a drawn one");
+    }
+  } finally {
+    fs.rmSync(outDir, { recursive: true, force: true });
+  }
+
+  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, sold squares, line-up, character screen, picture quality, table list, other games)");
+};
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

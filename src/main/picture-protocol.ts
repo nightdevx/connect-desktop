@@ -5,6 +5,7 @@ import { backendClient, withAccessToken } from "./ipc/context";
 import { DesktopApiError } from "./clients/base-client";
 import {
   PICTURE_SCHEME,
+  ownFigureFile,
   parsePictureUrl,
   sniffImageType,
   type PictureRequest,
@@ -74,9 +75,24 @@ export const registerPictureScheme = (): void => {
   ]);
 };
 
+/** Most people have no figure of their own, which is no error: 204, not 404. */
+const ownFigure = async (file: string): Promise<Response> => {
+  const headers = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
+  try {
+    const bytes = await readFile(path.join(app.getPath("userData"), "turkiye", file));
+    return new Response(new Uint8Array(bytes), { headers: { ...headers, "Content-Type": sniffImageType(bytes) } });
+  } catch {
+    return new Response(null, { status: 204, headers });
+  }
+};
+
 /** After app ready, on the session the app's page runs in. */
 export const installPictureProtocol = (): void => {
   protocol.handle(PICTURE_SCHEME, async (request) => {
+    const own = ownFigureFile(request.url);
+    if (own !== null) {
+      return ownFigure(own);
+    }
     const picture = parsePictureUrl(request.url);
     if (!picture) {
       return new Response(null, { status: 400 });

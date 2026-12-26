@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toErrorMessage } from "@shared/error-message";
 import { isSeatedAt, type MinigameTable, type MultiplayerGameId } from "@shared/minigames";
 import { useUiStore } from "@/store/ui-store";
-import { multiplayerService } from "./multiplayer-service";
+import { multiplayerService, type TableSettings } from "./multiplayer-service";
+import { listTablesInto, onTablesReconnect, putTable } from "./table-sync";
+
+const RETRY_MS = 4000;
 
 export interface MultiplayerTablesController {
   /** The table this account is seated at, or null. */
@@ -22,7 +25,7 @@ export interface MultiplayerTablesController {
   /** Watch somebody else's table. Only meaningful for the selected game. */
   watch: (tableId: string) => void;
   stopWatching: () => void;
-  /** True until the first read of the registry resolves. */
+  /** True until the registry has been read. */
   isLoading: boolean;
   /** True while an action is in flight, so a board can refuse a double click. */
   isBusy: boolean;
@@ -43,7 +46,11 @@ export interface MultiplayerTablesController {
    * The host shaping the table before it is dealt. Anything left out is left
    * alone, so setting the seat count does not reset a hand size somebody chose.
    */
-  configure: (settings: { handSize?: number; maxSeats?: number }) => void;
+  configure: (settings: TableSettings) => void;
+  /** Changes the figure to play with, before the start. */
+  pick: (pawn: number) => void;
+  /** Changes sides at a table with teams, before the start. */
+  team: (team: number) => void;
   restart: () => void;
   leave: () => void;
 }
@@ -81,15 +88,7 @@ export function useMultiplayerTables(
   const [error, setError] = useState<string | null>(null);
 
   const applyTable = useCallback((tableId: string, table: MinigameTable | null) => {
-    setTables((current) => {
-      const next = new Map(current);
-      if (table) {
-        next.set(table.id, table);
-      } else {
-        next.delete(tableId);
-      }
-      return next;
-    });
+    setTables((current) => putTable(current, tableId, table));
   }, []);
 
   // The starting point. Everything after this arrives on the socket.
@@ -97,26 +96,37 @@ export function useMultiplayerTables(
   // Not keyed on `game`: the registry holds every game's tables and the split
   // below is a filter, so switching games must not throw away a list that is
   // already correct and re-read it.
+  // A failed read is no empty list: opening or joining a table then would give
+  // up a game this account still sits at.
   useEffect(() => {
     let cancelled = false;
+    let retry = 0;
+    const read = (): void => {
+      window.clearTimeout(retry);
+      const askedAt = performance.now();
+      void multiplayerService.listTables().then((result) => {
+        if (cancelled) {
+          return;
+        }
+        if (!result.ok) {
+          setError(toErrorMessage(result.error, "Masalar okunamadı."));
+          retry = window.setTimeout(read, RETRY_MS);
+          return;
+        }
+        setIsLoading(false);
+        // `ok` does not narrow `data` — DesktopResult is a struct with two
+        // optional fields, not a discriminated union.
+        const listed = result.data?.tables ?? [];
+        setTables((current) => listTablesInto(current, listed, askedAt));
+      });
+    };
 
-    void multiplayerService.listTables().then((result) => {
-      if (cancelled) {
-        return;
-      }
-      setIsLoading(false);
-      if (!result.ok) {
-        setError(toErrorMessage(result.error, "Masalar okunamadı."));
-        return;
-      }
-      // `ok` does not narrow `data` — DesktopResult is a struct with two
-      // optional fields, not a discriminated union.
-      const listed = result.data?.tables ?? [];
-      setTables(new Map(listed.map((table) => [table.id, table])));
-    });
-
+    read();
+    const unsubscribe = onTablesReconnect(read);
     return () => {
       cancelled = true;
+      window.clearTimeout(retry);
+      unsubscribe();
     };
   }, []);
 
@@ -289,8 +299,18 @@ export function useMultiplayerTables(
   );
 
   const configure = useCallback(
-    (settings: { handSize?: number; maxSeats?: number }) =>
+    (settings: TableSettings) =>
       withMyTable((tableId) => multiplayerService.configure(tableId, settings)),
+    [withMyTable],
+  );
+
+  const pick = useCallback(
+    (pawn: number) => withMyTable((tableId) => multiplayerService.pick(tableId, pawn)),
+    [withMyTable],
+  );
+
+  const team = useCallback(
+    (side: number) => withMyTable((tableId) => multiplayerService.team(tableId, side)),
     [withMyTable],
   );
 
@@ -318,6 +338,8 @@ export function useMultiplayerTables(
     join,
     start,
     configure,
+    pick,
+    team,
     move,
     sendMove,
     restart,
