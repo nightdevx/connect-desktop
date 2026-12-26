@@ -56,6 +56,8 @@ export class LinkMonitor {
   // The publishing connection's ICE is disconnected: a stall, as far as the
   // audio guard is concerned.
   private publisherIceDisconnected = false;
+  // The voice's round trip where the voice is not LiveKit's, each used once.
+  private voiceRttMs: number | null = null;
   // The QP band (link-guards.ts): the top layer's lowered ceiling on a calm
   // screen. Reset with the audio guard's caps, which hold the preset it cuts from.
   private qpBand: QpBandState = initialQpBand();
@@ -74,6 +76,7 @@ export class LinkMonitor {
     this.audioGuard = initialAudioGuard();
     this.qpBand = initialQpBand();
     this.publisherIceDisconnected = false;
+    this.voiceRttMs = null;
     this.downlinkStreak = 0;
   }
 
@@ -139,6 +142,10 @@ export class LinkMonitor {
     });
   }
 
+  public setVoiceRoundTrip(rttMs: number | null): void {
+    this.voiceRttMs = rttMs;
+  }
+
   /**
    * The fast layer in front of the preset step-down: cuts the share's bitrate
    * ceiling on the live sender while the microphone's round trip shows the
@@ -156,9 +163,12 @@ export class LinkMonitor {
     }
 
     const bandChanged = sender !== null && this.stepShareQpBand(snapshot, sender);
+    // Without a microphone here the snapshot only knows the video's own.
+    const rttMs = this.ctx.videoOnly ? this.voiceRttMs : snapshot.rttMs;
+    this.voiceRttMs = null;
     const step = stepAudioGuard(
       this.audioGuard,
-      snapshot.rttMs,
+      rttMs,
       this.ctx.desiredScreenEnabled && sender !== null,
       this.publisherIceDisconnected,
     );
@@ -171,7 +181,7 @@ export class LinkMonitor {
       logLiveKitDebug("stream-manager", "audio-guard", {
         action: step.action,
         factor: step.state.factor,
-        rttMs: snapshot.rttMs,
+        rttMs,
         baselineMs: step.baselineMs,
         iceDisconnected: this.publisherIceDisconnected,
       });

@@ -46,12 +46,6 @@
   outline: none;
 }
 
-.tth-hud ::selection,
-.tth-lobby ::selection {
-  background: var(--tt-go);
-  color: var(--tt-ink);
-}
-
 .tth-hud button:not(.tth-button, .tt-shell-button),
 .tth-lobby button:not(.tth-button, [aria-pressed="true"]) {
   color: inherit;
@@ -300,11 +294,11 @@
   align-items: flex-start;
   gap: 8px;
   /* The window's own buttons sit top right, two more of them in a voice room. */
-  width: calc(100% - 288px);
+  width: calc(100% - 360px);
 }
 
 .tt-root:has(.tt-shell-strip > .is-icon:first-child) .tth-bar {
-  width: calc(100% - 384px);
+  width: calc(100% - 456px);
 }
 
 .tth-round {

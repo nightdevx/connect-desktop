@@ -25,7 +25,7 @@ import {
 import { Houses, Icon, PawnMark, SeatBadge } from "./icons";
 import { Button, Plate, useAdoptFocus } from "./parts";
 import { isLight, placeColor, PlaceIcon, Scene } from "./scenes";
-import { usePawnOf } from "./seat-pawns";
+import { inkOn, usePawnOf } from "./seat-pawns";
 import { TeamMark, teamName } from "./team-mark";
 
 const R = TURKIYE_RULES;
@@ -45,6 +45,8 @@ interface Props {
   /** The seat that has just come here. The card then shows by itself, and says
    *  who came and what that costs them. */
   arrival?: number;
+  /** In a trade round: what can be done with this place there, as its first button. */
+  trade?: { label: string; main: boolean; off: Verdict; onPress: () => void };
 }
 
 /** What happens on a square nobody can own: a sentence, and the money in it. */
@@ -65,9 +67,6 @@ function squareText(board: TurkiyeBoard, rule: TurkiyeTileRule): { text: string;
       return { text: "Mola yeri. Burada bir şey ödenmez, bir şey alınmaz." };
   }
 }
-
-/** Black letters on the owner's colour where white ones would not be read. */
-const inkOn = (color: string): string => (color === "#e08a00" ? "var(--tt-ink)" : "#fff");
 
 function Owner({ table, board, mySeat, tile }: Pick<Props, "table" | "board" | "mySeat" | "tile">) {
   const { owner, mortgaged } = board.tiles[tile]!;
@@ -162,24 +161,24 @@ function Rents({ board, tile }: { board: TurkiyeBoard; tile: number }) {
     );
   }
 
-  const row = (key: number, icon: ReactNode, name: string, rent: number, on: boolean, extra = "") => (
-    <div key={key} data-now={on || undefined}>
+  const row = (icon: ReactNode, name: string, rent: number, on: boolean) => (
+    <div key={name} data-now={on || undefined}>
       <dt>
         <i aria-hidden="true">{icon}</i>
         {name}
-        {extra && <small>{extra}</small>}
-        {on && <small className="ttk-now">şimdi</small>}
+        {on && <small>şimdi</small>}
       </dt>
       <dd>{money(rent)}</dd>
     </div>
   );
+  // A whole region counts only where no house stands: houses have a fixed rent.
+  const [bare = 0, ...built] = rule.rent;
   const full = ownsRegion(board, tile);
   return (
     <dl className="ttk-rent" data-kind={rule.kind} aria-label="Kira">
       {rule.kind === "transport"
         ? R.transportRent.map((rent, index) =>
             row(
-              index,
               // The place itself stays lit in every row.
               [...PROPS].sort((a, b) => Number(b === rule.prop) - Number(a === rule.prop)).map((prop, place) => (
                 <span key={prop} data-off={place > index || undefined}>
@@ -191,17 +190,13 @@ function Rents({ board, tile }: { board: TurkiyeBoard; tile: number }) {
               paid && held === index + 1,
             ),
           )
-        : rule.rent.map((rent, houses) => {
-            const doubled = houses === 0 && full;
-            return row(
-              houses,
-              <Houses level={houses} />,
-              levelName(houses),
-              doubled ? rent * R.fullRegionFactor : rent,
-              paid && level === houses,
-              doubled ? "iki katı" : "",
-            );
-          })}
+        : [
+            row(null, levelName(0), bare, paid && level === 0 && !full),
+            row(<Icon name="check" size={17} />, "Bölge tamam", bare * R.fullRegionFactor, paid && level === 0 && full),
+            ...built.map((rent, index) =>
+              row(<Houses level={index + 1} />, levelName(index + 1), rent, paid && level === index + 1),
+            ),
+          ]}
     </dl>
   );
 }
@@ -238,7 +233,7 @@ function Region({ board, tile, brief }: { board: TurkiyeBoard; tile: number; bri
 }
 
 export function TileCard(props: Props) {
-  const { table, board, mySeat, tile, settled, busy, act, onClose, onBack, arrival } = props;
+  const { table, board, mySeat, tile, settled, busy, act, onClose, onBack, arrival, trade } = props;
   const box = useAdoptFocus<HTMLElement>(tile);
   const rule = tileRule(tile);
   const state = board.tiles[tile]!;
@@ -258,6 +253,17 @@ export function TileCard(props: Props) {
   const cash = mine ? cashAction(board, tile, moves) : null;
   const building = mine || (ownsRegion(board, tile) && sameSide(board.seats, state.owner, mySeat));
   const actions = [
+    trade ? (
+      <Button
+        key="trade"
+        tone={trade.main ? "main" : "plain"}
+        off={trade.off !== ""}
+        reason={trade.off}
+        onPress={trade.onPress}
+      >
+        {trade.label}
+      </Button>
+    ) : null,
     building && moves.build && rule.kind === "city" && state.level < 5 && !state.mortgaged
       ? action(
           state.level === 4 ? "Otel yap" : "Ev dik",
@@ -321,7 +327,7 @@ export function TileCard(props: Props) {
                 <dd>{money(mortgageValue(tile))}</dd>
               </div>
             </dl>
-            {region && <Region board={board} tile={tile} brief={arrival !== undefined} />}
+            {region && <Region board={board} tile={tile} brief={arrival !== undefined || trade !== undefined} />}
           </>
         ) : (
           <>
@@ -333,7 +339,8 @@ export function TileCard(props: Props) {
             )}
           </>
         )}
-        {settled && actions.length > 0 && <div className="ttk-acts">{actions}</div>}
+        {/* What goes into an offer does not wait for somebody else's trade to play. */}
+        {(settled || trade) && actions.length > 0 && <div className="ttk-acts">{actions}</div>}
         {mine && settled && !actions.length && !moves.raise && (
           <p className="ttk-note">Ev ve ipotek işini kendi sıranda yaparsın.</p>
         )}

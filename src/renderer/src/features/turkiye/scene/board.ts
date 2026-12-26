@@ -168,7 +168,7 @@ export class BoardView {
   private title(): Mesh {
     const [canvas, g] = canvas2d(1024, 130);
     g.fillStyle = "#f3d58c";
-    g.letterSpacing = "14px";
+    g.letterSpacing = "18px";
     // It stands upright below the camera, which flattens it.
     writeLine(g, "TÜRKİYE TURU", 512, 66, 1000, 78, 1.5);
     const mesh = new Mesh(
@@ -184,9 +184,9 @@ export class BoardView {
   }
 
   /** Whose portrait is on the coins; resolves when the pictures are there. */
-  public async seat(pawns: readonly number[], mine: number): Promise<void> {
+  public async seat(pawns: readonly number[]): Promise<void> {
     await Promise.all(pawns.map(async (pawn, seat) => {
-      const { color, portrait } = pawnLook(pawn, seat === mine);
+      const { color, portrait } = pawnLook(pawn);
       const old = this.looks[seat];
       if (old.portrait === portrait) {
         return;

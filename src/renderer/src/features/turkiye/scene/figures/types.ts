@@ -1,4 +1,4 @@
-// What the board needs from the six animated players. Models and clips are made
+// What the board needs from the eight animated players: models and clips are made
 // in Blender; the board only places, turns and directs them.
 
 import type { Object3D } from "three";
@@ -15,15 +15,10 @@ export interface Figure {
   update: (seconds: number) => void;
   /** One still, sensible pose for people who switched animations off. */
   still: (clip: FigureClip) => void;
+  /** Paints the stand in the colour of the pawn, where the model leaves it to the game. */
+  paint?: (color: string) => void;
   dispose: () => void;
 }
 
-/** One that can sit at any seat: its stand is painted. */
-export interface OwnFigure extends Figure {
-  paint: (color: string) => void;
-}
-
-export type LoadOwnFigure = () => Promise<OwnFigure | null>;
-
-/** All six, in the order of TURKIYE_PAWNS. */
+/** All of them, in the order of TURKIYE_PAWNS. */
 export type LoadFigures = () => Promise<Figure[]>;

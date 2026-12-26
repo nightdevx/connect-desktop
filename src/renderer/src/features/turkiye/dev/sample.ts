@@ -44,6 +44,64 @@ export function deal(board: TurkiyeBoard, owner: number, count: number): void {
   });
 }
 
+/** Fifteen places for one seat, two regions locked by houses among them. */
+export function enrich(board: TurkiyeBoard, owner: number): void {
+  for (const id of [1, 3, 4, 5, 6, 7, 9, 10, 12, 13, 17, 19, 20, 24, 28]) {
+    board.tiles[id] = { ...board.tiles[id]!, owner };
+  }
+}
+
+let lastOffer = 10;
+
+/** The board after a move of the trade round, as the server would send it. */
+export function tradeMove(old: TurkiyeBoard, seat: number, move: string): TurkiyeBoard {
+  const board = structuredClone(old);
+  const [kind, ...rest] = move.split(":");
+  const list = (text: string) => (text ? text.split(",").map(Number) : []);
+  const offers = board.trade!.offers;
+  const drop = (gone: (offer: (typeof offers)[number]) => boolean) => {
+    board.trade!.offers = offers.filter((offer) => !gone(offer));
+  };
+  const at = offers.find(({ id }) => id === Number(rest[0]));
+  switch (kind) {
+    case "offer": {
+      const [to, give, giveMoney, want, wantMoney] = rest as [string, string, string, string, string];
+      drop((offer) => offer.from === seat && offer.to === Number(to));
+      board.trade!.offers.push({
+        id: (lastOffer += 1),
+        from: seat, to: Number(to), give: list(give), giveMoney: Number(giveMoney), want: list(want), wantMoney: Number(wantMoney),
+      });
+      board.seats[seat]!.ready = false;
+      break;
+    }
+    case "accept": {
+      if (!at) break;
+      for (const id of at.give) board.tiles[id]!.owner = at.to;
+      for (const id of at.want) board.tiles[id]!.owner = at.from;
+      board.seats[at.from]!.money += at.wantMoney - at.giveMoney;
+      board.seats[at.to]!.money += at.giveMoney - at.wantMoney;
+      drop(({ give, want }) => [...give, ...want].some((id) => [...at.give, ...at.want].includes(id)));
+      board.events.push({
+        id: (board.events.at(-1)?.id ?? 0) + 1, kind: "trade", seat: at.to, other: at.from, tile: -1, from: -1, amount: 0, offer: at,
+      });
+      break;
+    }
+    case "reject":
+    case "cancel":
+      drop(({ id }) => id === at?.id);
+      break;
+    case "ready":
+      board.seats[seat]!.ready = rest[0] === "1";
+      break;
+    case "sell":
+      board.tiles[Number(rest[0])]!.level -= 1;
+      break;
+    default:
+      break;
+  }
+  return board;
+}
+
 export function sampleBoard(phase: TurkiyePhase = "roll", seats = 4): TurkiyeBoard {
   const all = [
     seat(0, 14, 1240, { freeCards: 1, vote: true, worth: 2410 }),
@@ -69,7 +127,7 @@ export function sampleBoard(phase: TurkiyePhase = "roll", seats = 4): TurkiyeBoa
     pot: 210,
     remainingMs: 42_000,
     paused: false,
-    auction: phase === "auction" ? { tile: 24, bid: 140, bidder: 2, folded: [1] } : null,
+    auction: phase === "auction" ? { tile: 24, bid: 140, bidder: 2, folded: [1, 3] } : null,
     debt: phase === "debt" ? { seat: 0, amount: 1480, creditor: 2 } : null,
     trade:
       phase === "trade"
@@ -77,7 +135,7 @@ export function sampleBoard(phase: TurkiyePhase = "roll", seats = 4): TurkiyeBoa
             offers: [
               { id: 1, from: 1, to: 0, give: [5, 6], giveMoney: 120, want: [10], wantMoney: 0 },
               { id: 2, from: 0, to: 3, give: [23], giveMoney: 0, want: [19, 20], wantMoney: 50 },
-            ],
+            ].filter(({ from, to }) => Math.max(from, to) < seats),
           }
         : null,
     tradeVote: { needed: Math.floor(voters / 2) + 1, open: true, pending: false },

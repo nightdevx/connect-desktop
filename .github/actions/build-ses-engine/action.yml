@@ -1,0 +1,87 @@
+name: Build ses-engine
+description: >
+  Builds ses-engine.exe from the private engine repository at the commit pinned
+  in native/ses-engine/ENGINE_REF and copies it to native/ses-engine/bin/. Does
+  nothing when no commit is pinned. Windows runner only. The caller must have
+  checked out this repository first and set up Node.
+inputs:
+  repository:
+    description: Engine repository as owner/name (secret EKRAN_REPO).
+    required: true
+  ssh-key:
+    description: Read-only deploy key of the engine repository (secret EKRAN_DEPLOY_KEY).
+    required: true
+  ref:
+    description: Commit to build instead of the one in ENGINE_REF (dry runs only).
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Resolve engine commit
+      id: ref
+      shell: pwsh
+      env:
+        REF_OVERRIDE: ${{ inputs.ref }}
+      run: |
+        $ref = $env:REF_OVERRIDE
+        if ([string]::IsNullOrWhiteSpace($ref)) {
+          $ref = (Get-Content native/ses-engine/ENGINE_REF |
+            Where-Object { $_.Trim() -ne "" -and -not $_.TrimStart().StartsWith("#") } |
+            Select-Object -First 1)
+        }
+        if ([string]::IsNullOrWhiteSpace($ref)) {
+          Write-Host "No commit in native/ses-engine/ENGINE_REF: the voice engine is not shipped."
+          exit 0
+        }
+        if ($ref.Trim() -notmatch '^[0-9a-f]{40}$') {
+          throw "native/ses-engine/ENGINE_REF is not a 40-character commit SHA."
+        }
+        "sha=$($ref.Trim())" | Add-Content -Path $env:GITHUB_OUTPUT
+
+    - name: Check out engine source
+      if: steps.ref.outputs.sha != ''
+      uses: actions/checkout@v4
+      with:
+        repository: ${{ inputs.repository }}
+        ref: ${{ steps.ref.outputs.sha }}
+        ssh-key: ${{ inputs.ssh-key }}
+        path: ses-src
+        persist-credentials: false
+
+    - name: Install Rust toolchain from rust-toolchain.toml
+      if: steps.ref.outputs.sha != ''
+      shell: pwsh
+      working-directory: ses-src
+      run: |
+        rustup show active-toolchain
+        if ($LASTEXITCODE -ne 0) {
+          rustup toolchain install
+          if ($LASTEXITCODE -ne 0) { throw "rustup toolchain install failed" }
+        }
+
+    - name: Cache cargo
+      if: steps.ref.outputs.sha != ''
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: ses-src
+        key: ses
+
+    - name: Build ses-engine
+      if: steps.ref.outputs.sha != ''
+      shell: pwsh
+      working-directory: ses-src
+      run: |
+        cargo build --release --locked -p ses-engine
+        if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+
+    # copy-engine.mjs refuses an engine with another IPC schema.
+    - name: Copy engine into native/ses-engine/bin
+      if: steps.ref.outputs.sha != ''
+      shell: pwsh
+      run: |
+        node scripts/copy-engine.mjs ses ses-src
+        if ($LASTEXITCODE -ne 0) { throw "copy-engine failed" }
+        $size = (Get-Item native/ses-engine/bin/ses-engine.exe).Length
+        if ($size -lt 100KB) { throw "ses-engine.exe is suspiciously small ($size bytes)" }
+        Write-Host "ses-engine.exe ready ($size bytes)"

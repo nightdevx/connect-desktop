@@ -32,6 +32,11 @@ export function setFont(g: CanvasRenderingContext2D, px: number, weight = 700): 
   g.font = `${weight} condensed ${px}px ${FAMILY}`;
 }
 
+/** Every line is set this large and the canvas scaled to its size. Where Windows
+ *  does not smooth text, a letter is a whole number of the font's pixels wide: on
+ *  the squares, drawn in board units, that would be none at all. */
+const EM = 100;
+
 /** Writes one centred line that never gets wider than `width`. */
 export function writeLine(
   g: CanvasRenderingContext2D,
@@ -42,19 +47,18 @@ export function writeLine(
   px: number,
   stretch = 1,
 ): void {
-  setFont(g, px);
+  setFont(g, EM);
   // A long name is first set narrower and only then smaller.
-  const fit = width / g.measureText(text).width;
+  const fit = (width * EM) / (px * g.measureText(text).width);
   const narrow = Math.min(1, Math.max(0.84, fit));
-  const size = Math.min(px, (px * fit) / narrow);
-  setFont(g, size);
+  const size = Math.min(px, (px * fit) / narrow) / EM;
   g.save();
   g.translate(x, y);
-  g.scale(narrow, stretch);
+  g.scale(narrow * size, stretch * size);
   g.textAlign = "center";
   g.textBaseline = "alphabetic";
   // Capitals are about 0.7 em high, so this puts them, not the em box, on y.
-  g.fillText(text, 0, size * 0.35);
+  g.fillText(text, 0, EM * 0.35);
   g.restore();
 }
 

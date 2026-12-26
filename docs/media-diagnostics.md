@@ -4,7 +4,7 @@ Bu belge, yönetim panelinden indirilen `.ndjson` dosyasının tam sözleşmesid
 Dosyayı bir analize verirken bu belgeyi de ver: alan adları, birimler ve olay
 sözlüğü burada tanımlı.
 
-**Şema sürümü: 4.** Her satır kendi sürümünü taşır.
+**Şema sürümü: 5.** Her satır kendi sürümünü taşır.
 
 ## 1. Dosya biçimi
 
@@ -17,10 +17,10 @@ oturumun `session` satırı. Aralık indirmesi böyle çalışır, tek oturum
 indirmesinde tek bir blok olur.
 
 ```
-{"type":"session","schemaVersion":4,"sessionId":"...", ...}
+{"type":"session","schemaVersion":5,"sessionId":"...", ...}
 {"type":"entry","sessionId":"...","entry":{...}}
 {"type":"entry","sessionId":"...","entry":{...}}
-{"type":"session","schemaVersion":4,"sessionId":"...", ...}
+{"type":"session","schemaVersion":5,"sessionId":"...", ...}
 ...
 ```
 
@@ -103,6 +103,10 @@ Birim her alan adında yazılı: `Ms`, `Bps`, `Pct`.
 | `remotes` | **v2.** Katılımcı bazında alım: `{identity, samples, packetLossPct, concealmentPct, jitterMs, bitrateBps}`. **Tek kişi mi bozuk, herkes mi** sorusunun cevabı — biri bozuksa onun gönderme yolu, hepsi bozuksa bu makinenin indirme yolu. v1'de hepsi tek sayıya havuzlanıyordu. |
 | `verdicts` | **v2.** `{code, headline, evidence[]}`. Sıralı teşhis ve dayandığı sayılar. `deriveVerdicts(summary)` saf fonksiyonu üretir; okuyucu tarafında yeniden çalıştırılabilir, yani eski oturumlar bugünün kurallarıyla yeniden yargılanır. |
 | `icePathSamples` | **v3.** `{publisher, subscriber}`: her bağlantının hangi ağ yolunda kaç örnek geçirdiği; anahtar `protokol/yerel aday tipi`, ör. `udp/host`, `udp/srflx`, `tcp/host`, `udp/relay`. Sağlıklı oturumda yalnız `udp/…` ve `relay` olmayan anahtarlar görünür. `tcp/…` oturumun ICE/TCP yedeğinde, `…/relay` bir TURN aktarma sunucusu üzerinden aktığı demektir. İkisi de RTT ve kayıp sayılarında görünmez, bu alan tek tanıktır. |
+| `voiceProvider` | **v5.** Sesi en son taşıyan sistem: `ses` (kendi motorumuz) ya da `livekit`. Sistem oturum içinde değiştiyse `session/voice-system-changed` olayı vardır. |
+| `voice` | **v5.** Yalnız ses motorunun taşıdığı oturumlarda. `path` (`udp` / `tunnel`), `protection` (kopya kademesi), `noiseTier`, `echoPath`: değer → örnek sayısı. `echoLeakDb`, `latencyMs` (ağızdan kulağa tahmin), `bufferMs` (titreşim tamponu): istatistik. `missedInput` / `missedOutput`: aygıtların kaçırdığı 10 ms'lik bloklar; `late` / `skipped`: geç gelen ve atlanan kareler (oturum toplamı). `handsFreeInput` / `handsFreeOutput`: açık aygıt Bluetooth kulaklığın arama profilinde mi; bilinmiyorsa `null`. Aygıt adı ve kimliği yazılmaz. |
+
+Ses motoru oturumlarında `rttMs`, kayıp, `inboundAudioJitterMs`, `inboundAudioConcealmentPct`, `remotes` (yalnız `concealmentPct`), `problems` ve `episodes` de motorun ölçümlerinden dolar; `tunnel` yolu `tcp-media` etiketi alır.
 
 ## 5. `problems` — türetilmiş sorun etiketleri
 
@@ -150,6 +154,15 @@ kodlayıcı sorunudur; `cpu-limited` tek başına gerçekten yetersiz işlemcidi
 | `scope` | Kaynak modül. |
 | `name` | Olay adı. |
 | `data` | Olaya özel yük. 4 KB'yi aşarsa `{truncated:true, bytes, preview}` olur. |
+
+Ses motoru odalarında 2 saniyede bir `stats/voice-stats` örneği yazılır:
+`rttMs`, `path`, `up` / `down` (`lossPct`, `jitterMs`), `latency`, `protection`,
+`noiseTier`, `echoPath`, `echoLeakDb`, `missedInput` / `missedOutput` ve
+`talkers` (`userId`, `delayMs`, `targetMs`, `concealed` örnek, `late` ve
+`skipped` kare). Sayaçlar bir önceki örnekten bu yana olan farktır. Olaylar:
+`voice/engine-connection` (`state`; `joined` sonrası `connecting` motorun yeniden
+başladığını gösterir), `voice/device-failed`, `voice/ended`, `voice/room-lost`,
+`session/voice-system-changed`.
 
 ### Kapsamlar
 
@@ -354,6 +367,7 @@ jq -r 'select(.type=="entry" and .entry.name=="ice-state"
 | 2 | Teşhis katmanı. **Yeni özet alanları:** `episodes`, `remotes`, `verdicts`; `outboundVideo.limitationSeconds` / `sourceFps` / `sourceResolutions` / `encodeMsPerFrame` / `framesDroppedPct` / `retransmittedPct`. **Yeni örnek alanları:** giden seste `trackKey` ve `retransmittedPct`, gelen seste `silentPct` / `jitterBufferTargetMs` / `packetsDiscarded`, giden videoda `sourceFps` / `sourceResolution` / `encodeMsPerFrame` / `framesDroppedPct`. **Anlamı değişen:** `concealmentPct` artık DTX sessizliğini saymıyor (bu yüzden sürüm arttı); `problems` etiketleri tek örnekle değil `problemDwellSamples` kadar ardışık örnekle tetikleniyor; `availableOutgoingBitrateBps` 1 Gbps yer tutucusunda `null`; renegotiation'ı aşan pencerelerde oran alanları `null`. **Yeni olay:** `stream-manager/quality-limitation-detected` (kararın dayandığı ölçümler), `stream-manager/room-signal-reconnecting`, `session/lobby-changed` (eskiden yanlışlıkla `room-reconnected`). |
 | 3 | Bağlantı yolu. **Yeni problem etiketleri** (sürümü bu artırdı): `relay-path`, `tcp-media`. **Yeni karar:** `fallback-path` (medya TCP ya da TURN yolundan aktı). **Yeni özet alanı:** `icePathSamples`. **Yeni örnek alanı:** `icePaths`. **Yeni olaylar:** `session/connect-request` (yeniden bağlanma isteğinin sonucu: `noop-alive` / `joined-in-flight` / `new-room` / `replaced-room`), `stream-manager/ice-path-changed`, `stream-manager/ice-state` (ICE durum geçişleri), `session/first-remote-audio` (tıklamadan ilk uzak sese), `stream-manager/audio-guard` (ses bekçisi), `stream-manager/downlink-loss` (indirme kaybı teşhisi). **Yeni alan:** `session/connection-state` içinde `expected` (kullanıcının kendi ayrılışı ya da oda değişimi). **Anlamı değişen:** bir oturum artık bir oda: başka odaya geçiş yeni oturum açar, `session/lobby-changed` yazılmaz (v2'de bu olaydan sonra yeni odanın kaydı kayboluyordu). **Sonradan, sürüm artırmadan eklenen olaylar:** `mic-controller/input-device-follow`, `stream-manager/hands-free-output`, `remote-media/output-device-error`, `remote-media/master-limiter`, `remote-media/voice-levelling`, `stream-manager/encoder-fallback`, `stream-manager/screen-ladder-resized`, `stream-manager/codec-override`, `stream-manager/qp-band`. **Sonradan, sürüm artırmadan eklenen alanlar:** özette `outboundVideo.qp` / `keyFrames` / `pli` ve `inboundVideo.freezeMs` / `frameIntervalStdDevMs` / `hardwareDecoderSamples` / `softwareDecoderSamples`; örnekte giden videoda `qp` / `keyFrames` / `pli` / `nack` / `pps` / `layers`, örnekte `transport`, istemcide `encodeCapabilities` / `gpuDevices` / `ekranCaps`, gelen videoda `freezeMs` / `frameIntervalStdDevMs` / `framesDropped` / `hardwareDecoder` / `element` / `visible`. |
 | 4 | Kendi ekran motoru. **Yeni özet alanı:** `ekran` (`engine`: kodlayıcı, kodek, kodlama ms, FPS, bit hızı, tahmin, kayıp, FEC, NACK, LTR toparlanma, anahtar kare; `viewer`: çözme ms, kare aralığı, donma; izleyici alanları motor ya da arayüz doldurana kadar boş). **Sonradan eklenen istemci alanı:** `ekranCaps` zaten v3'te vardı. |
+| 5 | Kendi ses motoru. **Yeni özet alanları:** `voiceProvider`, `voice`. **Yeni örnek:** `stats/voice-stats`. **Yeni olaylar:** `voice/*`, `session/voice-system-changed`. |
 
 Şemayı değiştirirken: alan silmek ya da anlamını değiştirmek sürüm artışı
 gerektirir; alan eklemek gerektirmez. `MEDIA_DIAGNOSTICS_SCHEMA_VERSION` ve

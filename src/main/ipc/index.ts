@@ -9,6 +9,7 @@ import { registerWatchHandlers } from "./handlers/watch-handlers";
 import { registerMediaDiagnosticsHandlers } from "./handlers/media-diagnostics-handlers";
 import { registerGuildHandlers } from "./handlers/guild-handlers";
 import { registerScreenEngineHandlers } from "./handlers/screen-engine-handlers";
+import { registerVoiceEngineHandlers } from "./handlers/voice-engine-handlers";
 import {
   streamHub,
   getSessionStore,
@@ -18,6 +19,7 @@ import {
 import { STREAM_PORT_REQUEST_CHANNEL } from "./stream-host-client";
 import { isTrustedSender } from "./handle";
 import { closeScreenEngineForQuit } from "../ekran-engine/instance";
+import { closeVoiceEngineForQuit } from "../ses-engine/instance";
 
 const IPC_INVOKE_CHANNELS = [
   "app:ping",
@@ -37,11 +39,13 @@ const IPC_INVOKE_CHANNELS = [
   "desktop:open-webrtc-internals",
   "desktop:screen-capture-sources",
   "desktop:open-screen-recording-settings",
+  "desktop:open-microphone-settings",
   "desktop:running-game",
   "desktop:window-minimize",
   "desktop:window-toggle-maximize",
   "desktop:window-close",
   "desktop:window-attention",
+  "desktop:window-show",
   "desktop:window-state",
   "desktop:auth-register",
   "desktop:auth-change-password",
@@ -240,6 +244,12 @@ const IPC_INVOKE_CHANNELS = [
   "desktop:screen-engine-decode-failed",
   "desktop:screen-engine-decode-caps",
   "desktop:screen-engine-self-preview",
+  "desktop:media-session",
+  "desktop:voice-engine-attach",
+  "desktop:voice-engine-join",
+  "desktop:voice-engine-leave",
+  "desktop:voice-engine-command",
+  "desktop:voice-engine-net-test",
 ] as const;
 
 const clearIpcInvokeHandlers = (): void => {
@@ -250,8 +260,8 @@ const clearIpcInvokeHandlers = (): void => {
 
 export async function cleanupBeforeAppQuit(): Promise<void> {
   streamHub.stopAll();
-  // Alongside the lobby leave: the engine gets its grace period while that runs.
-  const engineClosed = closeScreenEngineForQuit();
+  // Alongside the lobby leave: the engines get their grace period while that runs.
+  const enginesClosed = Promise.all([closeScreenEngineForQuit(), closeVoiceEngineForQuit()]);
 
   const current = getSessionStore().get();
   if (current) {
@@ -263,7 +273,7 @@ export async function cleanupBeforeAppQuit(): Promise<void> {
       // Best-effort cleanup; app shutdown should continue even if backend is unreachable.
     }
   }
-  await engineClosed;
+  await enginesClosed;
 }
 
 export function registerIpcHandlers(): void {
@@ -281,6 +291,7 @@ export function registerIpcHandlers(): void {
   registerMediaDiagnosticsHandlers();
   registerGuildHandlers();
   registerScreenEngineHandlers();
+  registerVoiceEngineHandlers();
 
   // Every page load asks for its port to the stream host (see the preload).
   // A listener rather than a handler: the answer is a port, posted back.

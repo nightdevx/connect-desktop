@@ -65,7 +65,7 @@ export interface TurkiyeRules {
   quickRounds: number;
   /** 0 means Klasik has no round limit. */
   classicRoundCap: number;
-  auctionStart: number;
+  auctionOpenPercent: number;
   auctionStep: number;
   seconds: {
     decision: number;
@@ -213,6 +213,10 @@ export interface TurkiyeBoard {
   remainingMs: number;
   /** Everybody is offline: the game waits. */
   paused: boolean;
+  /** The next bid is `bid` and a step at least; until somebody bids, `bid` is a
+   *  step below the opening price and `bidder` -1. `folded` holds who may not bid
+   *  any more: whoever did not buy the place is in there from the start, as the
+   *  first. */
   auction: { tile: number; bid: number; bidder: number; folded: number[] } | null;
   debt: { seat: number; amount: number; creditor: number } | null;
   trade: { offers: TurkiyeOffer[] } | null;
@@ -265,6 +269,8 @@ export const TURKIYE_PAWNS = [
   { id: "girisimci", name: "Girişimci", color: "#7443c8" },
   { id: "emlakci", name: "Emlakçı", color: "#0d8f83" },
   { id: "mudur", name: "Genel müdür", color: "#3a4250" },
+  { id: "kurye", name: "Kurye", color: "#4caf2f" },
+  { id: "ejderha", name: "Ejderha", color: "#cf4b97" },
 ] as const;
 
 /** The two sides of a game with teams. A colour always means a pawn and what it

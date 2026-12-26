@@ -299,6 +299,7 @@
   gap: 8px;
   min-height: 0;
   padding: 8px;
+  background: inherit;
 }
 
 .ttk-rent {
@@ -331,6 +332,7 @@
 .ttk-rent dt > i {
   display: flex;
   width: 58px;
+  color: var(--tt-good);
 }
 
 .ttk-rent[data-kind="transport"] > div {
@@ -486,11 +488,17 @@
   font: 700 26px/1 var(--tt-display);
 }
 
+/* In a low window the card scrolls under what can be done with it. */
 .ttk-acts {
+  position: sticky;
+  bottom: 0;
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
   gap: 6px;
+  margin: 0 -8px -8px;
+  padding: 2px 8px 8px;
+  background: inherit;
 }
 
 .tth-hud .ttk-acts .tth-button {
@@ -517,7 +525,7 @@
 
 @container (max-width: 274px) {
   /* The marked row says it here; read aloud it stays. */
-  .ttk-now {
+  .ttk-rent small {
     position: absolute;
     overflow: hidden;
     width: 1px;
@@ -737,7 +745,7 @@
   font-stretch: 75%;
 }
 
-.ttk-mini-ready {
+.ttk-mini-badge {
   position: absolute;
   top: -0.35em;
   right: -0.35em;
@@ -751,8 +759,29 @@
   color: var(--tt-ink);
 }
 
-.ttk-mini-ready svg {
+.ttk-mini-badge svg {
   width: 0.7em;
+}
+
+.ttk-mini[data-badge="in"] .ttk-mini-badge {
+  background: var(--tt-sign);
+  color: #fff;
+}
+
+.ttk-mini[data-badge="out"] .ttk-mini-badge {
+  background: #fff;
+}
+
+.ttk-mini[data-badge="locked"] .ttk-mini-badge {
+  background: var(--tt-line);
+}
+
+/* It lies on the table now: here only its place is left. */
+.ttk-mini[data-badge="in"] .ttk-mini-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(255 250 240 / 0.62);
 }
 
 .ttk-mini:is(:hover, :focus-visible, [aria-expanded="true"]) {
@@ -1081,6 +1110,16 @@
 
 /* ---- Low windows ---- */
 
+@media (max-height: 719px) {
+  .ttk-rent > div {
+    height: 20px;
+  }
+
+  .ttk-rent > [data-now] {
+    height: 24px;
+  }
+}
+
 @media (max-height: 640px) {
   .tth-reveal {
     place-items: end center;
@@ -1105,7 +1144,7 @@
   }
 
   .ttk-rent > div {
-    height: 21px;
+    height: 19px;
   }
 }
 
@@ -1115,8 +1154,9 @@
     overflow-y: auto;
   }
 
-  .ttk-body {
+  .ttk-deed > .ttk-body {
     flex: none;
+    overflow: visible;
   }
 }
 

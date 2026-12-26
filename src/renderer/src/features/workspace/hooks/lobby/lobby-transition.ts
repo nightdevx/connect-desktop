@@ -16,12 +16,48 @@
 export interface LobbyTransitionState {
   joiningLobbyId: string | null;
   isLeaving: boolean;
+  /** Room changes made here that the lobby stream has not confirmed yet. */
+  ownMoves: { from: string; to: string; at: number }[];
 }
 
 export const createLobbyTransitionState = (): LobbyTransitionState => ({
   joiningLobbyId: null,
   isLeaving: false,
+  ownMoves: [],
 });
+
+const OWN_MOVE_TTL_MS = 30_000;
+
+export const noteOwnMove = (
+  state: LobbyTransitionState,
+  from: string,
+  to: string,
+  now = Date.now(),
+): void => {
+  state.ownMoves.push({ from, to, at: now });
+};
+
+/**
+ * Whether a "moved" message is about a change this device made, and if so
+ * settles it. Joins are exclusive, so every switch is answered by one such
+ * message, and it may come after the user has already moved on again: judging
+ * it by the current room took the user's own quick switch for another device
+ * and left the room.
+ */
+export const takeOwnMove = (
+  state: LobbyTransitionState,
+  from: string,
+  to: string,
+  now = Date.now(),
+): boolean => {
+  state.ownMoves = state.ownMoves.filter((move) => now - move.at < OWN_MOVE_TTL_MS);
+  const index = state.ownMoves.findIndex((move) => move.from === from && move.to === to);
+  if (index < 0) {
+    return false;
+  }
+  state.ownMoves.splice(index, 1);
+  return true;
+};
 
 export const isLobbyTransitionBusy = (state: LobbyTransitionState): boolean =>
   state.joiningLobbyId !== null || state.isLeaving;

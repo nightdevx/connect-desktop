@@ -6,7 +6,7 @@ import {
   type MutableRefObject,
 } from "react";
 import { type LobbyStateMember } from "@shared/desktop-api-types";
-import { type LiveKitMediaSession } from "@/features/livekit";
+import type { VoiceSession } from "@/features/voice";
 import { soundEffectManager } from "@/features/sound-effects";
 import workspaceService from "../../services";
 import { readAudioPreferences } from "../../workspace-media-utils";
@@ -19,7 +19,7 @@ const AUDIO_REASSERT_INTERVAL_MS = 15_000;
 interface UseAudioControlsParams {
   currentUserId: string;
   activeLobbyRef: MutableRefObject<string | null>;
-  liveKitSessionRef: MutableRefObject<LiveKitMediaSession | null>;
+  voiceSessionRef: MutableRefObject<VoiceSession | null>;
   setStatus: (message: string, tone: "ok" | "warn" | "error") => void;
   patchLobbyMemberState: (
     userId: string,
@@ -30,7 +30,7 @@ interface UseAudioControlsParams {
 export const useAudioControls = ({
   currentUserId,
   activeLobbyRef,
-  liveKitSessionRef,
+  voiceSessionRef,
   setStatus,
   patchLobbyMemberState,
 }: UseAudioControlsParams) => {
@@ -40,6 +40,13 @@ export const useAudioControls = ({
   const [headphoneEnabled, setHeadphoneEnabled] = useState<boolean>(
     () => readAudioPreferences().defaultHeadphoneEnabled
   );
+
+  // What the user wants now, for the join: it holds on to the render it began
+  // in, and what was muted or deafened while it waited must not be undone.
+  const micEnabledRef = useRef(micEnabled);
+  micEnabledRef.current = micEnabled;
+  const headphoneEnabledRef = useRef(headphoneEnabled);
+  headphoneEnabledRef.current = headphoneEnabled;
 
   // A moderator has taken this user's microphone away.
   //
@@ -54,12 +61,12 @@ export const useAudioControls = ({
 
   // 0. Continuous state synchronization with the active LiveKit session
   useEffect(() => {
-    void liveKitSessionRef.current?.setMicrophoneEnabled(micEnabled);
-  }, [liveKitSessionRef, micEnabled]);
+    void voiceSessionRef.current?.setMicrophoneEnabled(micEnabled);
+  }, [voiceSessionRef, micEnabled]);
 
   useEffect(() => {
-    liveKitSessionRef.current?.setDeafened(!headphoneEnabled);
-  }, [liveKitSessionRef, headphoneEnabled]);
+    voiceSessionRef.current?.setDeafened(!headphoneEnabled);
+  }, [voiceSessionRef, headphoneEnabled]);
 
   // declareAudioState pushes BOTH flags, always.
   //
@@ -105,13 +112,13 @@ export const useAudioControls = ({
       // setMicrophoneEnabled here queued a full redundant apply behind — or in
       // front of — the real one in the serialised mic queue, and left a dropped
       // promise on every join.
-      liveKitSessionRef.current?.setDeafened(!headphoneEnabled);
+      voiceSessionRef.current?.setDeafened(!headphoneEnabledRef.current);
 
       if (declare) {
-        await declareAudioState(lobbyId, micEnabled, headphoneEnabled);
+        await declareAudioState(lobbyId, micEnabledRef.current, headphoneEnabledRef.current);
       }
     },
-    [micEnabled, headphoneEnabled, liveKitSessionRef, declareAudioState],
+    [voiceSessionRef, declareAudioState],
   );
 
   // Drift watchdog.
@@ -183,7 +190,7 @@ export const useAudioControls = ({
 
       patchLobbyMemberState(currentUserId, { muted: !next });
 
-      void liveKitSessionRef.current
+      void voiceSessionRef.current
         ?.setMicrophoneEnabled(next)
         .catch(() => {
           setStatus(
@@ -205,7 +212,7 @@ export const useAudioControls = ({
           });
       }
     },
-    [activeLobbyRef, currentUserId, liveKitSessionRef, patchLobbyMemberState, setStatus]
+    [activeLobbyRef, currentUserId, voiceSessionRef, patchLobbyMemberState, setStatus]
   );
 
   // Turning the microphone ON while a moderator mute stands is the one thing
@@ -260,7 +267,7 @@ export const useAudioControls = ({
     soundEffectManager.playHeadphoneToggle(next);
 
     // LiveKit sync: when deafened (next=false), silence all remote audio.
-    liveKitSessionRef.current?.setDeafened(!next);
+    voiceSessionRef.current?.setDeafened(!next);
 
     // Deafening also mutes the mic. Set it directly instead of scheduling
     // handleMicToggle on a timeout — the old version read a `micEnabled` that
@@ -294,7 +301,7 @@ export const useAudioControls = ({
     currentUserId,
     patchLobbyMemberState,
     setStatus,
-    liveKitSessionRef,
+    voiceSessionRef,
     micEnabled,
     headphoneEnabled,
     applyMicState,
@@ -302,6 +309,7 @@ export const useAudioControls = ({
 
   return {
     micEnabled,
+    micEnabledRef,
     micLocked,
     setMicEnabled,
     headphoneEnabled,

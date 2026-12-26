@@ -12,6 +12,7 @@ import {
   getDefaultScreenShareQuality as getBaseDefaultScreenShareQuality,
 } from "../screen-share";
 import { type VideoCodecPreference } from "../livekit";
+import { readVoiceEnginePreferences } from "./voice-engine-preferences";
 import {
   ALL_NOTIFICATION_SOUND_GROUPS,
   type NotificationSoundGroups,
@@ -106,6 +107,7 @@ export const readAudioPreferences = (): AudioPreferences => {
       voiceLevellingEnabled?: boolean;
       notificationSoundVolume?: number;
       notificationSoundGroups?: Partial<NotificationSoundGroups>;
+      engine?: unknown;
     };
 
     const normalizeVolume = (value: unknown): number => {
@@ -145,6 +147,7 @@ export const readAudioPreferences = (): AudioPreferences => {
         controls: parsed.notificationSoundGroups?.controls !== false,
         connection: parsed.notificationSoundGroups?.connection !== false,
       },
+      engine: readVoiceEnginePreferences(parsed.engine),
     };
   } catch {
     return {

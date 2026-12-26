@@ -25,8 +25,12 @@ import {
   type MediaDiagnosticsStat,
   type MediaDiagnosticsStatsInput,
   type MediaDiagnosticsSummary,
+  type MediaDiagnosticsVoiceProvider,
+  type MediaDiagnosticsVoiceSummary,
 } from "@shared/media-diagnostics";
 import { classifyIcePath, icePathKey } from "@shared/media-stats";
+import type { VoiceBridgeEvent } from "@shared/voice-engine-bridge";
+import type { VoiceEngineStatsEvent, VoiceTalker } from "@shared/voice-engine-protocol";
 
 const emptyIcePathSamples = (): MediaDiagnosticsIcePathSamples => ({
   publisher: {},
@@ -50,6 +54,30 @@ const emptyClient = (): MediaDiagnosticsClient => ({
   audioInputCount: null,
   audioOutputCount: null,
 });
+
+const emptyVoice = (): MediaDiagnosticsVoiceSummary => ({
+  samples: 0,
+  path: {},
+  protection: {},
+  noiseTier: {},
+  echoPath: {},
+  echoLeakDb: null,
+  latencyMs: null,
+  bufferMs: null,
+  missedInput: 0,
+  missedOutput: 0,
+  late: 0,
+  skipped: 0,
+  handsFreeInput: null,
+  handsFreeOutput: null,
+});
+
+/** Keeps a full room inside one entry's byte cap. */
+const MAX_TALKERS_PER_SAMPLE = 30;
+
+/** Growth of a running count; one that went back started again from zero. */
+const since = (now: number, before: number | undefined): number =>
+  before === undefined ? 0 : now >= before ? now - before : now;
 
 const emptyOutboundVideo = (): MediaDiagnosticsOutboundVideoSummary => ({
   codecs: {},
@@ -193,6 +221,15 @@ class MediaDiagnosticsCollector {
   private openEpisodes = new Map<string, MediaDiagnosticsEpisode>();
   private remotes = new Map<string, RemoteAccumulator>();
   private icePathSamples: MediaDiagnosticsIcePathSamples = emptyIcePathSamples();
+  private voiceProvider: MediaDiagnosticsVoiceProvider | null = null;
+  private voice: MediaDiagnosticsVoiceSummary | null = null;
+  private lastVoiceSampleAt = 0;
+  private missedBefore: { input: number; output: number } | null = null;
+  private talkersBefore = new Map<string, VoiceTalker>();
+  // Devices outlive sessions and are told only when they change. The ids stay
+  // here, to look up the class of an open one; they are never recorded.
+  private handsFreeIds = new Set<string>();
+  private openDevices: { input: string | null; output: string | null } = { input: null, output: null };
 
   public isActive(): boolean {
     return this.sessionId !== null;
@@ -252,6 +289,9 @@ class MediaDiagnosticsCollector {
     this.openEpisodes = new Map();
     this.remotes = new Map();
     this.icePathSamples = emptyIcePathSamples();
+    this.voiceProvider = null;
+    this.voice = null;
+    this.resetVoiceBaselines();
 
     this.record("session", "session-started", { lobbyId });
     this.startTimer();
@@ -560,8 +600,8 @@ class MediaDiagnosticsCollector {
       breached.add(MEDIA_DIAGNOSTIC_PROBLEMS.tcpMedia);
     }
 
-    this.commitSampleProblems(breached);
-    this.trackEpisodes(breached, snapshot);
+    this.commitSampleProblems("livekit", breached);
+    this.trackEpisodes("livekit", breached, this.samplePeaks(snapshot));
 
     const publisherPath = icePathKey(snapshot.icePaths?.publisher ?? null);
     const subscriberPath = icePathKey(snapshot.icePaths?.subscriber ?? null);
@@ -613,6 +653,163 @@ class MediaDiagnosticsCollector {
     });
   }
 
+  /** Says which system carries the room's voice from here on. */
+  public setVoiceProvider(provider: MediaDiagnosticsVoiceProvider): void {
+    if (!this.sessionId) {
+      return;
+    }
+    if (this.voiceProvider && this.voiceProvider !== provider) {
+      this.record("session", "voice-system-changed", { from: this.voiceProvider, to: provider });
+    }
+    this.voiceProvider = provider;
+    this.resetVoiceBaselines();
+  }
+
+  /** Every event of the voice engine's bridge; records only while it carries the session. */
+  public recordEngineEvent(event: VoiceBridgeEvent): void {
+    if (event.type === "devices") {
+      this.handsFreeIds = new Set(
+        [...event.inputs, ...event.outputs].filter((device) => device.handsFree).map((device) => device.id),
+      );
+      return;
+    }
+    if (event.type === "deviceState") {
+      this.openDevices[event.direction] = event.state === "open" ? event.device : null;
+    }
+    if (!this.sessionId || this.voiceProvider !== "ses") {
+      return;
+    }
+    switch (event.type) {
+      case "stats":
+        return this.recordEngineStats(event);
+      case "connection":
+        // "waiting" is a lost network; "connecting" after "joined" a restarted engine.
+        return this.record("voice", "engine-connection", { state: event.state });
+      case "deviceState":
+        if (event.state === "failed") {
+          this.record("voice", "device-failed", { direction: event.direction, error: event.error });
+        }
+        return;
+      case "ended":
+        return this.record("voice", "ended", { reason: event.reason });
+      case "roomLost":
+        return this.record("voice", "room-lost", { reason: event.reason });
+      default:
+    }
+  }
+
+  private resetVoiceBaselines(): void {
+    this.lastVoiceSampleAt = 0;
+    this.missedBefore = null;
+    this.talkersBefore = new Map();
+  }
+
+  private recordEngineStats(stats: VoiceEngineStatsEvent): void {
+    const now = Date.now();
+    // The engine tells once a second; recorded at LiveKit's rhythm, with room for jitter.
+    if (now - this.lastVoiceSampleAt < MEDIA_DIAGNOSTICS_LIMITS.sampleIntervalMs - 200) {
+      return;
+    }
+    this.lastVoiceSampleAt = now;
+    this.samples += 1;
+    this.durationMs = now - this.startedAtMs;
+
+    const voice = (this.voice ??= emptyVoice());
+    voice.samples += 1;
+    if (stats.path) {
+      bump(voice.path, stats.path);
+    }
+    bump(voice.protection, stats.protection);
+    bump(voice.noiseTier, stats.noiseTier);
+    bump(voice.echoPath, stats.echoPath);
+    voice.echoLeakDb = pushStat(voice.echoLeakDb, stats.echoLeakDb);
+    voice.latencyMs = pushStat(voice.latencyMs, stats.latency?.totalMs ?? null);
+    voice.bufferMs = pushStat(voice.bufferMs, stats.latency?.jitterBufferMs ?? null);
+    const missedInput = since(stats.missedInput, this.missedBefore?.input);
+    const missedOutput = since(stats.missedOutput, this.missedBefore?.output);
+    this.missedBefore = { input: stats.missedInput, output: stats.missedOutput };
+    voice.missedInput += missedInput;
+    voice.missedOutput += missedOutput;
+
+    const breached = new Set<string>();
+    const peaks: Record<string, number> = {};
+    const judge = (problem: string, value: number | null, limit: number): void => {
+      if (value !== null && value >= limit) {
+        breached.add(problem);
+        peaks[problem] = Math.max(peaks[problem] ?? value, value);
+      }
+    };
+
+    this.rttMs = pushStat(this.rttMs, stats.rttMs);
+    this.packetLossOutboundPct = pushStat(this.packetLossOutboundPct, stats.up?.lossPct ?? null);
+    this.packetLossInboundPct = pushStat(this.packetLossInboundPct, stats.down?.lossPct ?? null);
+    this.inboundAudioJitterMs = pushStat(this.inboundAudioJitterMs, stats.down?.jitterMs ?? null);
+    judge(MEDIA_DIAGNOSTIC_PROBLEMS.highRtt, stats.rttMs, MEDIA_DIAGNOSTIC_THRESHOLDS.highRttMs);
+    for (const leg of [stats.up, stats.down]) {
+      judge(MEDIA_DIAGNOSTIC_PROBLEMS.packetLoss, leg?.lossPct ?? null, MEDIA_DIAGNOSTIC_THRESHOLDS.packetLossPct);
+    }
+    if (stats.path === "tunnel") {
+      breached.add(MEDIA_DIAGNOSTIC_PROBLEMS.tcpMedia);
+    }
+
+    const talkers: Record<string, unknown>[] = [];
+    for (const talker of stats.talkers) {
+      const before = this.talkersBefore.get(talker.userId);
+      this.talkersBefore.set(talker.userId, talker);
+      const played = since(talker.played, before?.played);
+      const concealed = since(talker.concealed, before?.concealed);
+      const late = since(talker.late, before?.late);
+      const skipped = since(talker.skipped, before?.skipped);
+      voice.late += late;
+      voice.skipped += skipped;
+      // Somebody silent since the last sample has nothing to say here.
+      if (before && played + concealed + late + skipped === 0) {
+        continue;
+      }
+      const concealmentPct =
+        played + concealed > 0 ? Math.round((1000 * concealed) / (played + concealed)) / 10 : null;
+      this.inboundAudioConcealmentPct = pushStat(this.inboundAudioConcealmentPct, concealmentPct);
+      judge(
+        MEDIA_DIAGNOSTIC_PROBLEMS.audioConcealment,
+        concealmentPct,
+        MEDIA_DIAGNOSTIC_THRESHOLDS.audioConcealmentPct,
+      );
+      const remote = this.remoteOf(talker.userId);
+      if (remote) {
+        remote.samples += 1;
+        remote.concealmentPct = pushStat(remote.concealmentPct, concealmentPct);
+      }
+      if (talkers.length < MAX_TALKERS_PER_SAMPLE) {
+        talkers.push({
+          userId: talker.userId,
+          delayMs: Math.round(talker.delayMs),
+          targetMs: Math.round(talker.targetMs),
+          concealed,
+          late,
+          skipped,
+        });
+      }
+    }
+
+    this.commitSampleProblems("ses", breached);
+    this.trackEpisodes("ses", breached, peaks);
+
+    this.append("sample", "stats", "voice-stats", {
+      rttMs: stats.rttMs,
+      path: stats.path,
+      up: stats.up,
+      down: stats.down,
+      latency: stats.latency,
+      protection: stats.protection,
+      noiseTier: stats.noiseTier,
+      echoPath: stats.echoPath,
+      echoLeakDb: stats.echoLeakDb,
+      missedInput,
+      missedOutput,
+      talkers,
+    });
+  }
+
   /**
    * Groups consecutive breaching samples into stretches with a start, an end
    * and a worst value.
@@ -622,22 +819,23 @@ class MediaDiagnosticsCollector {
    * 5905 sample rows and reading four lines.
    */
   private trackEpisodes(
+    source: MediaDiagnosticsVoiceProvider,
     breached: Set<string>,
-    snapshot: MediaDiagnosticsStatsInput,
+    peaks: Record<string, number>,
   ): void {
     const at = this.durationMs;
-    const peaks = this.samplePeaks(snapshot);
 
-    for (const [problem, episode] of this.openEpisodes) {
-      if (breached.has(problem)) {
+    // An engine room has both kinds of sample; one must not close the other's.
+    for (const [key, episode] of this.openEpisodes) {
+      if (!key.startsWith(`${source}:`) || breached.has(episode.problem)) {
         continue;
       }
-      this.openEpisodes.delete(problem);
+      this.openEpisodes.delete(key);
       this.pushEpisode(episode);
     }
 
     for (const problem of breached) {
-      const open = this.openEpisodes.get(problem);
+      const open = this.openEpisodes.get(`${source}:${problem}`);
       const peak = peaks[problem] ?? null;
       if (open) {
         open.endMs = at;
@@ -647,7 +845,7 @@ class MediaDiagnosticsCollector {
         }
         continue;
       }
-      this.openEpisodes.set(problem, {
+      this.openEpisodes.set(`${source}:${problem}`, {
         problem,
         startMs: at,
         endMs: at,
@@ -709,23 +907,9 @@ class MediaDiagnosticsCollector {
     entry: MediaDiagnosticsStatsInput["inbound"][number],
   ): void {
     const identity = identityOfTrackKey(trackKey);
-    if (!identity) {
-      return;
-    }
-    let remote = this.remotes.get(identity);
+    const remote = identity ? this.remoteOf(identity) : null;
     if (!remote) {
-      if (this.remotes.size >= MEDIA_DIAGNOSTICS_MAX_REMOTES) {
-        return;
-      }
-      remote = {
-        identity,
-        samples: 0,
-        packetLossPct: null,
-        concealmentPct: null,
-        jitterMs: null,
-        bitrateBps: null,
-      };
-      this.remotes.set(identity, remote);
+      return;
     }
     remote.samples += 1;
     remote.packetLossPct = pushStat(remote.packetLossPct, entry.packetLossPct);
@@ -737,6 +921,26 @@ class MediaDiagnosticsCollector {
       );
       remote.jitterMs = pushStat(remote.jitterMs, entry.jitterMs);
     }
+  }
+
+  /** Null when the list is full. */
+  private remoteOf(identity: string): RemoteAccumulator | null {
+    let remote = this.remotes.get(identity);
+    if (!remote) {
+      if (this.remotes.size >= MEDIA_DIAGNOSTICS_MAX_REMOTES) {
+        return null;
+      }
+      remote = {
+        identity,
+        samples: 0,
+        packetLossPct: null,
+        concealmentPct: null,
+        jitterMs: null,
+        bitrateBps: null,
+      };
+      this.remotes.set(identity, remote);
+    }
+    return remote;
   }
 
   private buildEpisodes(): MediaDiagnosticsEpisode[] {
@@ -851,6 +1055,21 @@ class MediaDiagnosticsCollector {
       },
     };
 
+    if (this.voiceProvider) {
+      summary.voiceProvider = this.voiceProvider;
+    }
+    if (this.voice) {
+      const handsFree = (id: string | null): boolean | null => (id === null ? null : this.handsFreeIds.has(id));
+      summary.voice = {
+        ...this.voice,
+        echoLeakDb: roundStat(this.voice.echoLeakDb),
+        latencyMs: roundStat(this.voice.latencyMs),
+        bufferMs: roundStat(this.voice.bufferMs),
+        handsFreeInput: handsFree(this.openDevices.input),
+        handsFreeOutput: handsFree(this.openDevices.output),
+      };
+    }
+
     // Derived last, from the finished summary, so the same function can be run
     // again by a reader months later against a stored session.
     summary.verdicts = deriveVerdicts(summary);
@@ -863,16 +1082,17 @@ class MediaDiagnosticsCollector {
    * resets that problem's streak, so the dwell means "still bad", not "bad this
    * often".
    */
-  private commitSampleProblems(breached: Set<string>): void {
-    for (const problem of Object.keys(this.problemStreaks)) {
-      if (!breached.has(problem)) {
-        this.problemStreaks[problem] = 0;
+  private commitSampleProblems(source: MediaDiagnosticsVoiceProvider, breached: Set<string>): void {
+    for (const key of Object.keys(this.problemStreaks)) {
+      if (key.startsWith(`${source}:`) && !breached.has(key.slice(source.length + 1))) {
+        this.problemStreaks[key] = 0;
       }
     }
 
     for (const problem of breached) {
-      const streak = (this.problemStreaks[problem] ?? 0) + 1;
-      this.problemStreaks[problem] = streak;
+      const key = `${source}:${problem}`;
+      const streak = (this.problemStreaks[key] ?? 0) + 1;
+      this.problemStreaks[key] = streak;
       if (streak >= MEDIA_DIAGNOSTIC_THRESHOLDS.problemDwellSamples) {
         this.problems.add(problem);
       }

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { CallEncryptionState } from "../services/stream/call-e2ee";
+import type { CallEncryptionState } from "../services/stream/call-keys";
 
 // The current call's encryption state, for the call header's lock and safety
 // code. null outside a call. A store rather than React state for the same

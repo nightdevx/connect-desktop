@@ -103,9 +103,10 @@ export interface AdminChatReport {
   message?: unknown;
 }
 
-// GET /admin/media/health: LiveKit's own /metrics, summarised by the backend
-// (connect-backend internal/sfumetrics). Every number is over a window; nulls
-// mean the window had no samples.
+// GET /admin/media/health: LiveKit's own /metrics, and the own voice server's
+// in the same shape, summarised by the backend (connect-backend
+// internal/sfumetrics). Every number is over a window; nulls mean the window
+// had no samples.
 export interface AdminMediaHealthDist {
   samples: number;
   mean: number | null;
@@ -176,6 +177,8 @@ export interface AdminLivePublisher {
   screen: boolean;
   microphone: boolean;
   joinedAt: number;
+  /** Set when the voice is on the own voice server. */
+  voiceProvider?: "ses";
 }
 
 export interface AdminEmoteRow {

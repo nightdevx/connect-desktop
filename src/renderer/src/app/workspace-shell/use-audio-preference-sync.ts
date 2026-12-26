@@ -1,5 +1,5 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
-import type { LiveKitMediaSession } from "@/features/livekit";
+import type { VoiceSession } from "@/features/voice";
 import type { AudioPreferences } from "@/features/workspace";
 import type { StatusTone } from "@/store/ui-store";
 
@@ -13,7 +13,7 @@ export interface AudioPreferenceSyncOptions {
   audioPreferences: AudioPreferences;
   activeLobbyId: string | null;
   micEnabled: boolean;
-  liveKitSessionRef: MutableRefObject<LiveKitMediaSession | null>;
+  voiceSessionRef: MutableRefObject<VoiceSession | null>;
   setStatus: (message: string, tone: StatusTone) => void;
 }
 
@@ -21,7 +21,7 @@ export function useAudioPreferenceSync({
   audioPreferences,
   activeLobbyId,
   micEnabled,
-  liveKitSessionRef,
+  voiceSessionRef,
   setStatus,
 }: AudioPreferenceSyncOptions): void {
   const previousRef = useRef(audioPreferences);
@@ -47,8 +47,8 @@ export function useAudioPreferenceSync({
         next.noiseSuppressionPreset !== previous.noiseSuppressionPreset ||
         next.selectedAudioInputDeviceId !== previous.selectedAudioInputDeviceId);
 
-    if (activeLobbyId && liveKitSessionRef.current) {
-      liveKitSessionRef.current.setAudioProcessingPreferences({
+    if (activeLobbyId && voiceSessionRef.current) {
+      voiceSessionRef.current.setAudioPreferences({
         enhancedNoiseSuppressionEnabled: next.enhancedNoiseSuppressionEnabled,
         echoCancellationEnabled: next.echoCancellationEnabled,
         noiseSuppressionPreset: next.noiseSuppressionPreset,
@@ -57,11 +57,12 @@ export function useAudioPreferenceSync({
         masterVolume: next.masterVolume,
         microphoneVolume: next.microphoneVolume,
         voiceLevellingEnabled: next.voiceLevellingEnabled,
+        engine: next.engine,
       });
 
       if (shouldRefreshMicProcessing) {
-        liveKitSessionRef.current
-          .refreshMicrophoneProcessing()
+        voiceSessionRef.current
+          .refreshMicrophone()
           .catch((error: unknown) => {
             console.error("[audio-sync] mic refresh failed:", error);
             setStatus("Mikrofon yenilenemedi. Ses ayarlarından tekrar seç.", "warn");
@@ -70,5 +71,5 @@ export function useAudioPreferenceSync({
     }
 
     previousRef.current = next;
-  }, [audioPreferences, activeLobbyId, micEnabled, liveKitSessionRef, setStatus]);
+  }, [audioPreferences, activeLobbyId, micEnabled, voiceSessionRef, setStatus]);
 }

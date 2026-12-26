@@ -1,8 +1,1264 @@
-/* Türkiye Turu: trade table and result screen. A road sign frames the work:
-   blue enamel around a paper centre, places are licence plates. */
+/* Türkiye Turu: the trade round and the result screen. */
 
-/* ---- Shared by both screens ------------------------------------------- */
-.tt-trade,
+/* ---- The trade round ---------------------------------------------------- */
+
+/* Two halves. On the left the board, which can still be turned, moved and zoomed,
+   and under it the card of whatever place is clicked. On the right the trade. */
+.tth-hud[data-trade] {
+  --tth-side: clamp(384px, 48%, 780px);
+}
+
+.tth-hud[data-trade] .tth-foot {
+  grid-template: 100% / 100%;
+  right: calc(var(--tth-side) + 24px);
+  height: clamp(208px, 28%, 280px);
+}
+
+/* The faces on the right say the same. */
+.tth-hud[data-trade] .tth-seat-tag {
+  display: none;
+}
+
+/* The view buttons would cover the left edge of the board: here they lie over it,
+   in a row. */
+.tt-shell:has(.tth-hud[data-trade]) .ttm-views {
+  top: 84px;
+  left: 12px;
+  grid-auto-flow: column;
+  gap: 6px;
+}
+
+.tt-shell:has(.tth-hud[data-trade]) .ttm-views button {
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  height: 38px;
+  padding: 0 11px 0 8px;
+  font-size: 14px;
+}
+
+.tt-shell:has(.tth-hud[data-trade]) .ttm-views svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* The card of a place, lying on its side */
+
+.tth-hud[data-trade] .tth-foot > .ttk-deed {
+  position: relative;
+  inset: auto;
+  display: grid;
+  grid-template: 44px minmax(0, 1fr) 38px / minmax(176px, 0.62fr) minmax(0, 2fr);
+  align-self: stretch;
+  width: auto;
+  max-height: none;
+}
+
+.tth-foot > .ttk-deed > .ttk-head {
+  grid-column: 1 / -1;
+  min-height: 0;
+  padding-block: 0;
+}
+
+.tth-foot > .ttk-deed > .ttk-head > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.tth-foot > .ttk-deed > .ttk-head h2 {
+  font-size: 26px;
+}
+
+.tth-foot > .ttk-deed > .ttk-head p {
+  font-size: 16px;
+}
+
+.tth-foot > .ttk-deed > .ttk-scene {
+  grid-column: 1;
+  width: 100%;
+  height: 100%;
+}
+
+.tth-foot > .ttk-deed > .ttk-owner {
+  grid-column: 1;
+}
+
+.tth-foot > .ttk-deed > .ttk-body {
+  grid-row: 2 / -1;
+  grid-column: 2;
+  grid-template: auto auto minmax(0, 1fr) / minmax(0, 1.15fr) minmax(0, 1fr);
+  align-content: stretch;
+  gap: 8px 12px;
+}
+
+/* A square nobody can own has a sentence, and no owner under its picture. */
+.tth-foot > .ttk-deed:not(:has(> .ttk-owner)) > .ttk-scene {
+  grid-row: 2 / -1;
+}
+
+.tth-foot .ttk-body > :is(.ttk-rent, .ttk-dice) {
+  grid-row: 1 / -1;
+  grid-column: 1;
+}
+
+.tth-foot .ttk-body > .ttk-rent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.tth-foot .ttk-body > .ttk-rent > div {
+  height: auto;
+}
+
+.tth-foot .ttk-body > .ttk-dice {
+  grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr);
+}
+
+.tth-foot .ttk-dice > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-content: center;
+  align-items: center;
+  gap: 4px 7px;
+  padding: 0 12px;
+}
+
+.tth-foot .ttk-dice dd {
+  display: contents;
+}
+
+.tth-foot .ttk-dice dd > b {
+  white-space: nowrap;
+}
+
+.tth-foot .ttk-dice dd > span {
+  grid-column: 1 / -1;
+  font-size: 14px;
+}
+
+/* A sentence about a square, or about the die that is thrown for a place. */
+.tth-foot .ttk-body > .ttk-text {
+  grid-column: 1 / -1;
+}
+
+.tth-foot .ttk-body:has(> .ttk-dice) > .ttk-text {
+  grid-row: 2;
+  grid-column: 2;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.tth-foot .ttk-body > :is(.ttk-facts, .ttk-region, .ttk-acts, .ttk-note) {
+  grid-column: 2;
+}
+
+.tth-foot .ttk-body > :is(.ttk-acts, .ttk-note) {
+  grid-row: 3;
+  align-self: end;
+}
+
+.tth-foot .ttk-body > .ttk-acts {
+  position: static;
+  margin: 0;
+  padding: 0;
+}
+
+/* The sum goes under the word where both do not fit, and a second word under the first. */
+.tth-foot .ttk-acts .tth-button-label {
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 0;
+  white-space: normal;
+}
+
+/* Until something is clicked */
+
+.ttr-empty {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 20px;
+  border: 2px dashed rgb(29 43 54 / 0.5);
+  border-radius: 18px;
+  background: rgb(255 250 240 / 0.5);
+  font: 600 18px/1.25 var(--tt-display);
+  text-align: center;
+}
+
+.ttr-empty > svg {
+  flex: none;
+}
+
+/* What has just happened, between the board and the card. */
+.tth-hud[data-trade] .tth-feed {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  max-width: 100%;
+}
+
+.tth-hud[data-trade] .tth-corner {
+  display: none;
+}
+
+/* The rules lie over the board, not over the trade. */
+.tth-hud[data-trade] ~ .tth-hud > .tth-rules {
+  top: 130px;
+  right: auto;
+  bottom: calc(clamp(208px, 28%, 280px) + 24px);
+  left: 12px;
+  width: min(360px, 100% - 420px);
+  max-height: none;
+}
+
+/* The trade */
+
+.tth-column > .ttr-table {
+  flex: 1;
+}
+
+.ttr-table {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px;
+  min-height: 0;
+  padding: 13px 13px 12px;
+  pointer-events: auto;
+  animation: ttr-come 0.45s var(--tt-ease);
+}
+
+@keyframes ttr-come {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+
+.ttr-top {
+  display: grid;
+  grid-template: "ask clock done" 38px "who who who" auto / minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ttr-top > h2 {
+  grid-area: ask;
+  overflow: hidden;
+  padding-left: 4px;
+  font: 700 24px/1.2 var(--tt-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ttr-who {
+  display: flex;
+  grid-area: who;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ttr-tab {
+  display: grid;
+  flex: 1 1 0;
+  grid-template: "face name" minmax(20px, 1fr) "face state" auto / 42px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  min-width: 42px;
+  max-width: 260px;
+  height: 44px;
+  overflow: hidden;
+  padding-right: 8px;
+  border-radius: 9px;
+  background: var(--tt-sign-deep);
+  text-align: left;
+  transition: background-color 0.15s;
+}
+
+/* Every letter counts there. */
+.ttr-who:has(> :nth-child(4)) > .ttr-tab {
+  column-gap: 6px;
+  padding-right: 4px;
+}
+
+.ttr-tab > i {
+  grid-area: face;
+}
+
+.ttr-tab > i > .tth-badge {
+  display: grid;
+  width: 42px !important;
+  height: 44px !important;
+  place-items: end center;
+  border-radius: 0;
+}
+
+.ttr-tab > :is(b, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ttr-tab > b {
+  grid-area: name;
+  /* Room for the dot of a capital İ. */
+  padding-top: 3px;
+  font: 700 17px/19px var(--tt-text);
+}
+
+.ttr-tab > b > svg {
+  display: inline-block;
+  margin-right: 3px;
+  vertical-align: -0.08em;
+}
+
+.ttr-tab > small {
+  grid-area: state;
+  margin-top: -3px;
+  padding-bottom: 3px;
+  font-size: 14px;
+  line-height: 16px;
+}
+
+.ttr-tab:hover:not([aria-disabled]) {
+  background: color-mix(in srgb, var(--tt-sign-deep) 70%, #000);
+}
+
+/* An offer waits there. */
+.tth-hud .ttr-tab[data-calls] {
+  background: var(--tt-go);
+  color: var(--tt-ink);
+}
+
+.tth-hud .ttr-tab[data-calls]:hover {
+  background: var(--tt-go-hover);
+}
+
+/* The one whose places and deal lie open, whatever else there is to say. */
+.tth-hud button.ttr-tab[aria-pressed="true"] {
+  background: #fff;
+  color: var(--tt-ink);
+}
+
+.ttr-tab[data-calls] > small {
+  font-weight: 700;
+}
+
+.ttr-tab[data-calls]:not([aria-pressed="true"]) {
+  animation: ttr-knock 0.4s ease-in-out 3;
+}
+
+@keyframes ttr-knock {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.ttr-tab[aria-disabled] {
+  background: none;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35);
+  cursor: default;
+}
+
+.ttr-tab[aria-disabled] > i {
+  filter: grayscale(1);
+  opacity: 0.7;
+}
+
+.ttr-clock {
+  grid-area: clock;
+  min-width: 52px;
+  padding: 7px 9px 5px;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--tt-ink);
+  font: 700 21px/1.1 var(--tt-display);
+  text-align: center;
+}
+
+.ttr-clock[data-low] {
+  color: var(--tt-bad);
+}
+
+.tth-hud button.ttr-done {
+  display: flex;
+  grid-area: done;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 9px 0 10px;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--tt-ink);
+  font: 700 17px/1 var(--tt-display);
+  white-space: nowrap;
+  transition: background-color 0.15s;
+}
+
+.ttr-done:hover:not([aria-disabled]) {
+  background: var(--tt-paper-2);
+}
+
+.ttr-done > i {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border: 2px solid var(--tt-ink);
+  border-radius: 5px;
+}
+
+.ttr-done > b {
+  padding: 4px 6px 3px;
+  border-radius: 6px;
+  background: var(--tt-ink);
+  color: #fff;
+  font-size: 14px;
+}
+
+.ttr-done[aria-pressed="true"] > :is(i, b) {
+  border-color: var(--tt-good);
+  background: var(--tt-good);
+  color: #fff;
+}
+
+.ttr-nobody {
+  align-self: center;
+  font-size: 17px;
+  text-align: center;
+}
+
+.ttr-mat {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  min-height: 0;
+}
+
+/* One player's half, under a band in their colour: what they give, and the places
+   it is picked from. */
+.ttr-sheet {
+  /* How large the writing on a card is, which all of it goes by, and the air over
+     and under the cards of the deal. */
+  --ttr-card: 19px;
+  --ttr-air: 24px;
+  display: grid;
+  grid-template-rows: 38px auto 24px 26px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-radius: 10px;
+  background: var(--tt-paper);
+  color: var(--tt-ink);
+}
+
+.ttr-sheet > h3 {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 3px 28px 0 64px;
+  border-radius: 10px 10px 0 0;
+  background: var(--tt-seat);
+  color: var(--on);
+  font: 700 22px/1 var(--tt-display);
+}
+
+.ttr-sheet[data-side="want"] > h3 {
+  padding: 3px 12px 0 78px;
+}
+
+.ttr-sheet > h3 > .tth-pawn {
+  position: absolute;
+  bottom: 0;
+  left: 9px;
+}
+
+.ttr-sheet[data-side="want"] > h3 > .tth-pawn {
+  left: 24px;
+}
+
+.ttr-sheet > h3 > span {
+  /* Room for the dot of a capital İ, which overflow: hidden would cut. */
+  overflow: hidden;
+  margin-top: -3px;
+  padding-top: 3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ttr-sheet > h3 > span + span {
+  flex: none;
+  /* A word space instead of the gap. */
+  margin-left: -3px;
+}
+
+.ttr-sheet > h3 > small {
+  flex: none;
+  margin-left: auto;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+/* Between the two bands: one for the other. */
+.ttr-swap {
+  position: absolute;
+  z-index: 1;
+  top: -2px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 3px var(--tt-sign);
+  color: var(--tt-sign);
+  transform: translateX(-50%);
+}
+
+/* The deal lies on their colour, the rest on paper. */
+.ttr-cards {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: calc(var(--ttr-card) * 5.25 + var(--ttr-air));
+  padding: 0 12px;
+  background: color-mix(in srgb, var(--tt-seat) 16%, var(--tt-paper));
+}
+
+/* Mirrored: the money of both lies inside, where the two meet. */
+.ttr-sheet[data-side="want"] .ttr-cards {
+  flex-direction: row-reverse;
+}
+
+.ttr-cards > ul {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+/* Two that do not fit side by side lie over one another. */
+.ttr-cards li {
+  flex: 0 1 calc(var(--ttr-card) * 4.5);
+  min-width: 0;
+}
+
+.ttr-cards li:last-child {
+  flex-shrink: 0;
+}
+
+/* From three on only the heads show, in columns: whoever says yes has read them all. */
+.ttr-cards > ul:has(> :nth-child(3)) {
+  --head: var(--ttr-card);
+  display: grid;
+  grid-template-rows: repeat(3, auto);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, calc(var(--head) * 4));
+  align-content: center;
+  gap: calc(var(--head) * 0.14) 9px;
+}
+
+.ttr-cards > ul:has(> :nth-child(7)) {
+  --head: calc(var(--ttr-card) * 0.72);
+  grid-template-rows: repeat(4, auto);
+  column-gap: 7px;
+}
+
+.ttr-cards > ul:has(> :nth-child(13)) {
+  --head: calc(var(--ttr-card) * 0.58);
+  grid-template-rows: repeat(5, auto);
+}
+
+.ttr-cards > ul:has(> :nth-child(3)) .ttk-mini {
+  display: block;
+  width: 100%;
+  height: 1.88em;
+  font-size: var(--head);
+}
+
+.ttr-cards li > .ttk-mini {
+  animation: ttr-lay 0.35s var(--tt-ease);
+}
+
+@keyframes ttr-lay {
+  from {
+    opacity: 0;
+    transform: translateY(26px) rotate(-5deg);
+  }
+}
+
+.tth-hud .ttr-sheet .ttk-mini {
+  font-size: var(--ttr-card);
+}
+
+.ttr-cards > p {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  height: calc(var(--ttr-card) * 5.25);
+  padding: 0 10px;
+  border: 2px dashed color-mix(in srgb, var(--tt-ink-2) 60%, transparent);
+  border-radius: 9px;
+  font-size: 16px;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* A note among the cards, cut like them. */
+.ttr-cash {
+  display: grid;
+  flex: none;
+  margin-left: auto;
+  grid-template-rows: 1.75em minmax(0, 1fr) 1.62em;
+  width: 4.6em;
+  height: 5.25em;
+  overflow: hidden;
+  border: 2px solid #fff;
+  border-radius: 0.44em;
+  background: #e3f0e6;
+  box-shadow:
+    0 0 0 1px rgb(40 24 10 / 0.28),
+    0 3px 7px -2px rgb(40 24 10 / 0.5);
+  font-size: var(--ttr-card);
+}
+
+.ttr-sheet[data-side="want"] .ttr-cash {
+  margin: 0 auto 0 0;
+}
+
+.ttr-cash > b {
+  padding: 0.28em 0.36em 0;
+  background: var(--tt-good);
+  color: #fff;
+  font: 700 0.94em/1.2 var(--tt-display);
+}
+
+.ttr-cash > :is(label, strong) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  font: 700 1.18em/1 var(--tt-display);
+}
+
+.ttr-cash > strong {
+  grid-row: 2 / -1;
+}
+
+.ttr-cash input {
+  width: calc(var(--chars) * 0.6em + 2px);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  caret-color: var(--tt-sign);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.ttr-cash label:focus-within {
+  background: #fff;
+  box-shadow: inset 0 0 0 2px var(--tt-sign);
+}
+
+.tth-hud .ttr-cash input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.ttr-cash[data-none] > label {
+  color: var(--tt-ink-2);
+}
+
+.ttr-cash-steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  background: #fff;
+}
+
+.ttr-cash-steps > button {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--tt-good) 22%, #fff);
+}
+
+.ttr-cash-steps > button:hover:not([aria-disabled]) {
+  background: color-mix(in srgb, var(--tt-good) 38%, #fff);
+}
+
+.ttr-cash-steps > button[aria-disabled] {
+  color: rgb(29 43 54 / 0.35);
+  cursor: default;
+}
+
+.ttr-cash-steps svg {
+  width: 0.85em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.ttr-note {
+  overflow: hidden;
+  padding: 0 12px 3px;
+  border-bottom: 2px dashed color-mix(in srgb, var(--tt-seat) 55%, transparent);
+  background: color-mix(in srgb, var(--tt-seat) 16%, var(--tt-paper));
+  color: var(--tt-bad);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 19px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ttr-note[data-good] {
+  color: var(--tt-good);
+}
+
+.ttr-sheet > h4 {
+  margin: 0;
+  padding: 7px 12px 0;
+  color: var(--tt-ink-2);
+  font: 600 15px/19px var(--tt-text);
+}
+
+.ttr-sheet > .tth-mine {
+  align-items: flex-start;
+  margin: 0;
+  padding: 14px 12px 10px;
+}
+
+.ttr-sheet .tth-mine > ul {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+/* What there is to do, and the buttons for it */
+
+.ttr-mid {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 54px;
+}
+
+.ttr-mid > p {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+  font: 600 18px/1.2 var(--tt-display);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.tth-hud .ttr-mid .tth-button {
+  flex: none;
+  min-height: 54px;
+  padding: 4px 16px;
+  font-size: 18px;
+}
+
+.tth-hud .ttr-mid .ttr-go {
+  min-width: 170px;
+  font-size: 21px;
+}
+
+/* For whoever only watches: a sign where the dock lies, as in the rest of the game */
+
+.tth-foot:has(> .ttr-watch) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 760px) minmax(0, 1fr);
+  height: 212px;
+}
+
+.ttr-watch {
+  display: grid;
+  grid-column: 2;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 6px;
+  max-height: 100%;
+  padding: 10px 14px;
+  pointer-events: auto;
+}
+
+.ttr-watch > header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  white-space: nowrap;
+}
+
+.ttr-watch h2 {
+  margin-right: auto;
+  font: 700 21px/1.1 var(--tt-display);
+}
+
+.ttr-watch li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.ttr-watch li + li {
+  border-top: 1px solid var(--tt-line);
+}
+
+.ttr-watch li > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Larger windows ---- */
+
+@media (min-width: 1500px) and (min-height: 860px) {
+  .ttr-sheet {
+    --ttr-card: 22px;
+  }
+
+  .ttr-cards > p {
+    font-size: 17px;
+  }
+}
+
+/* ---- Narrower and lower windows ---- */
+
+@media (max-width: 1399px) {
+  .tth-foot:has(> .ttr-watch) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 700px) var(--tth-side);
+  }
+}
+
+@media (max-width: 1239px), (max-height: 679px) {
+  .ttr-sheet {
+    --ttr-card: 16px;
+    --ttr-air: 18px;
+    grid-template-rows: 34px auto 22px 24px minmax(0, 1fr);
+  }
+
+  .ttr-sheet > h3 {
+    font-size: 19px;
+  }
+
+  .ttr-sheet > h3 > small {
+    font-size: 17px;
+  }
+
+  .ttr-swap {
+    width: 38px;
+    height: 38px;
+  }
+
+  .ttr-cards {
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .ttr-cards > p {
+    font-size: 15px;
+  }
+
+  .ttr-top > h2 {
+    font-size: 21px;
+  }
+
+  .tth-hud .ttr-mid .tth-button {
+    min-height: 48px;
+    padding: 4px 12px;
+    font-size: 16px;
+  }
+
+  .tth-hud .ttr-mid .ttr-go {
+    min-width: 140px;
+    font-size: 19px;
+  }
+
+  .ttr-mid {
+    min-height: 48px;
+  }
+
+  .ttr-mid > p {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 1099px) {
+  /* What there is to do on a line of its own, over the buttons. */
+  .ttr-mid {
+    flex-wrap: wrap;
+  }
+
+  .ttr-mid > p {
+    flex-basis: 100%;
+  }
+
+  .tth-hud .ttr-mid .tth-button {
+    flex: 1 1 auto;
+  }
+
+  .ttr-who:has(> :nth-child(4)) > .ttr-tab {
+    grid-template-columns: 34px minmax(0, 1fr);
+    column-gap: 5px;
+  }
+
+  .ttr-who:has(> :nth-child(4)) > .ttr-tab > i {
+    margin-left: -4px;
+  }
+
+  .ttr-who:has(> :nth-child(4)) > .ttr-tab > small {
+    font-size: 13px;
+  }
+
+  /* The faces alone, as they stand in the bar above; the rest is read aloud. */
+  .ttr-who:has(> :nth-child(5)) > .ttr-tab:not([aria-pressed="true"]) {
+    flex: none;
+    width: 42px;
+    padding: 0;
+  }
+
+  .ttr-who:has(> :nth-child(5)) > .ttr-tab:not([aria-pressed="true"]) > i {
+    margin: 0;
+  }
+
+  .ttr-who:has(> :nth-child(5)) > .ttr-tab:not([aria-pressed="true"]) > :is(b, small) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .tth-hud .ttr-who:has(> :nth-child(5)) > .ttr-tab[data-calls]:not([aria-pressed="true"]) {
+    box-shadow: 0 0 0 3px var(--tt-go);
+  }
+
+  .ttr-sheet > h3 {
+    padding-inline: 58px 24px;
+  }
+
+  .ttr-sheet[data-side="want"] > h3 {
+    padding-left: 72px;
+  }
+
+  .ttr-sheet > h3 > small {
+    display: none;
+  }
+}
+
+@media (max-height: 640px) {
+  .tth-hud[data-trade] .tth-foot {
+    height: 180px;
+  }
+
+  .tth-hud[data-trade] ~ .tth-hud > .tth-rules {
+    top: 112px;
+    bottom: 12px;
+  }
+
+  .tth-foot > .ttk-deed {
+    grid-template-rows: 38px minmax(0, 1fr) 34px;
+  }
+}
+
+/* The faces and the button alone say what is asked. */
+@media (max-height: 560px) {
+  .tt-shell:has(.tth-hud[data-trade]) .ttm-views {
+    top: 72px;
+  }
+
+  .tt-shell:has(.tth-hud[data-trade]) .ttm-views button {
+    height: 32px;
+  }
+
+  .tth-hud[data-trade] .tth-foot {
+    height: 156px;
+  }
+
+  .tth-hud[data-trade] .tth-foot > .ttk-deed {
+    grid-template-rows: 34px minmax(0, 1fr) 32px;
+    overflow: hidden;
+  }
+
+  .tth-foot > .ttk-deed > .ttk-head h2 {
+    font-size: 21px;
+  }
+
+  .tth-hud .tth-foot .ttk-acts .tth-button {
+    min-height: 34px;
+    font-size: 15px;
+  }
+
+  .ttr-table {
+    gap: 7px;
+    padding: 10px;
+  }
+
+  .ttr-top {
+    grid-template: "who clock done" 38px / minmax(0, 1fr) auto auto;
+    gap: 6px;
+  }
+
+  .ttr-top > h2 {
+    display: none;
+  }
+
+  .ttr-tab,
+  .ttr-tab > i > .tth-badge {
+    height: 38px !important;
+  }
+
+  .ttr-mat {
+    gap: 7px;
+  }
+
+  .ttr-sheet {
+    --ttr-card: 13px;
+    --ttr-air: 10px;
+    grid-template-rows: 28px auto 19px minmax(0, 1fr);
+  }
+
+  .ttr-sheet > h3 {
+    font-size: 17px;
+  }
+
+  .ttr-swap {
+    width: 32px;
+    height: 32px;
+  }
+
+  .ttr-cards > p {
+    padding: 0 4px;
+    font-size: 13.5px;
+  }
+
+  .ttr-note {
+    padding-bottom: 0;
+    font-size: 13.5px;
+    line-height: 17px;
+  }
+
+  /* The places need the room more than their heading, which is still read aloud. */
+  .ttr-sheet > h4 {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    clip-path: inset(50%);
+  }
+
+  .ttr-sheet > .tth-mine {
+    padding: 10px 10px 6px;
+  }
+
+  .ttr-mid {
+    min-height: 42px;
+  }
+
+  .tth-hud .ttr-mid .tth-button {
+    min-height: 42px;
+    padding-inline: 9px;
+    font-size: 15px;
+  }
+
+  .tth-hud .ttr-mid .ttr-go {
+    min-width: 116px;
+    font-size: 17px;
+  }
+
+  .ttr-mid > p {
+    font-size: 14.5px;
+  }
+}
+
+/* The name of whom one trades with stands over their half. */
+@media (max-width: 920px) {
+  .tt-shell:has(.tth-hud[data-trade]) .ttm-views button {
+    padding: 0 9px;
+    font-size: 0;
+  }
+
+  .ttr-tab {
+    flex: 0 1 42px;
+    min-width: 20px;
+    padding: 0;
+  }
+
+  .ttr-done > span {
+    max-width: 6ch;
+    white-space: normal;
+  }
+
+  .tth-hud button.ttr-done {
+    font-size: 15px;
+  }
+
+  .ttr-clock {
+    min-width: 0;
+    font-size: 18px;
+  }
+
+  .ttr-tab > :is(b, small) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .ttr-sheet[data-side] > h3 > .tth-pawn {
+    display: none;
+  }
+
+  .ttr-sheet[data-side] > h3 {
+    padding-inline: 10px 18px;
+  }
+
+  .ttr-sheet[data-side="want"] > h3 {
+    padding-inline: 20px 8px;
+  }
+
+  /* A face covers its whole tab: what a tab says lies around it. */
+  .tth-hud button.ttr-tab[aria-pressed="true"] {
+    box-shadow: 0 0 0 3px #fff;
+  }
+
+  .tth-hud .ttr-tab[data-calls]:not([aria-pressed="true"]) {
+    box-shadow: 0 0 0 3px var(--tt-go);
+  }
+
+  .ttr-cards {
+    gap: 5px;
+    padding: 0 7px;
+  }
+}
+
+/* The card of a place in what is left of a narrow window */
+
+/* The marked line says it without the word. */
+@container (max-width: 640px) {
+  .tth-foot .ttk-rent small {
+    display: none;
+  }
+}
+
+@container (max-width: 560px) {
+  .tth-foot .ttk-dice > div {
+    padding: 0 9px;
+    font-stretch: 85%;
+  }
+
+  .tth-foot .ttk-dice dd > b {
+    font-size: 22px;
+  }
+
+  .tth-foot .ttk-dice dd > svg {
+    display: none;
+  }
+
+  .tth-foot .ttk-dice dd > span {
+    font-size: 13px;
+  }
+
+  /* As low as they get: the cities of the region stand over them. */
+  .tth-hud .tth-foot .ttk-acts .tth-button {
+    padding: 1px 5px;
+    font-size: 15px;
+    font-stretch: 80%;
+    line-height: 1;
+  }
+
+  .tth-foot .ttk-region ul {
+    gap: 2px 5px;
+    font-stretch: 75%;
+  }
+
+  .tth-foot .ttk-region li {
+    gap: 3px;
+  }
+
+  /* The names say as much as the little pictures do. */
+  .tth-foot .ttk-rent {
+    font-stretch: 85%;
+  }
+
+  .tth-foot .ttk-rent dt > i {
+    display: none;
+  }
+}
+
+/* The rents and the button before all else. */
+@container (max-width: 440px) {
+  .tth-foot > .ttk-deed > :is(.ttk-scene, .ttk-owner),
+  .tth-foot > .ttk-deed > .ttk-head p,
+  .tth-foot .ttk-body:not(:has(> .ttk-text:only-child)) > :is(.ttk-facts, .ttk-region) {
+    display: none;
+  }
+
+  .tth-foot > .ttk-deed > .ttk-body {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    grid-column: 1 / -1;
+  }
+
+  .tth-foot .ttk-body > :is(.ttk-rent, .ttk-dice, .ttk-acts, .ttk-note) {
+    grid-row: auto;
+    grid-column: 1;
+  }
+
+  .tth-foot .ttk-body > .ttk-rent {
+    grid: repeat(3, minmax(0, 1fr)) / auto-flow minmax(0, 1fr);
+  }
+
+  /* Without a house the one of the two rents that holds. */
+  .tth-foot .ttk-rent[data-kind="city"] > :nth-child(2):not([data-now]),
+  .tth-foot .ttk-rent[data-kind="city"]:has(> :nth-child(2)[data-now]) > :first-child {
+    display: none;
+  }
+
+  .tth-foot .ttk-body > .ttk-rent[data-kind="transport"] {
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  .tth-foot .ttk-body > .ttk-rent > div {
+    padding-inline: 7px;
+  }
+
+  .tth-foot .ttk-body:has(> .ttk-dice) > .ttk-text {
+    display: none;
+  }
+
+  /* All of it on one line. */
+  .tth-foot .ttk-dice > div {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .tth-foot .ttk-dice dd > span {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
+
+/* ---- Result screen ----------------------------------------------------- */
 .tt-result {
   /* The app's document is dark; inputs and scrollbars here sit on paper. */
   color-scheme: light;
@@ -11,25 +1267,12 @@
   font-variant-numeric: tabular-nums;
   zoom: var(--ttm-size, 1);
 }
-.tt-trade ::selection,
-.tt-result ::selection {
-  background: var(--tt-go);
-  color: var(--tt-ink);
-}
-.tt-trade ::-webkit-scrollbar-thumb,
 .tt-result ::-webkit-scrollbar-thumb {
   background-color: var(--tt-line);
 }
-.tt-trade:focus {
-  outline: none;
-}
-.tt-trade :focus-visible,
 .tt-result :focus-visible {
   outline: 3px solid var(--tt-sign);
   outline-offset: 2px;
-}
-.tt-trade :is(.tt-trade-head, .tt-trade-foot) :focus-visible {
-  outline-color: var(--tt-go);
 }
 
 .tt-sr {
@@ -93,790 +1336,6 @@
   box-shadow: 0 0 0 2px var(--tt-paper);
 }
 
-/* A licence plate: band with the code, name beside it. */
-.tt-tr-plate {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
-  height: 28px;
-  padding: 0 8px 0 0;
-  overflow: hidden;
-  border: 1.5px solid var(--tt-ink);
-  border-radius: 6px;
-  background: var(--tt-paper);
-  color: var(--tt-ink);
-  font: 700 15px/1 var(--tt-display);
-}
-.tt-tr-band {
-  display: grid;
-  flex: none;
-  place-items: center;
-  align-self: stretch;
-  width: 28px;
-  color: color-mix(in srgb, var(--tt-ink) 35%, black);
-  font-size: 13px;
-  font-style: normal;
-}
-.tt-tr-band[data-region="marmara"],
-.tt-tr-band[data-region="diger"] {
-  color: var(--tt-paper);
-}
-.tt-tr-band[data-region="diger"] {
-  background: var(--tt-sign);
-}
-.tt-tr-name {
-  overflow: clip visible;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tt-tr-plate small {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 3px;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-/* ---- Trade table ------------------------------------------------------- */
-.tt-trade {
-  position: absolute;
-  top: 96px;
-  left: 50%;
-  display: flex;
-  flex-direction: column;
-  width: min(1100px, 100% - 32px);
-  height: min(660px, 100% - 112px);
-  padding: 8px;
-  translate: -50% 0;
-  border-radius: var(--tt-radius);
-  background: var(--tt-sign);
-  box-shadow:
-    inset 0 0 0 3px var(--tt-sign),
-    inset 0 0 0 5px var(--tt-paper),
-    var(--tt-shadow);
-  animation: tt-trade-in 0.3s var(--tt-ease);
-}
-.tt-trade-head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 52px;
-  padding: 2px 12px 4px;
-  color: var(--tt-paper);
-}
-.tt-trade-head h2 {
-  font: 700 28px/1 var(--tt-display);
-}
-.tt-clock {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: var(--tt-radius-s);
-  background: var(--tt-paper);
-  color: var(--tt-ink);
-}
-.tt-clock b {
-  min-width: 3.2ch;
-  font: 700 22px/1 var(--tt-display);
-  text-align: right;
-}
-.tt-clock.is-low b {
-  color: var(--tt-bad);
-}
-
-.tt-trade-body,
-.tt-watch {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  border-radius: 10px;
-  background: var(--tt-paper);
-}
-.tt-trade-body {
-  display: grid;
-  grid-template-columns: 288px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-}
-
-/* Offers */
-.tt-inbox {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  border-right: 1px solid var(--tt-line);
-  background: var(--tt-paper-2);
-}
-.tt-inbox > header {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 44px;
-  padding: 0 12px;
-}
-.tt-inbox h3,
-.tt-side h3 {
-  font: 700 19px/1.1 var(--tt-display);
-}
-.tt-inbox-count {
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--tt-go);
-  font-size: 14px;
-  animation: tt-trade-pop 0.5s var(--tt-ease);
-}
-.tt-inbox-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden auto;
-  padding: 2px 10px 10px;
-}
-.tt-inbox-scroll > ul,
-.tt-watch > ul {
-  display: grid;
-  gap: 8px;
-}
-.tt-offer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 8px;
-  padding: 10px;
-  border: 1px solid var(--tt-line);
-  border-radius: var(--tt-radius-s);
-  background: var(--tt-paper);
-  animation: tt-trade-arrive 0.35s var(--tt-ease);
-}
-.tt-offer.is-for-me {
-  border: 2px solid var(--tt-sign);
-  padding: 9px;
-}
-.tt-offer.is-gone {
-  border: 2px dashed var(--tt-line);
-  background: var(--tt-paper-2);
-  color: var(--tt-ink-2);
-  padding: 9px;
-}
-.tt-offer.is-gone .tt-tr-plate {
-  border-color: var(--tt-line);
-  background: var(--tt-paper-2);
-  color: var(--tt-ink-2);
-}
-.tt-offer h4 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 700;
-}
-.tt-offer h4 span {
-  min-width: 0;
-  overflow: clip visible;
-  font-stretch: 85%;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tt-offer h4 em {
-  margin-left: auto;
-  font-style: normal;
-  font-weight: 500;
-}
-.tt-offer dl {
-  display: grid;
-  gap: 6px;
-}
-.tt-offer-side {
-  display: grid;
-  gap: 3px;
-}
-.tt-offer dl.is-inline .tt-offer-side {
-  grid-template-columns: 56px minmax(0, 1fr);
-  align-items: start;
-  gap: 4px;
-}
-.tt-offer dl.is-inline dt {
-  line-height: 28px;
-}
-.tt-offer-side dt {
-  overflow: clip visible;
-  color: var(--tt-ink-2);
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tt-offer-side dd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-.tt-offer-cash {
-  font: 700 17px/28px var(--tt-display);
-}
-.tt-offer-none {
-  color: var(--tt-ink-2);
-  line-height: 28px;
-}
-.tt-offer-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-.tt-offer-actions > :only-child,
-.tt-offer-actions > .is-go {
-  grid-column: 1 / -1;
-}
-.tt-offer-actions .tt-tr-btn {
-  padding: 0 6px;
-}
-.tt-offer-void {
-  color: var(--tt-bad);
-  font-size: 13px;
-}
-.tt-inbox-scroll > ul + .tt-elsewhere {
-  margin-top: 10px;
-}
-.tt-inbox-scroll > .tt-elsewhere {
-  gap: 4px;
-}
-.tt-elsewhere li {
-  color: var(--tt-ink-2);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.tt-elsewhere li.is-gone {
-  text-decoration: line-through;
-}
-.tt-empty {
-  color: var(--tt-ink-2);
-  text-wrap: pretty;
-}
-.tt-completes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.tt-completes li {
-  padding: 3px 8px;
-  border: 1px solid var(--tt-good);
-  border-radius: 999px;
-  color: var(--tt-good);
-  font-size: 13px;
-  font-weight: 700;
-}
-.tt-completes li.is-mine {
-  background: var(--tt-good);
-  color: var(--tt-paper);
-}
-
-/* A shadow at an edge says there is more to scroll: the covers move with the
-   content, the shadows stay with the box. */
-.tt-places,
-.tt-inbox-scroll {
-  --tt-under: var(--tt-paper);
-  background:
-    linear-gradient(var(--tt-under) 40%, transparent) top / 100% 28px local,
-    linear-gradient(transparent, var(--tt-under) 60%) bottom / 100% 28px local,
-    linear-gradient(color-mix(in srgb, var(--tt-ink) 18%, transparent), transparent)
-      top / 100% 10px scroll,
-    linear-gradient(transparent, color-mix(in srgb, var(--tt-ink) 18%, transparent))
-      bottom / 100% 10px scroll;
-  background-repeat: no-repeat;
-}
-.tt-inbox-scroll {
-  --tt-under: var(--tt-paper-2);
-}
-
-/* Builder */
-.tt-builder {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-.tt-partners {
-  display: grid;
-  flex: none;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 6px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--tt-line);
-}
-.tt-partner {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: 8px;
-  min-height: 48px;
-  padding: 5px 10px;
-  border: 2px solid var(--tt-line);
-  border-radius: 10px;
-  background: var(--tt-paper);
-  color: var(--tt-ink);
-  text-align: left;
-  cursor: pointer;
-}
-.tt-partner:hover:not([aria-disabled]) {
-  background: var(--tt-paper-2);
-}
-.tt-partner b {
-  overflow: clip visible;
-  font: 700 16px/1.2 var(--tt-display);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tt-partner small {
-  grid-column: 2;
-  overflow: clip visible;
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tt-partner em svg {
-  display: inline-block;
-  margin-right: 3px;
-  vertical-align: -0.12em;
-}
-.tt-partner em {
-  margin-left: 6px;
-  font-style: normal;
-  font-weight: 700;
-}
-.tt-partner[aria-pressed="true"],
-.tt-partner[aria-pressed="true"]:hover {
-  border-color: var(--tt-sign);
-  background: var(--tt-sign);
-  color: var(--tt-paper);
-}
-.tt-partner[aria-disabled] {
-  border-style: dashed;
-  color: var(--tt-ink-2);
-  cursor: default;
-}
-.tt-sides {
-  display: grid;
-  flex: 1;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: minmax(0, 1fr);
-  min-height: 0;
-}
-.tt-nobody {
-  flex: 1;
-  padding: 24px;
-}
-.tt-side {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-.tt-side + .tt-side {
-  border-left: 1px solid var(--tt-line);
-}
-.tt-money {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--tt-line);
-}
-.tt-money-title {
-  flex: 1;
-  min-width: 0;
-}
-.tt-money-title small {
-  display: block;
-  overflow: clip visible;
-  color: var(--tt-ink-2);
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tt-money label {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  width: 92px;
-  height: 44px;
-  padding: 0 8px;
-  border: 1px solid var(--tt-line);
-  border-radius: 10px;
-  background: var(--tt-paper);
-  font: 700 19px/1 var(--tt-display);
-}
-.tt-money label:focus-within {
-  border-color: var(--tt-sign);
-  box-shadow: 0 0 0 2px var(--tt-sign);
-}
-.tt-money input {
-  width: 100%;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--tt-ink);
-  caret-color: var(--tt-sign);
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-}
-.tt-trade .tt-money input:focus-visible {
-  outline: 0;
-}
-.tt-places {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden auto;
-  padding: 4px 12px 12px;
-}
-.tt-places > .tt-empty {
-  padding-top: 8px;
-}
-.tt-raise {
-  margin-top: 6px;
-  min-height: 36px;
-  font-size: 15px;
-}
-.tt-group h5 {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 10px 0 5px;
-  font-size: 14px;
-  font-weight: 700;
-}
-.tt-group h5 b {
-  font-family: var(--tt-display);
-}
-.tt-group h5 small {
-  min-width: 0;
-  margin-left: auto;
-  overflow: clip visible;
-  color: var(--tt-ink-2);
-  font-size: 13px;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tt-group-why {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-bottom: 5px !important;
-  color: var(--tt-ink-2);
-  font-size: 13px;
-}
-.tt-group ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 6px;
-}
-.tt-group li {
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-}
-.tt-group li.is-wide {
-  grid-column: 1 / -1;
-}
-.tt-place {
-  flex: 1;
-  height: 36px;
-  border-color: var(--tt-line);
-  text-align: left;
-  cursor: pointer;
-}
-.tt-place .tt-tr-band {
-  width: 32px;
-}
-.tt-place .tt-tr-name {
-  flex: 1;
-}
-.tt-place:hover {
-  border-color: var(--tt-ink);
-}
-.tt-place[aria-pressed="true"] {
-  border-color: var(--tt-sign);
-  background: var(--tt-sign);
-  color: var(--tt-paper);
-  box-shadow: 0 0 0 1px var(--tt-sign);
-}
-.tt-place.is-locked {
-  border-style: dashed;
-  border-color: var(--tt-ink-2);
-  background: var(--tt-paper-2);
-  color: var(--tt-ink-2);
-  cursor: default;
-}
-.tt-group li.is-wide .tt-place {
-  height: auto;
-}
-.tt-sell {
-  flex: none;
-  flex-direction: column;
-  gap: 0;
-  width: 164px;
-  min-height: 44px;
-  padding: 2px 8px;
-  font-size: 14px;
-  line-height: 1.2;
-}
-.tt-sell small {
-  font-size: 11.5px;
-  font-weight: 500;
-}
-
-.tt-send {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 16px;
-  height: 88px;
-  padding: 6px 12px;
-  border-top: 1px solid var(--tt-line);
-  background: var(--tt-paper-2);
-}
-.tt-send-text {
-  display: grid;
-  flex: 1;
-  align-content: safe center;
-  gap: 3px;
-  min-width: 0;
-  max-height: 100%;
-  overflow: auto;
-}
-.tt-send-do {
-  display: grid;
-  flex: none;
-  justify-items: center;
-  gap: 4px;
-  width: 190px;
-}
-.tt-send-do .tt-tr-btn {
-  width: 100%;
-}
-.tt-send-do small {
-  min-height: 17px;
-  color: var(--tt-ink-2);
-  font-size: 13px;
-  text-align: center;
-}
-
-/* Watching: the audience and the bankrupt */
-.tt-watch {
-  overflow: auto;
-  padding: 16px;
-}
-.tt-watch > p {
-  margin-bottom: 12px;
-}
-.tt-watch > ul {
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  align-items: start;
-}
-
-.tt-trade-foot {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 16px;
-  min-height: 56px;
-  padding: 8px 6px 2px;
-  color: var(--tt-paper);
-}
-.tt-tr-btn.is-ready[aria-pressed="true"] {
-  border-color: var(--tt-good);
-  box-shadow: 0 0 0 2px var(--tt-good);
-}
-.tt-box {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 2px solid var(--tt-ink);
-  border-radius: 5px;
-  font-size: 13px;
-}
-.is-ready[aria-pressed="true"] .tt-box {
-  border-color: var(--tt-good);
-  background: var(--tt-good);
-  color: var(--tt-paper);
-}
-.tt-still {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  min-width: 0;
-}
-.tt-still ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-.tt-still li {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-.tt-still li span {
-  max-width: 24ch;
-  overflow: clip visible;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@media (max-width: 1180px) {
-  .tt-trade-body {
-    grid-template-columns: 250px minmax(0, 1fr);
-  }
-  .tt-money label {
-    width: 80px;
-  }
-}
-@media (max-height: 760px) {
-  .tt-trade-head {
-    min-height: 44px;
-  }
-  .tt-trade-head h2 {
-    font-size: 24px;
-  }
-  .tt-send {
-    height: 76px;
-  }
-}
-
-/* A small window: no header row, and one line for everything but the places. */
-@media (max-width: 860px), (max-height: 600px) {
-  .tt-shell:has(.tt-trade) .tth-seat {
-    height: 46px;
-  }
-  .tt-shell:has(.tt-trade) :is(.tth-team h3, .tth-seat-tag) {
-    display: none;
-  }
-  .tt-shell:has(.tt-trade) .tth-team {
-    padding-top: 4px;
-  }
-  .tt-trade {
-    top: 66px;
-    width: calc(100% - 16px);
-    height: calc(100% - 72px);
-  }
-  /* The clock moves down beside "Takasım bitti". */
-  .tt-trade-head {
-    position: absolute;
-    right: 14px;
-    bottom: 10px;
-    min-height: 44px;
-    padding: 0;
-  }
-  .tt-trade-head h2,
-  .tt-clock span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .tt-trade:has(.tt-clock) .tt-trade-foot {
-    padding-right: 124px;
-  }
-  .tt-trade-foot {
-    min-height: 52px;
-    padding-top: 6px;
-  }
-  .tt-trade-body {
-    grid-template-columns: 210px minmax(0, 1fr);
-  }
-  .tt-inbox > header {
-    min-height: 34px;
-  }
-  .tt-inbox-count {
-    padding-block: 2px;
-  }
-  .tt-offer {
-    gap: 5px;
-    padding: 7px;
-  }
-  .tt-offer-actions .tt-tr-btn {
-    min-height: 40px;
-    font-size: 15px;
-  }
-  .tt-sell {
-    width: 96px;
-    font-size: 13px;
-    text-wrap: balance;
-  }
-  .tt-still,
-  .tt-still ul {
-    flex-wrap: nowrap;
-  }
-  .tt-still > span {
-    flex: none;
-  }
-  .tt-still :is(ul, li span) {
-    min-width: 0;
-  }
-  /* "Sen" beside its dot: only longer names give way. */
-  .tt-still li {
-    min-width: 50px;
-  }
-  .tt-partners {
-    padding: 4px 8px;
-  }
-  .tt-partner {
-    min-height: 44px;
-    padding: 2px 8px;
-  }
-  .tt-money {
-    padding: 4px 10px;
-  }
-  .tt-money .tt-tr-btn {
-    display: none;
-  }
-  .tt-money label {
-    height: 40px;
-  }
-  .tt-places {
-    padding: 2px 10px 8px;
-  }
-  .tt-send {
-    gap: 10px;
-    height: auto;
-    padding: 4px 10px;
-  }
-  .tt-send-text p {
-    overflow: clip visible;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .tt-send-do {
-    grid-auto-flow: column;
-    align-items: center;
-    width: auto;
-    max-width: 60%;
-  }
-  .tt-send-do .tt-tr-btn {
-    order: 1;
-    min-height: 44px;
-    padding: 0 12px;
-    font-size: 18px;
-  }
-  .tt-send-do small {
-    max-width: 96px;
-    text-align: right;
-  }
-}
-
-/* ---- Result screen ----------------------------------------------------- */
 .tt-result {
   position: absolute;
   inset: 96px 16px 16px;
@@ -1132,23 +1591,6 @@
   }
 }
 
-@keyframes tt-trade-in {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-}
-@keyframes tt-trade-arrive {
-  from {
-    opacity: 0;
-    transform: translateX(-12px);
-  }
-}
-@keyframes tt-trade-pop {
-  40% {
-    transform: scale(1.15);
-  }
-}
 @keyframes tt-result-hang {
   from {
     opacity: 0;
@@ -1166,8 +1608,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tt-trade,
-  .tt-trade *,
   .tt-result *,
   .tt-result-sign::after {
     animation: none !important;

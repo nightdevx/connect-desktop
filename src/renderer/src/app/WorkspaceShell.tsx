@@ -8,13 +8,13 @@ import type { UserRole } from "@shared/auth-contracts";
 // feature says it may. scripts/check-architecture.cjs enforces it.
 import { AdminPanel } from "@/features/admin";
 import { isAdminRole } from "@/features/auth";
+import { physicalOutputId, pickPlaybackDevice } from "@/features/livekit";
 import {
-  useLivekitSession,
-  liveKitConnectRequest,
-  physicalOutputId,
-  pickPlaybackDevice,
-  type LiveKitConnectRequest,
-} from "@/features/livekit";
+  useVoiceEngineDevices,
+  useVoiceSession,
+  voiceConnectRequest,
+  type VoiceConnectRequest,
+} from "@/features/voice";
 import {
   ScreenShareModal,
   useScreenShareQualityOptions,
@@ -34,6 +34,7 @@ import {
   useFriends,
   useLobbyRoom,
   useLobbyUnread,
+  useAudioDeviceChoices,
   useMediaDevices,
   useBackendRecovery,
   useNetworkReconnect,
@@ -43,6 +44,7 @@ import {
   useRoomTransitions,
   useRosterAvatars,
   useScreenSubscriptions,
+  useVoiceEngineDevicePreferences,
   useVoiceHotkeys,
   useWorkspaceAudioCues,
   useWorkspaceLobbies,
@@ -52,6 +54,7 @@ import {
   useWorkspaceUsers,
   OdakFriendsPage,
   OdakRail,
+  withEngineDevice,
   workspaceService,
   type AudioPreferences,
   type LobbyTransitionState,
@@ -298,11 +301,34 @@ function WorkspaceShell({
     audioPreferences.selectedAudioOutputDeviceId,
   ]);
 
+  const {
+    available: usesVoiceEngine,
+    devices: engineDevices,
+    carrier: voiceCarrier,
+  } = useVoiceEngineDevices();
+  useVoiceEngineDevicePreferences({
+    audioPreferences,
+    saveAudioPreferences,
+    audioInputDevices,
+    audioOutputDevices,
+    setStatus,
+  });
+  const audioDeviceChoices = useAudioDeviceChoices(
+    audioPreferences,
+    audioInputDevices,
+    audioOutputDevices,
+  );
+
   // An unplugged device must not stay selected. The capture path already falls
   // back to the default microphone on its own, but the stored preference kept
   // pointing at the missing device — so the settings UI showed a device that
   // was not being used and the user had no idea why their headset went quiet.
   useEffect(() => {
+    // The engine keeps the choice and goes back to it (the hook above says so).
+    if (voiceCarrier === "ses") {
+      return;
+    }
+
     // Before permission is granted, enumerateDevices returns entries with blank
     // ids. Treating that as "device gone" would wipe the preference on startup.
     const hasResolvedIds = (devices: MediaDeviceInfo[]): boolean =>
@@ -333,8 +359,14 @@ function WorkspaceShell({
     }
 
     saveAudioPreferences({ ...audioPreferences, ...patch });
-    setStatus("Seçili ses cihazı çıkarıldı, varsayılan cihaza geçildi.", "warn");
+    // With an engine the hook above says it, and picks the device again by
+    // name once it is back.
+    if (!usesVoiceEngine) {
+      setStatus("Seçili ses cihazı çıkarıldı, varsayılan cihaza geçildi.", "warn");
+    }
   }, [
+    usesVoiceEngine,
+    voiceCarrier,
     audioInputDevices,
     audioOutputDevices,
     audioPreferences,
@@ -342,7 +374,7 @@ function WorkspaceShell({
     setStatus,
   ]);
 
-  // ----- LIVEKIT SESSION -----
+  // ----- VOICE SESSION -----
   //
   // The media session is created before the lobby hooks that own the reconnect
   // scheduler, and it needs to call into that scheduler when the transport
@@ -365,14 +397,19 @@ function WorkspaceShell({
   );
 
   const {
+    voiceSessionRef,
+    voiceSwitchRef,
+    adoptedVoiceRoom,
+    micSwitchedOff,
+    voiceMembers,
     liveKitSessionRef,
     remoteParticipantStreams,
     remoteParticipantAudioPreferences,
     setRemoteParticipantAudioPreferences,
     activeNoiseSuppressionMode,
     remoteParticipantAudioPreferencesRef,
-    liveKitConnectionState,
-  } = useLivekitSession(
+    voiceConnectionState,
+  } = useVoiceSession(
     currentUserId,
     audioPreferences,
     shouldEmitReconnectStatus,
@@ -390,7 +427,7 @@ function WorkspaceShell({
     setCameraHidden: handleSetRemoteParticipantCameraHidden,
     setEmoteMuted: handleSetRemoteParticipantEmoteMuted,
   } = useRemoteParticipantAudio({
-    liveKitSessionRef,
+    voiceSessionRef,
     preferencesRef: remoteParticipantAudioPreferencesRef,
     setPreferences: setRemoteParticipantAudioPreferences,
   });
@@ -437,6 +474,7 @@ function WorkspaceShell({
     currentUsername,
     setActiveLobbyId,
     setStatus,
+    voiceSwitchRef,
   });
 
   const {
@@ -511,8 +549,11 @@ function WorkspaceShell({
   // ----- MEDIA CONTROLS -----
   const {
     micEnabled,
+    micEnabledRef,
     micLocked,
+    setMicEnabled,
     headphoneEnabled,
+    setHeadphoneEnabled,
     cameraEnabled,
     screenEnabled,
     localCameraStream,
@@ -558,6 +599,7 @@ function WorkspaceShell({
   } = useWorkspaceMediaControls({
     currentUserId,
     activeLobbyRef,
+    voiceSessionRef,
     liveKitSessionRef,
     cameraPreferences,
     streamPreferences,
@@ -603,14 +645,14 @@ function WorkspaceShell({
       screenSharing: screenEnabled,
     };
 
-    // Only show peer tile if they are actually connected to LiveKit.
-    // When peer does a soft-leave they disconnect from LiveKit, so their entry
-    // disappears from remoteParticipantStreams — we must not render them as present.
-    const peerActuallyInRoom = !!remoteParticipantStreams[callState.peerUser.userId];
+    // Only show peer tile if they are actually connected to the voice room.
+    // When peer does a soft-leave they disconnect from it, so their entry
+    // disappears from voiceMembers — we must not render them as present.
+    const peerActuallyInRoom = !!voiceMembers[callState.peerUser.userId];
     if (!peerActuallyInRoom) {
       return [localMember];
     }
-    const peerEkranShareId = remoteParticipantStreams[callState.peerUser.userId]?.ekranShareId;
+    const peerEkranShareId = voiceMembers[callState.peerUser.userId]?.ekranShareId;
 
     return [
       localMember,
@@ -622,7 +664,7 @@ function WorkspaceShell({
         serverMuted: false,
         deafened: false,
         speaking: false,
-        cameraEnabled: remoteParticipantStreams[callState.peerUser.userId]?.cameraEnabled ?? false,
+        cameraEnabled: voiceMembers[callState.peerUser.userId]?.cameraEnabled ?? false,
         // screenAvailable (published), not screenEnabled (subscribed).
         //
         // Screen shares are opt-in, so screenEnabled only turns true once this
@@ -635,7 +677,7 @@ function WorkspaceShell({
         // Or a share on the own screen system, which a call learns from the
         // peer's attribute rather than a roster.
         screenSharing:
-          (remoteParticipantStreams[callState.peerUser.userId]?.screenAvailable ?? false) ||
+          (voiceMembers[callState.peerUser.userId]?.screenAvailable ?? false) ||
           Boolean(peerEkranShareId),
         screenProvider: peerEkranShareId ? "ekran" : undefined,
         screenProducerId: peerEkranShareId ?? undefined,
@@ -650,7 +692,7 @@ function WorkspaceShell({
     headphoneEnabled,
     cameraEnabled,
     screenEnabled,
-    remoteParticipantStreams,
+    voiceMembers,
   ]);
 
 
@@ -658,7 +700,7 @@ function WorkspaceShell({
     audioPreferences,
     activeLobbyId,
     micEnabled,
-    liveKitSessionRef,
+    voiceSessionRef,
     setStatus,
   });
 
@@ -757,7 +799,7 @@ function WorkspaceShell({
   const performPostJoinSynchronization = useCallback(
     async (
       lobbyId: string,
-      request: LiveKitConnectRequest = liveKitConnectRequest("unspecified"),
+      request: VoiceConnectRequest = voiceConnectRequest("unspecified"),
       options: PostJoinOptions = {},
     ): Promise<void> => {
       // The LiveKit failure used to be swallowed here. The reconnect chain then
@@ -766,20 +808,12 @@ function WorkspaceShell({
       // throw so the caller can retry with backoff.
       const liveKitTask = (async () => {
         try {
-          const result = await workspaceService.createLiveKitToken({ room: lobbyId });
-          if (!result.ok || !result.data) {
-            throw new Error(result.error?.message ?? "Ses sunucusuna bağlanılamadı");
+          const credentials = await voiceSwitchRef.current?.requestCredentials(lobbyId);
+          if (!credentials) {
+            return;
           }
-
-          const { token, serverUrl: url, iceServers } = result.data;
-          await liveKitSessionRef.current?.setMicrophoneEnabled(micEnabled);
-          await liveKitSessionRef.current?.connect(
-            url,
-            token,
-            lobbyId,
-            iceServers,
-            request,
-          );
+          await voiceSessionRef.current?.setMicrophoneEnabled(micEnabledRef.current);
+          await voiceSessionRef.current?.connect(lobbyId, credentials, request);
         } catch (error) {
           console.error("[livekit] connect failed:", error);
           setStatus("Ses bağlantısı kurulamadı. Tekrar dene.", "warn");
@@ -797,11 +831,12 @@ function WorkspaceShell({
       ]);
     },
     [
-      micEnabled,
+      micEnabledRef,
       syncLobbyAudioState,
       syncLobbyMediaState,
       setStatus,
-      liveKitSessionRef,
+      voiceSessionRef,
+      voiceSwitchRef,
     ],
   );
 
@@ -843,8 +878,8 @@ function WorkspaceShell({
   // effect and replaced if the session hook remounts.
   const isActiveLobbyMediaAlive = useCallback(
     (lobbyId: string): boolean =>
-      liveKitSessionRef.current?.isRoomAliveFor(lobbyId) ?? false,
-    [liveKitSessionRef],
+      voiceSessionRef.current?.isRoomAliveFor(lobbyId) ?? false,
+    [voiceSessionRef],
   );
   // The password the user actually entered for the room they are in, so an
   // automatic re-join can present it. Without it every unattended recovery into
@@ -1096,9 +1131,56 @@ function WorkspaceShell({
     activeLobbyId,
     currentUserId,
     lobbyMembers: activeLobbyId?.startsWith("call_") ? callMembers : activeLobbyRosterMembers,
-    liveKitConnectionState,
-    remoteParticipantStreams,
+    voiceConnectionState,
+    voiceMembers,
   });
+
+  // ----- WHICH SYSTEM CARRIES THE VOICE -----
+  useEffect(() => {
+    voiceSwitchRef.current?.roomsTold(lobbies);
+  }, [lobbies, voiceSwitchRef]);
+
+  // voiceConnectionState: a roster that came before the room was entered counts
+  // again once it is.
+  const activeRosterForVoice = activeLobbyId ? lobbyMembersById[activeLobbyId] : undefined;
+  useEffect(() => {
+    if (activeLobbyId && activeRosterForVoice) {
+      voiceSwitchRef.current?.rosterTold(activeLobbyId, activeRosterForVoice);
+    }
+  }, [activeLobbyId, activeRosterForVoice, voiceConnectionState, voiceSwitchRef]);
+
+  // The page was reloaded while the voice went on: back into the room as it
+  // is, without a join. A held push-to-talk key is not known here, so its
+  // microphone starts closed.
+  const adoptedMicEnabled =
+    adoptedVoiceRoom?.micEnabled === true && desktopPreferences?.pushToTalk !== true;
+  const adoptedMicEnabledRef = useRef(adoptedMicEnabled);
+  useEffect(() => {
+    adoptedMicEnabledRef.current = adoptedMicEnabled;
+  });
+  useEffect(() => {
+    if (!adoptedVoiceRoom) {
+      return;
+    }
+    setMicEnabled(adoptedMicEnabledRef.current);
+    // Said here too: the state may hold this value already, and then nothing
+    // passes it on.
+    void voiceSessionRef.current?.setMicrophoneEnabled(adoptedMicEnabledRef.current).catch(() => undefined);
+    setHeadphoneEnabled(adoptedVoiceRoom.headphoneEnabled);
+    setActiveLobbyId(adoptedVoiceRoom.roomId);
+  }, [adoptedVoiceRoom, setMicEnabled, setHeadphoneEnabled, voiceSessionRef]);
+
+  // Through a ref: the setter is a new one after every change of the microphone,
+  // and as a dependency it would switch off again what the user switched on.
+  const setMicStateRef = useRef(setMicState);
+  useEffect(() => {
+    setMicStateRef.current = setMicState;
+  });
+  useEffect(() => {
+    if (micSwitchedOff > 0) {
+      setMicStateRef.current(false);
+    }
+  }, [micSwitchedOff]);
 
   // ----- LOBBY ACTIONS -----
   const {
@@ -1129,7 +1211,7 @@ function WorkspaceShell({
     activeLobbyReconnectAttemptRef,
     activeLobbyReconnectInFlightRef,
     resetLocalMediaCapture,
-    liveKitSessionRef,
+    voiceSessionRef,
     kickedLobbyIdRef,
     lobbyTransitionRef,
     activeLobbyPasswordRef,
@@ -1149,6 +1231,7 @@ function WorkspaceShell({
   // ----- STAYING IN A ROOM YOU DID NOT LEAVE -----
   useLobbyMembershipWatchdog({
     activeLobbyId,
+    adoptedLobbyId: adoptedVoiceRoom?.roomId ?? null,
     currentUserId,
     lobbyMembersById,
     activeLobbyRef,
@@ -1179,10 +1262,10 @@ function WorkspaceShell({
     handleLeaveLobbyOrEndCall,
   } = useRoomTransitions({
     activeLobbyRef,
-    liveKitSessionRef,
+    voiceSessionRef,
     activeLobbyId,
     callPeer: callState.peerUser,
-    remoteParticipantStreams,
+    voiceMembers,
     endActiveCall,
     leaveActiveLobby,
     resetLocalMediaCapture,
@@ -1232,7 +1315,7 @@ function WorkspaceShell({
       // Synchronously, for every move: the SFU eviction from the old room is
       // already in flight, and without this it lands as "you were removed from
       // the voice room" a moment before arriving in the new one.
-      liveKitSessionRef.current?.expectRoomChange();
+      voiceSessionRef.current?.expectRoomChange();
       if (moderatorMoveTimerRef.current !== null) {
         window.clearTimeout(moderatorMoveTimerRef.current);
       }
@@ -1377,18 +1460,20 @@ function WorkspaceShell({
 
   const handleSelectAudioInputDevice = (deviceId: string | null): void => {
     console.log(`[WorkspaceShell] Mikrofon cihazı değiştiriliyor: ${deviceId ?? "Varsayılan"}`);
-    saveAudioPreferences({
-      ...audioPreferences,
-      selectedAudioInputDeviceId: deviceId,
-    });
+    saveAudioPreferences(
+      usesVoiceEngine
+        ? withEngineDevice(audioPreferences, "input", deviceId, engineDevices, audioInputDevices)
+        : { ...audioPreferences, selectedAudioInputDeviceId: deviceId },
+    );
   };
 
   const handleSelectAudioOutputDevice = (deviceId: string | null): void => {
     console.log(`[WorkspaceShell] Ses çıkış cihazı değiştiriliyor: ${deviceId ?? "Varsayılan"}`);
-    saveAudioPreferences({
-      ...audioPreferences,
-      selectedAudioOutputDeviceId: deviceId,
-    });
+    saveAudioPreferences(
+      usesVoiceEngine
+        ? withEngineDevice(audioPreferences, "output", deviceId, engineDevices, audioOutputDevices)
+        : { ...audioPreferences, selectedAudioOutputDeviceId: deviceId },
+    );
   };
 
   const handleToggleEnhancedNoiseSuppression = (): void => {
@@ -1512,12 +1597,7 @@ function WorkspaceShell({
       screenShareEnabled={screenEnabled}
       cameraEnabled={cameraEnabled}
       mediaAudience={mediaAudience?.live}
-      audioInputDevices={audioInputDevices}
-      audioOutputDevices={audioOutputDevices}
-      selectedAudioInputDeviceId={audioPreferences.selectedAudioInputDeviceId}
-      selectedAudioOutputDeviceId={
-        audioPreferences.selectedAudioOutputDeviceId
-      }
+      {...audioDeviceChoices}
       onSelectAudioInputDevice={handleSelectAudioInputDevice}
       onSelectAudioOutputDevice={handleSelectAudioOutputDevice}
       onToggleMic={handleMicToggle}
@@ -1528,7 +1608,7 @@ function WorkspaceShell({
       presenceStatus={effectivePresenceStatus}
       voiceRoomId={activeLobbyId}
       onReturnToRoom={returnToVoiceRoom}
-      liveKitConnectionState={liveKitConnectionState}
+      voiceConnectionState={voiceConnectionState}
       whereLabel={
         isInCallRoom
           ? `Görüşmede: ${callState.peerUser?.displayName || callState.peerUser?.username || "arama"}`
@@ -1630,7 +1710,7 @@ function WorkspaceShell({
                 settingsSection,
                 setSettingsSection,
               }}
-              liveKitConnectionState={liveKitConnectionState}
+              voiceConnectionState={voiceConnectionState}
               audioProcessingProps={{
                 enhancedNoiseSuppressionEnabled:
                   audioPreferences.enhancedNoiseSuppressionEnabled,
@@ -1665,6 +1745,7 @@ function WorkspaceShell({
             screenEnabled={screenEnabled}
             localCameraStream={localCameraStream}
             localScreenStream={localScreenStream}
+            voiceMembers={voiceMembers}
             remoteParticipantStreams={remoteParticipantStreams}
             remoteParticipantAudioPreferences={remoteParticipantAudioPreferences}
             avatarByUserId={avatarByUserId}
@@ -1677,6 +1758,7 @@ function WorkspaceShell({
             audioPreferences={audioPreferences}
             audioInputDevices={audioInputDevices}
             audioOutputDevices={audioOutputDevices}
+            audioDeviceChoices={audioDeviceChoices}
             streamPreferences={streamPreferences}
             onSaveCameraPreferences={saveCameraPreferences}
             onSaveAudioPreferences={saveAudioPreferences}

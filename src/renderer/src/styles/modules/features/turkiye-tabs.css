@@ -1,0 +1,52 @@
+/* The switch in the title bar between the app and Türkiye Turu. It stands at
+   the left, so an update chip coming and going at the right never moves it. */
+.ct-turkiye-tabs {
+  @apply mr-auto flex shrink-0 items-center gap-1;
+  -webkit-app-region: no-drag;
+}
+
+/* The switch says "Connect" itself. */
+.ct-titlebar-brand:has(+ .ct-turkiye-tabs) .ct-titlebar-name {
+  @apply hidden;
+}
+
+.ct-turkiye-tab {
+  @apply inline-flex h-control-sm items-center gap-2 whitespace-nowrap rounded-md px-3 text-xs font-semibold;
+  color: var(--ct-text-muted);
+  transition:
+    color var(--ct-duration-fast) ease,
+    background-color var(--ct-duration-fast) ease;
+}
+
+.ct-turkiye-tab:hover {
+  color: var(--ct-text-primary);
+  background: var(--ct-alpha-04);
+}
+
+.ct-turkiye-tab[aria-pressed="true"] {
+  color: var(--ct-text-primary);
+  background: var(--ct-alpha-12);
+}
+
+.ct-turkiye-tab:focus-visible {
+  outline: 2px solid var(--ct-accent);
+  outline-offset: 1px;
+}
+
+/* The game waits for this player. Only the words: a fill means "in front". */
+.ct-turkiye-tab strong {
+  @apply font-bold;
+  color: var(--ct-accent);
+}
+
+@media (max-width: 760px) {
+  .ct-turkiye-tab {
+    @apply gap-1.5 px-2.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-turkiye-tab {
+    transition: none;
+  }
+}

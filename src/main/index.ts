@@ -23,6 +23,7 @@ import {
   saveWindowState,
 } from "./app-preferences";
 import { restoreWindowState } from "./window-state";
+import { gameWindowResponse, installGameWindow } from "./game-window";
 import { installPageRecovery } from "./page-recovery";
 import { fixPinnedTaskbarShortcuts } from "./taskbar-pins";
 import {
@@ -55,6 +56,8 @@ if (process.env.SENTRY_DSN && !isDev) {
 import { cleanupBeforeAppQuit, registerIpcHandlers } from "./ipc";
 import { streamHub } from "./ipc/context";
 import { scheduleCapabilityProbe, screenFeature } from "./ekran-engine/instance";
+import { startVoiceEngine } from "./ses-engine/instance";
+import { installPageSound } from "./ses-engine/page-sound";
 import { installPictureProtocol, registerPictureScheme } from "./picture-protocol";
 import {
   startFreeGamesPoller,
@@ -290,7 +293,11 @@ const hideWindowToTray = (win: BrowserWindow): void => {
 // page, and because the window is frameless there is no address bar to show
 // the swap.
 const installNavigationGuards = (win: BrowserWindow): void => {
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  win.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    const game = gameWindowResponse({ url, frameName }, APP_ICON_PATH);
+    if (game) {
+      return game;
+    }
     // Hand real links to the OS browser; never open a second privileged window.
     if (url.startsWith("https://") || url.startsWith("http://")) {
       void shell.openExternal(url);
@@ -392,6 +399,7 @@ function createMainWindow(): BrowserWindow {
   });
 
   installNavigationGuards(win);
+  installGameWindow(win);
   installPageRecovery(win);
   // The macOS build's start check waits for this line
   // (scripts/check-mac-release.sh).
@@ -416,6 +424,7 @@ function createMainWindow(): BrowserWindow {
 
   win.once("ready-to-show", () => {
     scheduleCapabilityProbe();
+    startVoiceEngine(() => streamHub.refreshFeatures());
     if (startHiddenInTray) {
       startHiddenInTray = false;
       // maximize() would show it, so that waits for the first show.
@@ -545,6 +554,7 @@ if (hasSingleInstanceLock) {
     setClientOutdatedHandler(requireAppUpdate);
     registerIpcHandlers();
     registerStreamingIpcHandlers();
+    installPageSound();
     installGlobalHotkeys();
     // Runs for the whole session, not only while the page is open: a
     // giveaway that starts while the app sits in the tray is exactly the one

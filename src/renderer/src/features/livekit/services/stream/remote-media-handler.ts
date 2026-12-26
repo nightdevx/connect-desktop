@@ -176,6 +176,7 @@ export class RemoteMediaHandler {
     // which of them this user actually asked to watch. Without it, un-deafening
     // pulled every screen share's audio in the room.
     private readonly isWatchingScreen: (identity: string) => boolean,
+    public readonly videoOnly = false,
   ) {}
 
   // ---- Bus lifecycle ----
@@ -632,6 +633,7 @@ export class RemoteMediaHandler {
           source: publication.source,
           deafened,
           watchingScreen: this.isWatchingScreen(participant.identity),
+          videoOnly: this.videoOnly,
         });
         if (publication.isSubscribed === wanted) {
           continue;

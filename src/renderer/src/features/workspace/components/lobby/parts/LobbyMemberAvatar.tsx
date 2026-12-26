@@ -1,4 +1,4 @@
-import { useIsSpeaking } from "@/features/livekit";
+import { useIsSpeaking } from "@/features/voice";
 import { Avatar } from "../../odak/odak-parts";
 
 interface LobbyMemberAvatarProps {

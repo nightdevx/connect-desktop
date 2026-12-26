@@ -127,6 +127,17 @@ const main = async () => {
     );
   }
 
+  // --- a room whose voices come from the own voice server -------------------
+  // Screens and cameras are LiveKit's there, no voice is: pulling one would
+  // play somebody twice.
+  const inSes = (kind, source, deafened, watchingScreen) =>
+    shouldSubscribePublication({ kind, source, deafened, watchingScreen, videoOnly: true });
+  assert.equal(inSes(AUDIO, MIC, false, true), false, "ses room: a voice came over LiveKit");
+  assert.equal(inSes(VIDEO, CAMERA, false, false), true, "ses room: camera");
+  assert.equal(inSes(AUDIO, SCREEN_AUDIO, false, true), true, "ses room: the watched share's sound");
+  assert.equal(inSes(AUDIO, SCREEN_AUDIO, true, true), false, "ses room: deafened");
+  assert.equal(inSes(AUDIO, SCREEN_AUDIO, false, false), false, "ses room: unwatched");
+
   // --- playout buffer ---------------------------------------------------------
   // A watched share gets a deeper jitter buffer, picture and sound alike; a
   // voice or a camera never does: that latency is the conversation's.

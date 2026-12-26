@@ -2,10 +2,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { LobbyDescriptor } from "@shared/auth-contracts";
 import type { LobbyStateMember, DesktopResult } from "@shared/desktop-api-types";
-import {
-  liveKitConnectRequest,
-  type LiveKitConnectRequest,
-} from "@/features/livekit";
+import { voiceConnectRequest, type VoiceConnectRequest } from "@/features/voice";
 import { useGuildList, useGuildUi, visibleRooms } from "@/features/guilds";
 import workspaceService from "../../services";
 import type { ReconnectStatusKey } from "../core/use-network-reconnect";
@@ -57,7 +54,7 @@ interface UseWorkspaceLobbiesProps {
   activeLobbyReconnectAttemptRef: React.MutableRefObject<number>;
   performPostJoinSynchronization: (
     lobbyId: string,
-    request?: LiveKitConnectRequest,
+    request?: VoiceConnectRequest,
     options?: PostJoinOptions,
   ) => Promise<void>;
   // Whether LiveKit still holds a session for this lobby — connected, or
@@ -432,7 +429,7 @@ export function useWorkspaceLobbies({
       };
       // Stamped as the attempt starts, so the join round trip is counted but
       // the backoff wait before it is not.
-      const connectRequest = liveKitConnectRequest(reason);
+      const connectRequest = voiceConnectRequest(reason);
 
       if (decision.kind === "call") {
         void performPostJoinSyncRef.current(targetLobbyID, connectRequest)
@@ -602,6 +599,10 @@ export function useWorkspaceLobbies({
             // on the first push after the REST seed.
             capacity: snapshot.capacity,
             disabledFeatures: snapshot.disabledFeatures,
+            // Dropped, a room on the own voice server would read as LiveKit's.
+            voiceProvider: snapshot.voiceProvider,
+            voiceEpoch: snapshot.voiceEpoch,
+            voiceEngine: snapshot.voiceEngine,
           };
         });
 

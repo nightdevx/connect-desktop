@@ -8,7 +8,8 @@ import type { TurkiyeBoard, TurkiyeDeck, TurkiyeEvent, TurkiyeMode } from "@shar
 export type SceneQuality = "auto" | "high" | "low";
 
 export type SceneFocus =
-  | { kind: "overview" }
+  /** `glance`: only for as long as a trade lasts. */
+  | { kind: "overview"; glance?: boolean }
   /** The picture behind the start screen: the board from low down, the players
    *  on the first corner, the camera drifting slowly. The menu lies on the left. */
   | { kind: "menu" }
@@ -18,8 +19,14 @@ export type SceneFocus =
   | { kind: "start" }
   /** The same corner, close to the one figure that is being chosen. */
   | { kind: "pick" }
-  | { kind: "seat"; seat: number }
-  | { kind: "tile"; tile: number };
+  /** A player's figure; `glance` as for a tile. */
+  | { kind: "seat"; seat: number; glance?: boolean }
+  /** Locked to this player: in the middle wherever the figure goes, until the next focus. */
+  | { kind: "follow"; seat: number }
+  /** A glance: only for as long as its card is open. */
+  | { kind: "tile"; tile: number }
+  /** The glance is over: to the view from before it, however that came about. */
+  | { kind: "back" };
 
 export interface TurkiyeSceneOptions {
   canvas: HTMLCanvasElement;
@@ -35,9 +42,8 @@ export interface TurkiyeSceneOptions {
 /** The scene knows nothing of React, the socket or the rules. */
 export interface TurkiyeScene {
   /** Puts the pawn of every seat on the board (indexes into TURKIYE_PAWNS) and
-   *  gives what that seat owns its colour. The viewer's own figure, if they have
-   *  one, stands in at `mine`; -1 for nowhere. */
-  seat(pawns: readonly number[], mine: number): void;
+   *  gives what that seat owns its colour. */
+  seat(pawns: readonly number[]): void;
   /** Puts every piece where `board` says, at once. */
   setBoard(board: TurkiyeBoard): void;
   /** Animates one event and resolves when the next may start. Kinds with
@@ -92,10 +98,6 @@ export interface TurkiyeHudProps extends TurkiyePanelProps {
   focus: (target: SceneFocus) => void;
 }
 
-export interface TurkiyeTradeProps extends TurkiyePanelProps {
-  highlight: (tiles: number[]) => void;
-}
-
 export interface TurkiyeResultProps extends TurkiyePanelProps {
   onRestart: () => void;
   onLeave: () => void;
@@ -106,9 +108,7 @@ export interface TurkiyePickProps {
   mySeat: number;
   /** The pawn every seat holds. */
   pawns: readonly number[];
-  /** The viewer has a figure of their own to choose. */
-  own: boolean;
-  /** Which one stands there: an index into TURKIYE_PAWNS, or OWN_PAWN. */
+  /** Which one stands there: an index into TURKIYE_PAWNS. */
   shown: number;
   busy: boolean;
   onShow: (pawn: number) => void;

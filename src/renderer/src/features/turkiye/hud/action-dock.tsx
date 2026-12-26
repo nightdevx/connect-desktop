@@ -138,8 +138,8 @@ function offerOf(props: Props): Offer | null {
         title: place.name,
         hint:
           short > 0
-            ? `Almak için ${money(short)} eksik.`
-            : `Almazsan artırmaya çıkar. Sende ${money(me.money)} var.`,
+            ? `Almak için ${money(short)} eksik. Bırakırsan artırmaya katılamazsın.`
+            : `Almazsan artırmaya çıkar, sen katılamazsın. Sende ${money(me.money)} var.`,
         buttons: (
           <>
             <Button

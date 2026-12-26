@@ -18,7 +18,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { TURKIYE_PAWNS, type TurkiyeDeck } from "@shared/turkiye";
 import { type Shared, canvasTexture } from "./board";
 import { PAWN_BASE, character } from "./characters";
-import type { Figure, FigureClip, OwnFigure } from "./figures/types";
+import type { Figure, FigureClip } from "./figures/types";
 import { Kit } from "./kit";
 import { TILE_COUNT, TILE_TOP, WALKING, lineSlot, passing, pawnSlot, route } from "./layout";
 import { DIE_SIZE, coin, die, dieUp } from "./models";
@@ -44,8 +44,6 @@ interface PawnView {
   stuck: boolean;
 }
 
-/** Board units per unit of a figure. */
-const FIGURE_SCALE = 0.98;
 /** Short legs cannot keep up with the pace along the board: the clip runs this
     much faster than drawn, more would be a blur, and the base slides the rest. */
 const WALK_RATE = 2.3;
@@ -70,8 +68,6 @@ export class PawnsView {
   /** Both in the order of TURKIYE_PAWNS; the simple ones until the figures are here. */
   private readonly simple: Mesh[];
   private figures: Figure[] = [];
-  private own: OwnFigure | null = null;
-  private mine = -1;
 
   /** `still`: figures change pose, but do not move (reduced motion). `ground`: how
    *  much higher than the bare tile they stand on one. */
@@ -99,11 +95,9 @@ export class PawnsView {
     this.group.add(this.ring);
   }
 
-  /** Who sits where, with which pawn; the viewer's own figure stands in at
-   *  `mine`, -1 for nowhere. Whoever is new says hello; returns their seats. */
-  public fill(pawns: readonly number[], mine: number): number[] {
+  /** Who sits where, with which pawn. Whoever is new says hello; returns their seats. */
+  public fill(pawns: readonly number[]): number[] {
     const before = new Set(this.pawns.flatMap(({ out, body }) => (out ? [] : body.children)));
-    this.mine = mine;
     this.pawns.forEach((view, seat) => {
       view.pawn = pawns[seat] ?? -1;
       view.out = view.pawn < 0;
@@ -120,11 +114,9 @@ export class PawnsView {
   }
 
   /** The animated figures take the places of the simple pawns. */
-  public adopt(figures: Figure[], own: OwnFigure | null = null): void {
+  public adopt(figures: Figure[]): void {
     this.figures = figures;
-    this.own = own;
-    for (const { object } of own === null ? figures : [...figures, own]) {
-      object.scale.setScalar(FIGURE_SCALE);
+    for (const { object } of figures) {
       object.traverse(shadowed);
     }
     this.dress();
@@ -132,16 +124,15 @@ export class PawnsView {
   }
 
   private dress(): void {
-    this.pawns.forEach((view, seat) => {
+    this.pawns.forEach((view) => {
       const { body, pawn } = view;
       if (pawn < 0) {
         body.clear();
         view.figure = null;
         return;
       }
-      const own = seat === this.mine ? this.own : null;
-      own?.paint(TURKIYE_PAWNS[pawn].color);
-      const figure = own ?? this.figures.at(pawn) ?? null;
+      const figure = this.figures.at(pawn) ?? null;
+      figure?.paint?.(TURKIYE_PAWNS[pawn].color);
       const look = figure?.object ?? this.simple[pawn];
       if (body.children[0] !== look) {
         body.clear();
@@ -243,9 +234,7 @@ export class PawnsView {
     }
     this.simple.forEach(({ geometry }) => geometry.dispose());
     this.figures.forEach((figure) => figure.dispose());
-    this.own?.dispose();
     this.figures = [];
-    this.own = null;
   }
 
   public setMover(seat: number): void {
@@ -660,6 +649,11 @@ export class DecksView {
 
   public at(deck: TurkiyeDeck): Vector3 {
     return DECK_AT[deck];
+  }
+
+  /** Where the deck lies that waits for a click. */
+  public get waiting(): Vector3 | null {
+    return this.invited === null ? null : DECK_AT[this.invited];
   }
 
   public invite(deck: TurkiyeDeck | null): void {

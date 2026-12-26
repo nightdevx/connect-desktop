@@ -1,0 +1,421 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ses-engine-ipc.schema.json",
+  "title": "ses-engine IPC, protocol 1",
+  "description": "One JSON object per line. Commands go to the engine's stdin, events come from its stdout. See ses-engine-ipc.md.",
+  "oneOf": [
+    {"$ref": "#/$defs/command"},
+    {"$ref": "#/$defs/event"}
+  ],
+  "$defs": {
+    "command": {
+      "oneOf": [
+        {"$ref": "#/$defs/join"},
+        {"$ref": "#/$defs/switchRoom"},
+        {"$ref": "#/$defs/leave"},
+        {"$ref": "#/$defs/setE2eeKey"},
+        {"$ref": "#/$defs/setMuted"},
+        {"$ref": "#/$defs/setDeafened"},
+        {"$ref": "#/$defs/setVolume"},
+        {"$ref": "#/$defs/setMasterVolume"},
+        {"$ref": "#/$defs/setLevelling"},
+        {"$ref": "#/$defs/setDevices"},
+        {"$ref": "#/$defs/setProcessing"},
+        {"$ref": "#/$defs/setEchoMemory"},
+        {"$ref": "#/$defs/setAttributes"},
+        {"$ref": "#/$defs/roomMessage"},
+        {"$ref": "#/$defs/micTest"},
+        {"$ref": "#/$defs/netTest"}
+      ]
+    },
+    "event": {
+      "oneOf": [
+        {"$ref": "#/$defs/ready"},
+        {"$ref": "#/$defs/connection"},
+        {"$ref": "#/$defs/room"},
+        {"$ref": "#/$defs/speakers"},
+        {"$ref": "#/$defs/roomMessageEvent"},
+        {"$ref": "#/$defs/needTicket"},
+        {"$ref": "#/$defs/ended"},
+        {"$ref": "#/$defs/serverError"},
+        {"$ref": "#/$defs/devices"},
+        {"$ref": "#/$defs/deviceState"},
+        {"$ref": "#/$defs/echoDecision"},
+        {"$ref": "#/$defs/levels"},
+        {"$ref": "#/$defs/stats"},
+        {"$ref": "#/$defs/netTestStep"},
+        {"$ref": "#/$defs/error"}
+      ]
+    },
+    "id": {"type": "string", "description": "Optional; comes back in error."},
+    "percent": {"type": "number", "minimum": 0, "maximum": 200},
+    "attributes": {"type": "object", "additionalProperties": {"type": "string"}},
+    "echoPath": {"enum": ["bypass", "cancel"]},
+    "endReason": {
+      "enum": ["replaced", "kicked", "roomDeleted", "banned", "moved", "serverShutdown", "providerChanged", "sessionEnded"]
+    },
+    "serverErrorCode": {"enum": ["bad_ticket", "version_mismatch", "not_allowed", "room_full", "rate_limited", "internal"]},
+    "deviceError": {
+      "enum": ["permission-denied", "device-busy", "no-device", "device-lost", "service-down", "unsupported-format", "other"]
+    },
+    "protection": {"enum": ["clean", "scattered", "burst", "scatteredNarrow", "burstNarrow", "congested", "starved"]},
+    "member": {
+      "type": "object",
+      "required": ["userId", "canSpeak", "deafened", "music", "quality", "attributes"],
+      "properties": {
+        "userId": {"type": "string"},
+        "canSpeak": {"type": "boolean"},
+        "deafened": {"type": "boolean"},
+        "music": {"type": "boolean", "description": "The music bot."},
+        "quality": {"enum": ["good", "fair", "poor", "lost", null], "description": "Null until the server has judged it."},
+        "attributes": {"$ref": "#/$defs/attributes"}
+      }
+    },
+    "device": {
+      "type": "object",
+      "required": ["id", "name", "default", "communications", "handsFree"],
+      "properties": {
+        "id": {"type": "string"},
+        "name": {"type": "string"},
+        "default": {"type": "boolean"},
+        "communications": {"type": "boolean", "description": "The system's default device for calls."},
+        "handsFree": {"type": "boolean", "description": "A Bluetooth headset's call profile."}
+      }
+    },
+    "leg": {
+      "type": "object",
+      "required": ["lossPct", "jitterMs"],
+      "properties": {"lossPct": {"type": "number"}, "jitterMs": {"type": "number"}}
+    },
+    "latency": {
+      "type": "object",
+      "required": ["totalMs", "networkMs", "jitterBufferMs", "outputMs", "processingMs"],
+      "properties": {
+        "totalMs": {"type": "number"},
+        "networkMs": {"type": "number"},
+        "jitterBufferMs": {"type": "number"},
+        "outputMs": {"type": "number"},
+        "processingMs": {"type": "number"}
+      }
+    },
+    "talker": {
+      "type": "object",
+      "required": ["userId", "delayMs", "targetMs", "played", "concealed", "late", "skipped"],
+      "properties": {
+        "userId": {"type": "string"},
+        "delayMs": {"type": "number"},
+        "targetMs": {"type": "number"},
+        "played": {"type": "integer", "minimum": 0},
+        "concealed": {"type": "integer", "minimum": 0},
+        "late": {"type": "integer", "minimum": 0},
+        "skipped": {"type": "integer", "minimum": 0}
+      }
+    },
+    "join": {
+      "type": "object",
+      "description": "Enters the ticket's room; also the answer to needTicket.",
+      "required": ["type", "url", "ticket"],
+      "properties": {
+        "type": {"const": "join"},
+        "id": {"$ref": "#/$defs/id"},
+        "url": {"type": "string"},
+        "ticket": {"type": "string"},
+        "e2ee": {"type": "boolean", "description": "A 1:1 call: nothing is sent or played before setE2eeKey. Default false."}
+      }
+    },
+    "switchRoom": {
+      "type": "object",
+      "description": "Goes to the ticket's room; the old one is heard until then.",
+      "required": ["type", "ticket"],
+      "properties": {"type": {"const": "switchRoom"}, "id": {"$ref": "#/$defs/id"}, "ticket": {"type": "string"}}
+    },
+    "leave": {"type": "object", "required": ["type"], "properties": {"type": {"const": "leave"}, "id": {"$ref": "#/$defs/id"}}},
+    "setE2eeKey": {
+      "type": "object",
+      "required": ["type", "key"],
+      "properties": {
+        "type": {"const": "setE2eeKey"},
+        "id": {"$ref": "#/$defs/id"},
+        "key": {"type": ["string", "null"], "description": "32 bytes in base64; null: no sound until the next key."}
+      }
+    },
+    "setMuted": {
+      "type": "object",
+      "required": ["type", "on"],
+      "properties": {"type": {"const": "setMuted"}, "id": {"$ref": "#/$defs/id"}, "on": {"type": "boolean"}}
+    },
+    "setDeafened": {
+      "type": "object",
+      "required": ["type", "on"],
+      "properties": {"type": {"const": "setDeafened"}, "id": {"$ref": "#/$defs/id"}, "on": {"type": "boolean"}}
+    },
+    "setVolume": {
+      "type": "object",
+      "required": ["type", "userId", "percent"],
+      "properties": {
+        "type": {"const": "setVolume"},
+        "id": {"$ref": "#/$defs/id"},
+        "userId": {"type": "string"},
+        "percent": {"$ref": "#/$defs/percent"}
+      }
+    },
+    "setMasterVolume": {
+      "type": "object",
+      "required": ["type", "percent"],
+      "properties": {"type": {"const": "setMasterVolume"}, "id": {"$ref": "#/$defs/id"}, "percent": {"$ref": "#/$defs/percent"}}
+    },
+    "setLevelling": {
+      "type": "object",
+      "required": ["type", "on"],
+      "properties": {"type": {"const": "setLevelling"}, "id": {"$ref": "#/$defs/id"}, "on": {"type": "boolean"}}
+    },
+    "setDevices": {
+      "type": "object",
+      "required": ["type", "input", "output", "windowsProcessing"],
+      "properties": {
+        "type": {"const": "setDevices"},
+        "id": {"$ref": "#/$defs/id"},
+        "input": {"type": ["string", "null"], "description": "Device id, or null for the system's device for calls."},
+        "output": {"type": ["string", "null"], "description": "Like input."},
+        "windowsProcessing": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Ids of the microphones whose Windows sound processing stays on."
+        }
+      }
+    },
+    "setProcessing": {
+      "type": "object",
+      "required": ["type", "noise", "echo", "gain", "microphonePercent"],
+      "properties": {
+        "type": {"const": "setProcessing"},
+        "id": {"$ref": "#/$defs/id"},
+        "noise": {"enum": ["off", "natural", "balanced", "aggressive"]},
+        "echo": {"enum": ["auto", "always", "off"]},
+        "gain": {"type": "boolean", "description": "Automatic gain."},
+        "microphonePercent": {"$ref": "#/$defs/percent"}
+      }
+    },
+    "setEchoMemory": {
+      "type": "object",
+      "required": ["type", "devices"],
+      "properties": {
+        "type": {"const": "setEchoMemory"},
+        "id": {"$ref": "#/$defs/id"},
+        "devices": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/echoPath"},
+          "description": "The latest echoDecision of every output device, by device id."
+        }
+      }
+    },
+    "setAttributes": {
+      "type": "object",
+      "required": ["type", "set"],
+      "properties": {
+        "type": {"const": "setAttributes"},
+        "id": {"$ref": "#/$defs/id"},
+        "set": {"$ref": "#/$defs/attributes", "description": "Merged into the own ones; an empty value removes a key."}
+      }
+    },
+    "roomMessage": {
+      "type": "object",
+      "required": ["type", "topic", "data"],
+      "properties": {
+        "type": {"const": "roomMessage"},
+        "id": {"$ref": "#/$defs/id"},
+        "topic": {"type": "string"},
+        "data": {"type": "string"},
+        "to": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "User ids; missing or empty: everyone in the room."
+        }
+      }
+    },
+    "micTest": {
+      "type": "object",
+      "description": "The processed microphone goes to the own speaker and not to the room.",
+      "required": ["type", "on"],
+      "properties": {"type": {"const": "micTest"}, "id": {"$ref": "#/$defs/id"}, "on": {"type": "boolean"}}
+    },
+    "netTest": {
+      "type": "object",
+      "description": "Tries the way to the server; a running room goes on beside it.",
+      "required": ["type", "url", "ticket"],
+      "properties": {
+        "type": {"const": "netTest"},
+        "id": {"$ref": "#/$defs/id"},
+        "url": {"type": "string"},
+        "ticket": {"type": "string", "description": "Of kind test."}
+      }
+    },
+    "ready": {
+      "type": "object",
+      "description": "First line after the start.",
+      "required": ["type", "version", "protocol", "pid"],
+      "properties": {
+        "type": {"const": "ready"},
+        "version": {"type": "string"},
+        "protocol": {"const": 1},
+        "pid": {"type": "integer", "minimum": 0},
+        "soundPipe": {"type": "string", "description": "Named pipe for the app's own sound; missing if it could not be opened."}
+      }
+    },
+    "connection": {
+      "type": "object",
+      "required": ["type", "state"],
+      "properties": {"type": {"const": "connection"}, "state": {"enum": ["idle", "connecting", "joined", "switching", "waiting"]}}
+    },
+    "room": {
+      "type": "object",
+      "description": "The whole room: on entering it and after every change.",
+      "required": ["type", "roomId", "epoch", "you", "members"],
+      "properties": {
+        "type": {"const": "room"},
+        "roomId": {"type": "string"},
+        "epoch": {"type": "integer", "minimum": 0},
+        "you": {"type": "string", "description": "The own user id."},
+        "members": {"type": "array", "items": {"$ref": "#/$defs/member"}}
+      }
+    },
+    "speakers": {
+      "type": "object",
+      "description": "Everyone talking now, loudest first, this user included.",
+      "required": ["type", "userIds"],
+      "properties": {"type": {"const": "speakers"}, "userIds": {"type": "array", "items": {"type": "string"}}}
+    },
+    "roomMessageEvent": {
+      "type": "object",
+      "required": ["type", "from", "topic", "data"],
+      "properties": {
+        "type": {"const": "roomMessage"},
+        "from": {"type": "string"},
+        "topic": {"type": "string"},
+        "data": {"type": "string"}
+      }
+    },
+    "needTicket": {
+      "type": "object",
+      "description": "Get a new ticket for the room and send join; repeated until then.",
+      "required": ["type"],
+      "properties": {"type": {"const": "needTicket"}}
+    },
+    "ended": {
+      "type": "object",
+      "description": "Out of the room; it does not go back by itself.",
+      "required": ["type", "reason", "next"],
+      "properties": {
+        "type": {"const": "ended"},
+        "reason": {"$ref": "#/$defs/endReason"},
+        "next": {
+          "enum": ["stop", "newSession"],
+          "description": "newSession: ask the backend, which names the room and the voice system."
+        }
+      }
+    },
+    "serverError": {
+      "type": "object",
+      "required": ["type", "code", "message"],
+      "properties": {"type": {"const": "serverError"}, "code": {"$ref": "#/$defs/serverErrorCode"}, "message": {"type": "string"}}
+    },
+    "devices": {
+      "type": "object",
+      "description": "All devices: after the start and after every change.",
+      "required": ["type", "inputs", "outputs"],
+      "properties": {
+        "type": {"const": "devices"},
+        "inputs": {"type": "array", "items": {"$ref": "#/$defs/device"}},
+        "outputs": {"type": "array", "items": {"$ref": "#/$defs/device"}}
+      }
+    },
+    "deviceState": {
+      "type": "object",
+      "required": ["type", "direction", "state", "device", "effects", "error"],
+      "properties": {
+        "type": {"const": "deviceState"},
+        "direction": {"enum": ["input", "output"]},
+        "state": {"enum": ["open", "failed", "closed"]},
+        "device": {"type": ["string", "null"], "description": "Id of the open device."},
+        "effects": {"type": "array", "items": {"type": "string"}, "description": "Windows effects that stay active on it."},
+        "error": {"anyOf": [{"$ref": "#/$defs/deviceError"}, {"type": "null"}], "description": "Set when failed."}
+      }
+    },
+    "echoDecision": {
+      "type": "object",
+      "description": "To be remembered for this output device and given back with setEchoMemory.",
+      "required": ["type", "device", "path"],
+      "properties": {"type": {"const": "echoDecision"}, "device": {"type": "string"}, "path": {"$ref": "#/$defs/echoPath"}}
+    },
+    "levels": {
+      "type": "object",
+      "description": "During micTest: peaks since the last event, in dBFS.",
+      "required": ["type", "raw", "processed"],
+      "properties": {"type": {"const": "levels"}, "raw": {"type": "number"}, "processed": {"type": "number"}}
+    },
+    "stats": {
+      "type": "object",
+      "description": "Once a second in a room.",
+      "required": [
+        "type",
+        "rttMs",
+        "path",
+        "up",
+        "down",
+        "protection",
+        "noiseTier",
+        "echoPath",
+        "echoLeakDb",
+        "missedInput",
+        "missedOutput",
+        "latency",
+        "talkers"
+      ],
+      "properties": {
+        "type": {"const": "stats"},
+        "rttMs": {"type": ["number", "null"]},
+        "path": {"enum": ["udp", "tunnel", null]},
+        "up": {
+          "anyOf": [{"$ref": "#/$defs/leg"}, {"type": "null"}],
+          "description": "The own packets, as the server receives them."
+        },
+        "down": {
+          "anyOf": [{"$ref": "#/$defs/leg"}, {"type": "null"}],
+          "description": "The server's packets, as they arrive here."
+        },
+        "protection": {"$ref": "#/$defs/protection"},
+        "noiseTier": {"enum": ["full", "light", "off"]},
+        "echoPath": {"$ref": "#/$defs/echoPath"},
+        "echoLeakDb": {"type": ["number", "null"]},
+        "missedInput": {"type": "integer", "minimum": 0},
+        "missedOutput": {"type": "integer", "minimum": 0},
+        "latency": {"anyOf": [{"$ref": "#/$defs/latency"}, {"type": "null"}], "description": "Null while nobody talks."},
+        "talkers": {"type": "array", "items": {"$ref": "#/$defs/talker"}}
+      }
+    },
+    "netTestStep": {
+      "type": "object",
+      "description": "Steps of netTest, in this order; the test ends with the last.",
+      "required": ["type", "step", "state", "rttMs", "lossPct", "jitterMs"],
+      "properties": {
+        "type": {"const": "netTestStep"},
+        "step": {"enum": ["control", "udp", "voice", "tunnel", "reconnect"]},
+        "state": {"enum": ["running", "passed", "failed"]},
+        "rttMs": {"type": ["number", "null"]},
+        "lossPct": {"type": ["number", "null"]},
+        "jitterMs": {"type": ["number", "null"]}
+      }
+    },
+    "error": {
+      "type": "object",
+      "description": "A command was refused; the engine goes on.",
+      "required": ["type", "code", "message"],
+      "properties": {
+        "type": {"const": "error"},
+        "id": {"$ref": "#/$defs/id"},
+        "code": {"enum": ["bad_json", "line_too_long", "unknown_command", "invalid_command", "internal"]},
+        "message": {"type": "string"}
+      }
+    }
+  }
+}

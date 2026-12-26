@@ -1,4 +1,4 @@
-// The six animated players: model and clips of each in one GLB, made in Blender.
+﻿// The eight animated players: model and clips of each in one GLB, made in Blender.
 import {
   type AnimationAction,
   AnimationMixer,
@@ -11,20 +11,31 @@ import {
   Vector3,
 } from "three";
 import { type GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { OWN_FIGURE } from "@shared/picture-urls";
 import { TURKIYE_PAWNS } from "@shared/turkiye";
+import ejderha from "@/assets/turkiye/ejderha.glb?url";
 import emlakci from "@/assets/turkiye/emlakci.glb?url";
 import esnaf from "@/assets/turkiye/esnaf.glb?url";
 import girisimci from "@/assets/turkiye/girisimci.glb?url";
+import kurye from "@/assets/turkiye/kurye.glb?url";
 import mudur from "@/assets/turkiye/mudur.glb?url";
 import muteahhit from "@/assets/turkiye/muteahhit.glb?url";
 import patron from "@/assets/turkiye/patron.glb?url";
-import { asText } from "../../as-text";
 import { clamp, easeInOut } from "../motion";
-import type { Figure, FigureClip, LoadFigures, LoadOwnFigure } from "./types";
+import type { Figure, FigureClip, LoadFigures } from "./types";
 
 const MODELS: Record<(typeof TURKIYE_PAWNS)[number]["id"], string> = {
-  patron, muteahhit, esnaf, girisimci, emlakci, mudur,
+  patron, muteahhit, esnaf, girisimci, emlakci, mudur, kurye, ejderha,
+};
+
+/** Board units per unit of a model drawn about a person's size. */
+const FIGURE_SCALE = 0.98;
+/** How far the people come down so that all eight stand at a like size. */
+const PERSON = 0.86;
+/** How much bigger than drawn each figure stands. The dragon is a low, long
+ *  creature on all fours, so it grows to stand beside the people. */
+const SIZES: Record<(typeof TURKIYE_PAWNS)[number]["id"], number> = {
+  patron: PERSON, muteahhit: PERSON, esnaf: PERSON, girisimci: PERSON,
+  emlakci: PERSON, mudur: PERSON, kurye: PERSON, ejderha: 2,
 };
 
 /** These go on until something else takes over. */
@@ -48,16 +59,32 @@ class Player implements Figure {
   private fade = 1;
   /** Settles the promise of the clip that plays. */
   private settle: (() => void) | null = null;
+  /** The bone of a stand that is part of its model (the dragon's), and how
+   *  much it is turned back so that the stand keeps the people's size. */
+  private stand: Object3D | null = null;
+  private readonly standSize: number;
 
   public constructor(private readonly model: GLTF, private readonly seat: number) {
+    const { id } = TURKIYE_PAWNS[seat]!;
     this.object = model.scene;
+    this.object.scale.setScalar(FIGURE_SCALE * SIZES[id]);
+    this.standSize = PERSON / SIZES[id];
     this.mixer = new AnimationMixer(this.object);
     this.object.traverse((part) => {
       if (part instanceof SkinnedMesh) {
         // Measuring it would go through every point; it only has to hold every clip.
         part.boundingSphere = new Sphere(new Vector3(0, 0.55, 0), 1.2);
       }
+      if (part instanceof SkinnedMesh && part.material.name === "taban") {
+        this.stand = part.skeleton.bones.find((bone) => bone.name === "base") ?? null;
+      }
     });
+    this.keepStand();
+  }
+
+  /** After the clip has posed the bones: the stand stays with the people. */
+  private keepStand(): void {
+    this.stand?.scale.setScalar(this.standSize);
   }
 
   public play(clip: FigureClip, options?: { loop?: boolean }): Promise<void> {
@@ -78,7 +105,7 @@ class Player implements Figure {
       next.clampWhenFinished = true;
       next.setEffectiveWeight(first ? 1 : 0);
       if (first) {
-        // Six people on one tile must not breathe as one.
+        // Those who share a tile must not breathe as one.
         next.time = ((this.seat * 0.37) % 1) * next.getClip().duration;
       }
       this.now = next;
@@ -106,6 +133,7 @@ class Player implements Figure {
       }
     }
     this.mixer.update(seconds);
+    this.keepStand();
     if (now.loop === LoopOnce && now.time >= now.getClip().duration) {
       this.end();
     }
@@ -120,6 +148,7 @@ class Player implements Figure {
     action.setEffectiveWeight(1);
     action.time = STILL[clip] * action.getClip().duration;
     this.mixer.update(0);
+    this.keepStand();
     this.now = action;
   }
 
@@ -141,7 +170,7 @@ class Player implements Figure {
   /** The stand takes the colour of the seat it is at. */
   public paint(color: string): void {
     this.object.traverse((part) => {
-      if (part instanceof Mesh && part.material.name === "stand") {
+      if (part instanceof Mesh && (part.material.name === "stand" || part.material.name === "taban")) {
         part.material.color.set(color);
       }
     });
@@ -174,23 +203,4 @@ export const loadFigures: LoadFigures = async () => {
   const loader = new GLTFLoader();
   const models = await Promise.all(TURKIYE_PAWNS.map(({ id }) => loader.loadAsync(MODELS[id])));
   return models.map((model, seat) => new Player(model, seat));
-};
-
-/** The figure this member keeps on their own computer; null for most people. */
-export const loadOwnFigure: LoadOwnFigure = async () => {
-  try {
-    const answer = await fetch(OWN_FIGURE.model);
-    if (answer.status !== 200) {
-      return null;
-    }
-    const model = await new GLTFLoader().parseAsync(await answer.arrayBuffer(), "");
-    const missing = [...Object.keys(STILL)].filter((clip) => !model.animations.some(({ name }) => name === clip));
-    if (missing.length > 0) {
-      throw new Error(`no clips ${missing.join(", ")}`);
-    }
-    return new Player(model, 0);
-  } catch (error) {
-    console.warn("Türkiye Turu: own figure not loaded", asText(error));
-    return null;
-  }
 };

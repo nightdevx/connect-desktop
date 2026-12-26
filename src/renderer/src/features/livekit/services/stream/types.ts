@@ -1,12 +1,9 @@
-import type {
-  Participant,
-  Track,
-} from "livekit-client";
 import { type ActiveNoiseSuppressionMode } from "../mic";
 import type { NoiseSuppressionPreset } from "@/features/voice-processing";
 import type { MediaStatsSnapshot } from "./stats-collector";
 import type { ScreenWatcherMap } from "./screen-watchers";
-import type { CallEncryptionState } from "./call-e2ee";
+import type { CallEncryptionState, CallKeys } from "./call-keys";
+import type { MediaDiagnosticsClient } from "@shared/media-diagnostics";
 
 export type ScreenShareMode = "slides" | "motion";
 
@@ -30,9 +27,34 @@ export type LiveKitConnectionStatus =
   // so reconnecting just reproduces it.
   | "closed";
 
+/**
+ * A video track that manages its own elements: attaching through it is what
+ * lets the SFU size the delivered layer to the element. livekit-client's Track
+ * is one; the UI knows only this much of it.
+ */
+export interface AttachableVideoTrack {
+  readonly mediaStreamTrack: MediaStreamTrack;
+  attach: (element: HTMLMediaElement) => unknown;
+  detach: (element: HTMLMediaElement) => unknown;
+}
+
+export type VideoSource = AttachableVideoTrack | MediaStream;
+
+export const isAttachableVideoTrack = (
+  source: VideoSource | null | undefined,
+): source is AttachableVideoTrack => Boolean(source && "attach" in source);
+
+/** A participant's microphone as this client sees it. */
+export interface ParticipantMicrophoneState {
+  published: boolean;
+  /** This client is receiving it. Always true for the user's own. */
+  subscribed: boolean;
+  muted: boolean;
+}
+
 export interface ParticipantMediaState {
-  participant: Participant;
-  micEnabled: boolean;
+  isLocal: boolean;
+  microphone: ParticipantMicrophoneState;
   cameraEnabled: boolean;
   // screenEnabled means "this stream is subscribed and rendering for me".
   // screenAvailable means "this person is broadcasting".
@@ -55,8 +77,8 @@ export interface ParticipantMediaState {
   // participant tile, competing with the encoder during a screen share. A volume
   // meter would want it back — as its own subscription, not as part of the state
   // every tile depends on.
-  camera: Track | MediaStream | null;
-  screen: Track | MediaStream | null;
+  camera: VideoSource | null;
+  screen: VideoSource | null;
   cameraStream: MediaStream | null;
   screenStream: MediaStream | null;
 }
@@ -95,6 +117,10 @@ export type LiveKitConnectTrigger =
   | "livekit-disconnected"
   | "membership-lost"
   | "moderator-move"
+  // The running room went to the other voice system.
+  | "voice-system-change"
+  // Cameras and screen shares of a room whose voice is not LiveKit's.
+  | "video-only"
   | "unspecified";
 
 /**
@@ -130,6 +156,8 @@ export interface LiveKitStreamManagerCallbacks {
    * or null when the session left the call room.
    */
   onCallEncryptionChanged?: (state: CallEncryptionState | null) => void;
+  /** Asked for a call room: the call's keys if somebody else holds them, else the session makes its own. */
+  sharedCallKeys?: (lobbyId: string) => CallKeys | null;
   onRemoteStreamsChanged?: (media: ParticipantMediaMap) => void;
   onConnectionStateChanged?: (
     status: LiveKitConnectionStatus,
@@ -161,6 +189,13 @@ export interface LiveKitStreamManagerCallbacks {
   onMicrophonePermissionChanged?: (allowed: boolean) => void;
   onConnectionQualityChanged?: (identity: string, quality: string) => void;
   onPausedTracksChanged?: (paused: PausedTrackMap) => void;
+  /**
+   * A room is installed, new or rebuilt. Called before the room's first log
+   * line, so the diagnostics session it belongs to is open by then.
+   */
+  onRoomStarted?: (lobbyId: string, client: Partial<MediaDiagnosticsClient>) => void;
+  /** The session left its room without entering another. */
+  onRoomEnded?: () => void;
 }
 
 export interface LiveKitAudioProcessingPreferences {

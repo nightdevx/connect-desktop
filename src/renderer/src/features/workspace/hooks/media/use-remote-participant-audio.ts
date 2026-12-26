@@ -1,8 +1,5 @@
 import { useCallback, type MutableRefObject } from "react";
-import type {
-  LiveKitMediaSession,
-  RemoteParticipantAudioPreference,
-} from "@/features/livekit";
+import type { VoiceSession, VoiceParticipantAudio } from "@/features/voice";
 
 // Per-participant audio preferences (volume, mute, screen-share audio).
 //
@@ -10,7 +7,7 @@ import type {
 // current preference, patch one field, write state, push to the session — which
 // was ~100 lines of copy-paste where the only difference was the field name.
 
-export const DEFAULT_REMOTE_PARTICIPANT_AUDIO_PREFERENCE: RemoteParticipantAudioPreference =
+export const DEFAULT_REMOTE_PARTICIPANT_AUDIO_PREFERENCE: VoiceParticipantAudio =
   {
     muted: false,
     volumePercent: 100,
@@ -30,7 +27,7 @@ export const DEFAULT_REMOTE_PARTICIPANT_AUDIO_PREFERENCE: RemoteParticipantAudio
  * the user did.
  */
 export const isRemoteParticipantMuted = (
-  preference: RemoteParticipantAudioPreference | undefined,
+  preference: VoiceParticipantAudio | undefined,
 ): boolean =>
   preference !== undefined && (preference.muted || preference.volumePercent === 0);
 
@@ -42,26 +39,26 @@ const clampVolumePercent = (volumePercent: number): number => {
 };
 
 interface UseRemoteParticipantAudioParams {
-  liveKitSessionRef: MutableRefObject<LiveKitMediaSession | null>;
-  preferencesRef: MutableRefObject<Record<string, RemoteParticipantAudioPreference>>;
+  voiceSessionRef: MutableRefObject<VoiceSession | null>;
+  preferencesRef: MutableRefObject<Record<string, VoiceParticipantAudio>>;
   setPreferences: React.Dispatch<
-    React.SetStateAction<Record<string, RemoteParticipantAudioPreference>>
+    React.SetStateAction<Record<string, VoiceParticipantAudio>>
   >;
 }
 
 export const useRemoteParticipantAudio = ({
-  liveKitSessionRef,
+  voiceSessionRef,
   preferencesRef,
   setPreferences,
 }: UseRemoteParticipantAudioParams) => {
   const patchPreference = useCallback(
     (
       participantUserId: string,
-      patch: Partial<RemoteParticipantAudioPreference>,
+      patch: Partial<VoiceParticipantAudio>,
       /** cameraHidden is a pure UI concern; the session does not need it. */
       pushToSession = true,
     ): void => {
-      const next: RemoteParticipantAudioPreference = {
+      const next: VoiceParticipantAudio = {
         ...(preferencesRef.current[participantUserId] ??
           DEFAULT_REMOTE_PARTICIPANT_AUDIO_PREFERENCE),
         ...patch,
@@ -73,13 +70,13 @@ export const useRemoteParticipantAudio = ({
       }));
 
       if (pushToSession) {
-        liveKitSessionRef.current?.setRemoteParticipantAudioPreference(
+        voiceSessionRef.current?.setParticipantAudio(
           participantUserId,
           next,
         );
       }
     },
-    [liveKitSessionRef, preferencesRef, setPreferences],
+    [voiceSessionRef, preferencesRef, setPreferences],
   );
 
   const setMuted = useCallback(

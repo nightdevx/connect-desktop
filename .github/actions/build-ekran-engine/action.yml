@@ -94,8 +94,8 @@ runs:
     - name: Copy engine into native/ekran-engine/bin
       shell: pwsh
       run: |
-        node scripts/copy-ekran-engine.mjs ekran-src
-        if ($LASTEXITCODE -ne 0) { throw "copy-ekran-engine failed" }
+        node scripts/copy-engine.mjs ekran ekran-src
+        if ($LASTEXITCODE -ne 0) { throw "copy-engine failed" }
         $exe = "native/ekran-engine/bin/ekran-engine.exe"
         if (-not (Test-Path $exe)) { throw "Missing $exe after copy" }
         $size = (Get-Item $exe).Length

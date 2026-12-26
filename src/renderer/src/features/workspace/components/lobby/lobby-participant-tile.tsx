@@ -12,7 +12,6 @@ import {
   SignalFilled,
   VideoCameraOutlined,
 } from "@ant-design/icons";
-import { Track } from "livekit-client";
 import type { LobbyStateMember } from "@shared/desktop-api-types";
 import { logLiveKitDebug } from "@/services/debug-log";
 import { hueStyle } from "../../workspace-utils";
@@ -25,11 +24,8 @@ import {
   pipKeyFor,
   usePipKey,
 } from "../../hooks/media/pip-stream";
-import {
-  useConnectionQuality,
-  useTrackPaused,
-  type ParticipantConnectionQuality,
-} from "@/features/livekit";
+import { isAttachableVideoTrack, useTrackPaused, type VideoSource } from "@/features/livekit";
+import { useConnectionQuality, type VoiceConnectionQuality } from "@/features/voice";
 import {
   ScreenEngineViewer,
   useEkranPicture,
@@ -50,7 +46,7 @@ import { useUiStore } from "@/store/ui-store";
 // to capture and encode the stream. Remote streams are deliberately NOT paused
 // — watching one is now an explicit choice, and stopping it because the viewer
 // alt-tabbed would undo that choice for them.
-const CONNECTION_QUALITY_LABEL: Record<ParticipantConnectionQuality, string> = {
+const CONNECTION_QUALITY_LABEL: Record<VoiceConnectionQuality, string> = {
   excellent: "Bağlantı iyi",
   good: "Bağlantı iyi",
   poor: "Bağlantısı zayıf",
@@ -61,7 +57,7 @@ const CONNECTION_QUALITY_LABEL: Record<ParticipantConnectionQuality, string> = {
 // Written out rather than interpolated so the class names stay greppable —
 // scripts/check-css-classes.cjs matches literals, and a built-up name is
 // exactly the kind that survives a stylesheet rename with nothing to show it.
-const CONNECTION_QUALITY_CLASS: Record<ParticipantConnectionQuality, string> = {
+const CONNECTION_QUALITY_CLASS: Record<VoiceConnectionQuality, string> = {
   excellent: "ct-quality-excellent",
   good: "ct-quality-good",
   poor: "ct-quality-poor",
@@ -80,7 +76,7 @@ export interface LobbyParticipantView extends LobbyStateMember {
 interface LobbyParticipantTileProps {
   participant: LobbyParticipantView;
   avatarUrl?: string | null;
-  previewStream?: Track | MediaStream | null;
+  previewStream?: VideoSource | null;
   kind?: "camera" | "screen" | "avatar";
   isSelected?: boolean;
   isFocusedLayout?: boolean;
@@ -319,10 +315,8 @@ function LobbyParticipantTileImpl({
     videoElement.setAttribute("autoplay", "true");
     videoElement.setAttribute("playsinline", "true");
 
-    const isLiveKitTrack = previewStream instanceof Track;
-
-    if (isLiveKitTrack) {
-      const track = previewStream as Track;
+    if (isAttachableVideoTrack(previewStream)) {
+      const track = previewStream;
       track.attach(videoElement);
       // LiveKit attach sets srcObject, but we should ensure it plays
       videoElement.play().catch((err) => {
@@ -335,7 +329,7 @@ function LobbyParticipantTileImpl({
         track.detach(videoElement);
       };
     } else {
-      const mediaStream = previewStream as MediaStream | null;
+      const mediaStream = previewStream;
       if (videoElement.srcObject !== mediaStream) {
         videoElement.srcObject = mediaStream;
         if (mediaStream instanceof MediaStream) {

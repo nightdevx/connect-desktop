@@ -23,6 +23,7 @@ import {
 } from "@shared/media-diagnostics";
 import { toErrorMessage } from "@shared/error-message";
 import { adminService } from "../services/admin-service";
+import { voiceRows } from "../voice-rows";
 import { toast } from "@/services/toast";
 
 const PAGE_SIZE = 50;
@@ -469,6 +470,11 @@ export default function AdminDiagnostics() {
                     .map((item) => MEDIA_DIAGNOSTIC_PROBLEM_LABELS[item] ?? item)
                     .join(", ")}
             </Descriptions.Item>
+            {voiceRows(summary).map((row) => (
+              <Descriptions.Item key={row.label} label={row.label}>
+                {row.value}
+              </Descriptions.Item>
+            ))}
             {/* Who sounded bad. One peer is their uplink; everybody is this
                 machine's downlink, and the pooled numbers could not say. */}
             <Descriptions.Item label="Katılımcı bazında alım">

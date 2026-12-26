@@ -24,6 +24,7 @@ import { LobbiesMainPanel } from "../lobby";
 import { FreeGamesMainPanel } from "@/features/free-games";
 import { MinigamesMainPanel } from "@/features/minigames";
 import { SettingsMainPanel } from "../settings";
+import type { AudioDeviceChoices } from "../../hooks/media/use-voice-engine-audio";
 import type {
   AudioPreferences,
   CameraPreferences,
@@ -31,10 +32,8 @@ import type {
 } from "../settings/settings-main-panel-types";
 import { UsersDirectMessagesPanel } from "../user";
 import type { FriendsHomeProps } from "../odak/odak-friends-page";
-import type {
-  ParticipantMediaMap,
-  RemoteParticipantAudioPreference,
-} from "@/features/livekit";
+import type { ParticipantMediaMap } from "@/features/livekit";
+import type { VoiceMemberMap, VoiceParticipantAudio } from "@/features/voice";
 
 interface WorkspaceMainPanelProps {
   sectionTitle: string;
@@ -50,10 +49,11 @@ interface WorkspaceMainPanelProps {
   screenEnabled: boolean;
   localCameraStream: MediaStream | null;
   localScreenStream: MediaStream | null;
+  voiceMembers: VoiceMemberMap;
   remoteParticipantStreams: ParticipantMediaMap;
   remoteParticipantAudioPreferences: Record<
     string,
-    RemoteParticipantAudioPreference
+    VoiceParticipantAudio
   >;
   avatarByUserId: Record<string, string | null | undefined>;
   /** Live rosters of every room (the WS snapshot), keyed by lobby id. */
@@ -67,6 +67,8 @@ interface WorkspaceMainPanelProps {
   audioPreferences: AudioPreferences;
   audioInputDevices: MediaDeviceInfo[];
   audioOutputDevices: MediaDeviceInfo[];
+  /** For the device menus; the settings page gets the browser's lists above. */
+  audioDeviceChoices: AudioDeviceChoices;
   streamPreferences: StreamPreferences;
   onSaveCameraPreferences: (next: CameraPreferences) => void;
   onSaveAudioPreferences: (next: AudioPreferences) => void;
@@ -227,6 +229,7 @@ export function WorkspaceMainPanel({
   screenEnabled,
   localCameraStream,
   localScreenStream,
+  voiceMembers,
   remoteParticipantStreams,
   remoteParticipantAudioPreferences,
   avatarByUserId,
@@ -240,6 +243,7 @@ export function WorkspaceMainPanel({
   audioPreferences,
   audioInputDevices,
   audioOutputDevices,
+  audioDeviceChoices,
   streamPreferences,
   onSaveCameraPreferences,
   onSaveAudioPreferences,
@@ -391,10 +395,7 @@ export function WorkspaceMainPanel({
             onToggleHeadphone={onToggleHeadphone}
             onToggleScreen={onToggleScreen}
             onToggleCamera={onToggleCamera}
-            audioInputDevices={audioInputDevices}
-            audioOutputDevices={audioOutputDevices}
-            selectedAudioInputDeviceId={audioPreferences.selectedAudioInputDeviceId}
-            selectedAudioOutputDeviceId={audioPreferences.selectedAudioOutputDeviceId}
+            {...audioDeviceChoices}
             onSelectAudioInputDevice={onSelectAudioInputDevice}
             onSelectAudioOutputDevice={onSelectAudioOutputDevice}
             isLeavingLobby={isLeavingLobby}
@@ -428,6 +429,7 @@ export function WorkspaceMainPanel({
             screenEnabled={screenEnabled}
             localCameraStream={localCameraStream}
             localScreenStream={localScreenStream}
+            voiceMembers={voiceMembers}
             remoteParticipantStreams={remoteParticipantStreams}
             remoteParticipantAudioPreferences={
               remoteParticipantAudioPreferences
@@ -472,10 +474,7 @@ export function WorkspaceMainPanel({
             onToggleScreen={onToggleScreen}
             onToggleCamera={onToggleCamera}
             onLeaveLobby={onLeaveLobby}
-            audioInputDevices={audioInputDevices}
-            audioOutputDevices={audioOutputDevices}
-            selectedAudioInputDeviceId={audioPreferences.selectedAudioInputDeviceId}
-            selectedAudioOutputDeviceId={audioPreferences.selectedAudioOutputDeviceId}
+            {...audioDeviceChoices}
             onSelectAudioInputDevice={onSelectAudioInputDevice}
             onSelectAudioOutputDevice={onSelectAudioOutputDevice}
             // The same controller the friends home runs on — the lobby's
