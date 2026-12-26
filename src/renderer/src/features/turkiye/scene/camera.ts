@@ -44,16 +44,13 @@ const SMOOTH = 0.26;
  *  of the figure, and the least and most by hand; how high it is seen from; and how
  *  softly the view goes from one player to the next. */
 const HELD = { air: 2.7, least: 1.1, most: 7, el: 0.84, smooth: 0.4 };
-/** Everybody walks along the edge. Looked at a little further in, the picture has
- *  less empty table in it, and the figure is still where the eye looks for it. */
-const INWARDS = { x: 0.94, z: 0.86 };
 /** The dice or a deck that comes into that picture needs less around it. */
 const BESIDE = 0.95;
 /** Without the lock, what shows on each side of a figure that walks. */
 const ALONG = 3.6;
 /** The view goes along behind a figure, never ahead of it: by this many seconds,
  *  which rounds the corners, and by no more than this many board units. */
-const TRAIL = { time: 0.1, most: 0.8 };
+const TRAIL = { time: 0.06, most: 0.5 };
 /** CSS pixels the player bar and the usual dock take from the canvas. */
 const BAR = 104;
 const DOCK = 130;
@@ -204,7 +201,7 @@ export class CameraRig {
 
   /** The closest view at this height with the whole board, or just these points,
    *  between bar and dock. */
-  private fit(el: number, az = 0, points = EXTENT): View {
+  private fit(el: number, az = 0, points = EXTENT, far = Infinity): View {
     const view: View = { x: 0, y: 0, z: 0, dist: 36, az, el, aside: 0 };
     const dock = Math.max(DOCK, this.dock);
     // Small canvases keep at least two fifths of their height for the board.
@@ -227,7 +224,8 @@ export class CameraRig {
       const across = ((left + right) / 2) * view.dist * tan * this.probe.aspect;
       view.x += across * Math.cos(az) - away * Math.sin(az);
       view.z -= across * Math.sin(az) + away * Math.cos(az);
-      view.dist *= Math.max((high - low) / (top - bottom), (right - left) / 2 / (0.985 * this.free));
+      const grow = Math.max((high - low) / (top - bottom), (right - left) / 2 / (0.985 * this.free));
+      view.dist = Math.min(far, view.dist * grow);
     }
     return { ...view, aside: this.aside };
   }
@@ -301,13 +299,16 @@ export class CameraRig {
     this.settle();
   }
 
-  /** The view at the resting angle with a figure in its middle. */
-  private close({ x, y, z }: Vector3, air: number, also: Vector3 | null = null): View {
+  /** The view at the resting angle with a figure in its middle: without the lock
+   *  from no further away than it rests. */
+  private close(at: Vector3, air: number, also: Vector3 | null = null): View {
     const { rest } = this;
-    return this.fit(rest.el, rest.az, [
-      ...around(new Vector3(x * INWARDS.x, y, z * INWARDS.z), air, rest),
-      ...(also === null ? [] : around(also, BESIDE, rest)),
-    ]);
+    return this.fit(
+      rest.el,
+      rest.az,
+      [...around(at, air, rest), ...(also === null ? [] : around(also, BESIDE, rest))],
+      this.held === null ? rest.dist : Infinity,
+    );
   }
 
   /** Moves the picture by as much as the figure moved. What it still lacks to have
@@ -315,8 +316,8 @@ export class CameraRig {
   private carry(seen: Vector3, at: Vector3, dt: number): void {
     const { x, z } = seen;
     seen.sub(at).multiplyScalar(Math.exp(-dt / TRAIL.time)).clampLength(0, TRAIL.most).add(at);
-    this.current.x += (seen.x - x) * INWARDS.x;
-    this.current.z += (seen.z - z) * INWARDS.z;
+    this.current.x += seen.x - x;
+    this.current.z += seen.z - z;
   }
 
   /** Nothing pulls at a view from above, nor at what is being looked at. */
@@ -465,8 +466,7 @@ export class CameraRig {
     // A hand on the board ends the detour, and this with it.
     if (held === null && walker !== null && this.detour !== null) {
       this.carry(walker.seen, walker.at, dt);
-      const view = this.close(walker.seen, ALONG);
-      this.detour = { ...view, dist: Math.min(view.dist, this.rest.dist) };
+      this.detour = this.close(walker.seen, ALONG);
     }
     const goal = this.detour ?? this.rest;
     let moving = false;

@@ -676,7 +676,6 @@ const main = async () => {
             rig.update(FRAME);
           }
         };
-        // Whoever walks along the edge shows a little further out than the very middle.
         const middle = (at, across, along, what) => {
           const { x, y } = seen(at);
           assert.ok(Math.abs(x) < free.x * across && Math.abs(y) < free.y * along, `${what} at ${width}x${height}: ${Math.round(x)}, ${Math.round(y)} from the middle`);
@@ -686,7 +685,7 @@ const main = async () => {
           const at = stand(tile);
           rig.lock(at);
           wait(at, null, 4);
-          middle(at, 0.2, 0.36, `the player on ${tile}`);
+          middle(at, 0.02, 0.04, `the player on ${tile}`);
           rig.follow(dice);
           wait(at, null, 1.3);
           middle(at, 1, 1, `the player on ${tile} while the dice roll`);
@@ -709,7 +708,10 @@ const main = async () => {
             place.lerpVectors(way[leg], way[leg + 1], Math.min(1, along - leg));
             step();
             rig.update(FRAME);
-            middle(place, 0.45, 0.45, what);
+            // A little behind, as whoever walks is always ahead of the view. Coming
+            // from the middle of the board there is some of the way left at first.
+            const late = along < 3 ? slack : slack / 5;
+            middle(place, 0.12 + 2 * late, 0.2 + 2 * late, what);
             const ahead = (dx, dz) => {
               const [now, goal] = [rig, exact].map(({ camera }) => place.clone().project(camera));
               return Math.max((goal.x - now.x) * free.x * Math.sign(dx), (now.y - goal.y) * free.y * Math.sign(dz));
@@ -717,8 +719,6 @@ const main = async () => {
             exact.lock(place);
             exact.hold(place, null, FRAME);
             const run = ahead(place.x - before.x, place.z - before.z);
-            // Coming from the middle of the board there is a little left of the way.
-           
             assert.ok(run < 3 + slack * free.x, `${what} at ${width}x${height}: the view runs ${Math.round(run)} pixels ahead`);
           }
         };
@@ -740,11 +740,11 @@ const main = async () => {
         rig.orbit(-120, 60);
         rig.zoom(-240, 0.6, 0.6);
         wait(last, null, 3);
-        middle(last, 0.3, 0.4, "the player after a turn of the board");
+        middle(last, 0.02, 0.04, "the player after a turn of the board");
         rig.slide({ x: 0, y: 0 }, { x: 0.8, y: 0.3 });
         assert.ok(Math.abs(seen(last).x) > free.x * 0.3, "the board does not slide while the view is locked");
         wait(last, null, 3);
-        middle(last, 0.3, 0.4, "the player after the board was let go");
+        middle(last, 0.02, 0.04, "the player after the board was let go");
         rig.rested("overview");
         assert.equal(rig.locked, false);
 
