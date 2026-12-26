@@ -425,7 +425,8 @@ export function TurkiyeShell({
     if (trading) showMap();
   }, [trading]);
   const turnByHand = (): void => {
-    if (look) setTurned({ tableId, look: null });
+    // What is moved while waiting does not count: the game begins with the whole board.
+    if (look && !corner) setTurned({ tableId, look: null });
   };
   const pressedAt = useRef<{ x: number; y: number } | null>(null);
   // "Piyonum" stays with the pawn after a move.
@@ -545,7 +546,8 @@ export function TurkiyeShell({
         }}
         onPointerMove={(event) => {
           const from = pressedAt.current;
-          if (from && event.buttons & 1 && Math.hypot(event.clientX - from.x, event.clientY - from.y) >= DRAG) {
+          // Left turns it, right slides it.
+          if (from && event.buttons & 3 && Math.hypot(event.clientX - from.x, event.clientY - from.y) >= DRAG) {
             turnByHand();
           }
         }}

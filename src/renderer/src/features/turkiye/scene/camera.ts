@@ -1,5 +1,5 @@
 // One camera with a resting view and, while something plays, a detour from it.
-import { PerspectiveCamera, Vector3 } from "three";
+import { PerspectiveCamera, type Vector2, Vector3 } from "three";
 import { BASE_D, BASE_W, TILE_TOP, lineSlot } from "./layout";
 import { clamp } from "./motion";
 
@@ -36,6 +36,9 @@ const SWAY = { az: 0.075, el: 0.014, pace: 0.2 };
 const PICK = { tall: 1.3, middle: TILE_TOP + 0.52, el: 0.2, top: 62, bottom: 14 };
 const MAX_AZ = 1.15;
 const MIN_DIST = 5;
+/** How far from the middle of the board the middle of the picture gets by hand:
+ *  close to its edges, so that the board is never lost. */
+const REACH = { x: 7, z: 4.8 };
 const SMOOTH = 0.26;
 /** CSS pixels the player bar and the usual dock take from the canvas. */
 const BAR = 104;
@@ -77,6 +80,8 @@ export class CameraRig {
   private detour: View | null = null;
   /** Which fitted view the rest follows when the canvas changes size. */
   private fitted: Fitted | null = "overview";
+  /** Slid aside by hand: there it stays until another view is asked for. */
+  private slid = false;
   private width = 1;
   private height = 1;
   private far = 40;
@@ -193,6 +198,7 @@ export class CameraRig {
 
   public rested(kind: Fitted): void {
     this.fitted = kind;
+    this.slid = false;
     this.rest = this.view(kind);
     this.detour = null;
     this.settle();
@@ -200,6 +206,7 @@ export class CameraRig {
 
   public look(at: Vector3, dist: number, el: number, az: number): void {
     this.fitted = null;
+    this.slid = false;
     this.rest = { x: at.x, y: at.y, z: at.z, dist: Math.min(dist, this.far), az, el, aside: this.aside };
     this.detour = null;
     this.settle();
@@ -259,24 +266,41 @@ export class CameraRig {
     this.cut();
   }
 
+  /** The point of the table under a point of the picture. Near the horizon it comes
+   *  closer than it is, or the smallest step there would be a huge one. */
+  private under(ndcX: number, ndcY: number): Vector3 {
+    const { position } = this.camera;
+    const ray = new Vector3(ndcX, ndcY, 0.5).unproject(this.camera).sub(position).normalize();
+    return ray.multiplyScalar(position.y / Math.max(0.17, -ray.y)).add(position);
+  }
+
+  /** Slides the board along with the mouse: what lay under `from` comes under `to`. */
+  public slide(from: Vector2, to: Vector2): void {
+    const held = this.under(from.x, from.y);
+    const now = this.under(to.x, to.y);
+    const view = this.takeOver();
+    view.x = clamp(view.x + held.x - now.x, -REACH.x, REACH.x);
+    view.z = clamp(view.z + held.z - now.z, -REACH.z, REACH.z);
+    this.slid = true;
+    this.cut();
+  }
+
   /** Zooms towards the point of the board under the mouse. */
   public zoom(delta: number, ndcX: number, ndcY: number): void {
     const from = { ...(this.detour ?? this.rest) };
     const dist = clamp(from.dist * Math.exp(clamp(delta, -240, 240) * 0.0013), MIN_DIST, this.far);
-    const ray = new Vector3(ndcX, ndcY, 0.5).unproject(this.camera).sub(this.camera.position);
-    const reach = ray.y < -0.01 ? -this.camera.position.y / ray.y : 0;
+    const at = this.under(ndcX, ndcY);
     const share = 1 - dist / from.dist;
-    // The further out, the closer to the middle: zooming out ends on the board.
-    const slack = clamp(1.25 - dist / this.far, 0.06, 1);
-    const x = from.x + (this.camera.position.x + ray.x * reach - from.x) * share;
-    const z = from.z + (this.camera.position.z + ray.z * reach - from.z) * share;
+    // The further out, the closer to the middle: zooming out ends on the board,
+    // unless a hand has put it elsewhere.
+    const slack = this.slid ? 1 : clamp(1.25 - dist / this.far, 0.06, 1);
     this.fitted = null;
     this.detour = null;
     this.rest = {
       ...from,
       dist,
-      x: clamp(x, -7 * slack, 7 * slack),
-      z: clamp(z, -4.8 * slack, 4.8 * slack),
+      x: clamp(from.x + (at.x - from.x) * share, -REACH.x * slack, REACH.x * slack),
+      z: clamp(from.z + (at.z - from.z) * share, -REACH.z * slack, REACH.z * slack),
     };
     this.settle();
   }

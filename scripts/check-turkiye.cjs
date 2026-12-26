@@ -665,6 +665,36 @@ const main = async () => {
       }
     }
 
+    // --- the right button slides the board: what was grabbed stays under the mouse ---
+    {
+      const { CameraRig } = await bundle("src/renderer/src/features/turkiye/scene/camera.ts");
+      const { BASE_D, BASE_W } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
+      const rig = new CameraRig(true);
+      rig.resize(1280, 720);
+      rig.cover(330, 110);
+      const seen = (x, z) => rig.camera.position.clone().set(x, 0, z).project(rig.camera);
+      const isAt = (point, x, z, what) => {
+        const { x: right, y: up } = seen(x, z);
+        assert.ok(Math.hypot(right - point.x, up - point.y) < 0.001, what);
+      };
+      for (const kind of ["overview", "top"]) {
+        rig.rested(kind);
+        const start = seen(-4, 2);
+        const end = { x: start.x + 0.5, y: start.y - 0.3 };
+        rig.slide(start, end);
+        isAt(end, -4, 2, `it slips from under the mouse in "${kind}"`);
+        rig.zoom(-120, end.x, end.y);
+        isAt(end, -4, 2, `the wheel takes it from where it was put in "${kind}"`);
+        for (const way of [-1, 1]) {
+          for (let i = 0; i < 40; i += 1) rig.slide({ x: -0.8 * way, y: -0.8 * way }, { x: 0.8 * way, y: 0.8 * way });
+          const corner = seen((-way * BASE_W) / 2, (way * BASE_D) / 2);
+          assert.ok(Math.abs(corner.x) < 0.8 && Math.abs(corner.y) < 0.8, `the board is lost in "${kind}"`);
+        }
+        rig.rested(kind);
+        isAt(start, -4, 2, `"${kind}" does not put it back`);
+      }
+    }
+
     // --- "auto" quality: down when frames are late, and up again ---------------
     {
       const { Pace } = await bundle("src/renderer/src/features/turkiye/scene/motion.ts");

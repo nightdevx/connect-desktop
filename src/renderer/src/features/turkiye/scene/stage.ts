@@ -98,7 +98,8 @@ export class TurkiyeStage implements TurkiyeScene {
   /** When the next figure there greets, in `seconds`. */
   private greeting = 0;
   private viewChanged = true;
-  private press: { x: number; y: number; dragged: boolean } | null = null;
+  /** The button that is down: the left one turns the board, the right one slides it. */
+  private press: { x: number; y: number; dragged: boolean; slide: boolean } | null = null;
   private over: Target | null = null;
   private lost = 0;
 
@@ -424,15 +425,14 @@ export class TurkiyeStage implements TurkiyeScene {
     }
   }
 
-  private pick(event: PointerEvent): Target | null {
+  /** A point of the window in the picture's own measure: -1 to 1, upwards. */
+  private spot(x: number, y: number): Vector2 {
     const { left, top } = this.options.canvas.getBoundingClientRect();
-    this.ray.setFromCamera(
-      new Vector2(
-        ((event.clientX - left) / this.view.width) * 2 - 1,
-        1 - ((event.clientY - top) / this.view.height) * 2,
-      ),
-      this.rig.camera,
-    );
+    return new Vector2(((x - left) / this.view.width) * 2 - 1, 1 - ((y - top) / this.view.height) * 2);
+  }
+
+  private pick(event: PointerEvent): Target | null {
+    this.ray.setFromCamera(this.spot(event.clientX, event.clientY), this.rig.camera);
     const [hit] = this.ray.intersectObjects(this.targets.map(({ mesh }) => mesh), false);
     return this.targets.find(({ mesh }) => mesh === hit?.object)?.target ?? null;
   }
@@ -451,8 +451,10 @@ export class TurkiyeStage implements TurkiyeScene {
     const { canvas, onTile, onDeck } = this.options;
     const { signal } = this.listeners;
     canvas.addEventListener("pointerdown", (event) => {
-      if (event.button === 0 && !this.menu) {
-        this.press = { x: event.clientX, y: event.clientY, dragged: false };
+      // The figure that is being chosen stays in the middle.
+      const slide = event.button === 2 && !this.picking;
+      if ((event.button === 0 || slide) && !this.menu) {
+        this.press = { x: event.clientX, y: event.clientY, dragged: false, slide };
         canvas.setPointerCapture(event.pointerId);
       }
     }, { signal });
@@ -462,17 +464,20 @@ export class TurkiyeStage implements TurkiyeScene {
         this.hover(this.menu ? null : this.pick(event));
         return;
       }
-      const dx = event.clientX - press.x;
-      const dy = event.clientY - press.y;
-      if (!press.dragged && Math.hypot(dx, dy) < DRAG) {
+      const { clientX: x, clientY: y } = event;
+      if (!press.dragged && Math.hypot(x - press.x, y - press.y) < DRAG) {
         return;
       }
       if (!press.dragged) {
         this.hover(null);
         canvas.style.cursor = "grabbing";
       }
-      this.press = { x: event.clientX, y: event.clientY, dragged: true };
-      this.rig.orbit(dx, dy);
+      this.press = { ...press, x, y, dragged: true };
+      if (press.slide) {
+        this.rig.slide(this.spot(press.x, press.y), this.spot(x, y));
+      } else {
+        this.rig.orbit(x - press.x, y - press.y);
+      }
       this.look();
     }, { signal });
     canvas.addEventListener("pointerup", (event) => {
@@ -483,7 +488,7 @@ export class TurkiyeStage implements TurkiyeScene {
       }
       const target = this.pick(event);
       this.hover(target);
-      if (press.dragged || target === null) {
+      if (press.dragged || press.slide || target === null) {
         return;
       }
       if ("tile" in target) {
@@ -506,13 +511,9 @@ export class TurkiyeStage implements TurkiyeScene {
         return;
       }
       event.preventDefault();
-      const { left, top } = canvas.getBoundingClientRect();
       const lines = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 33 : 1;
-      this.rig.zoom(
-        event.deltaY * lines,
-        ((event.clientX - left) / this.view.width) * 2 - 1,
-        1 - ((event.clientY - top) / this.view.height) * 2,
-      );
+      const { x, y } = this.spot(event.clientX, event.clientY);
+      this.rig.zoom(event.deltaY * lines, x, y);
       this.look();
     }, { signal, passive: false });
     canvas.addEventListener("webglcontextlost", () => {
