@@ -34,6 +34,7 @@ import { press } from "./press";
 import { TurkiyeResult } from "./result/turkiye-result";
 import { createSoarSender, type SoarFlight } from "./soar-sender";
 import { useTurkiyeSounds } from "./sounds";
+import { typesInto } from "./typing";
 import { useTurkiyeTable } from "./use-turkiye-table";
 import { isMyTurkiyeTurn, multiplayerService, useGameActivityByUser } from "@/features/minigames";
 
@@ -596,19 +597,13 @@ export function TurkiyeShell({
   // takes it up and brings it home, and it follows the pointer while that is pressed.
   const idle = running && mySeat >= 0 && table?.turn !== mySeat;
   useEffect(() => {
-    if (!idle) {
-      if (mySeat >= 0) onScene((current) => current.soar(mySeat, false));
-      return;
-    }
-    const onKey = (event: KeyboardEvent): void => {
-      const { target } = event;
-      const typing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-      if (event.code !== "KeyF" || event.repeat || typing || event.ctrlKey || event.metaKey || event.altKey) return;
-      onScene((current) => current.soar(mySeat));
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    if (!idle && mySeat >= 0) onScene((current) => current.soar(mySeat, false));
   }, [scene, idle, mySeat, onScene]);
+  // Heard in the window the game is in, which need not be the app's.
+  useGameKeys((event) => {
+    if (event.code !== "KeyF" || event.repeat || typesInto(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+    onScene((current) => current.soar(mySeat));
+  }, idle);
   // Whose turn it is belongs to the story too: the next player must not light up
   // while the last one's piece is still on its way.
   const turn = settled ? undefined : board?.events.filter((event) => event.kind === "turn").at(-1)?.seat;
