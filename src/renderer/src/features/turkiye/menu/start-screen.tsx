@@ -3,11 +3,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import logo from "@/assets/turkiye/logo.svg";
 import { isTableOpen, type MinigameTable } from "@shared/minigames";
 import type { SceneQuality } from "../contract";
+import { useGameKeys } from "../game-window";
+import type { TurkiyeSounds } from "../sounds";
 import { HowTo } from "../hud/how-to";
 import { Icon } from "../hud/icons";
 import { Button, useAdoptFocus } from "../hud/parts";
 import { press } from "../press";
 import { ELSEWHERE } from "../use-turkiye-table";
+import { SoundLevelControl } from "./sound-level-control";
 import { TableList } from "./table-list";
 
 type Page = "home" | "tables" | "rules" | "settings";
@@ -28,6 +31,7 @@ interface Props {
   seat: { myTurn: boolean } | null;
   quality: SceneQuality;
   onQuality: (quality: SceneQuality) => void;
+  sounds: TurkiyeSounds;
   onReturn: () => void;
   onOpen: () => void;
   onJoin: (tableId: string) => void;
@@ -36,7 +40,7 @@ interface Props {
 }
 
 export function StartScreen(props: Props) {
-  const { tables, loading, busy, elsewhere, seat, quality } = props;
+  const { tables, loading, busy, elsewhere, seat, quality, sounds } = props;
   const { onQuality, onReturn, onOpen, onJoin, onWatch, onExit } = props;
   const [page, setPage] = useState<Page>("home");
   /** The page just left: its button gets the keyboard back. */
@@ -47,25 +51,22 @@ export function StartScreen(props: Props) {
     setPage(next);
   };
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || document.querySelector("dialog[open]")) return;
-      if (event.key === "Escape" && page !== "home") {
-        event.preventDefault();
-        setFrom(page);
-        setPage("home");
-      }
-      const step = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
-      // The rules are long: there the arrows scroll.
-      if (!step || page === "rules") return;
+  useGameKeys((event) => {
+    const doc = (event.target as Element).ownerDocument;
+    if (event.defaultPrevented || doc.querySelector("dialog[open]")) return;
+    if (event.key === "Escape" && page !== "home") {
       event.preventDefault();
-      const buttons = [...(rootRef.current?.querySelectorAll("button") ?? [])];
-      const at = buttons.findIndex((button) => button === document.activeElement);
-      buttons[at < 0 ? 0 : (at + step + buttons.length) % buttons.length]?.focus();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [page]);
+      setFrom(page);
+      setPage("home");
+    }
+    const step = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+    // The rules are long: there the arrows scroll.
+    if (!step || page === "rules") return;
+    event.preventDefault();
+    const buttons = [...(rootRef.current?.querySelectorAll("button") ?? [])];
+    const at = buttons.findIndex((button) => button === doc.activeElement);
+    buttons[at < 0 ? 0 : (at + step + buttons.length) % buttons.length]?.focus();
+  });
 
   const open = tables.filter(isTableOpen).length;
   const playing = tables.length - open;
@@ -132,6 +133,7 @@ export function StartScreen(props: Props) {
               </button>
             ))}
           </div>
+          <SoundLevelControl sounds={sounds} />
         </Sheet>
       ) : (
         <Sheet title="Masalar" onBack={back} focusKey={tables.map(({ id }) => id).join()}>

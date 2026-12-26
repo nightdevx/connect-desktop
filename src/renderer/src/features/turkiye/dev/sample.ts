@@ -127,7 +127,7 @@ export function sampleBoard(phase: TurkiyePhase = "roll", seats = 4): TurkiyeBoa
     pot: 210,
     remainingMs: 42_000,
     paused: false,
-    auction: phase === "auction" ? { tile: 24, bid: 140, bidder: 2, folded: [1] } : null,
+    auction: phase === "auction" ? { tile: 24, bid: 140, bidder: 2, folded: [1, 3] } : null,
     debt: phase === "debt" ? { seat: 0, amount: 1480, creditor: 2 } : null,
     trade:
       phase === "trade"

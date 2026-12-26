@@ -89,6 +89,15 @@ import type {
   ScreenEngineDecodeCapsPayload,
   ScreenEngineSelfPreviewPayload,
 } from "./screen-engine-bridge";
+import type { LiveKitTokenPayload } from "./livekit-contracts";
+import type {
+  MediaSession,
+  MediaSessionRequest,
+  VoiceBridgeEvent,
+  VoiceEngineSnapshot,
+  VoicePageCommand,
+  VoiceRoomRef,
+} from "./voice-engine-bridge";
 import type { EngineEvent, FrameChannelInfo } from "./screen-engine-protocol";
 
 export interface ApiErrorPayload {
@@ -186,21 +195,7 @@ export interface ScreenCaptureSourceDescriptor {
 
 
 
-export interface LiveKitIceServer {
-  urls: string[];
-  username?: string;
-  credential?: string;
-}
-
-export interface LiveKitTokenPayload {
-  serverUrl: string;
-  room: string;
-  identity: string;
-  name: string;
-  token: string;
-  expiresAt: string;
-  iceServers?: LiveKitIceServer[];
-}
+export type { LiveKitIceServer, LiveKitTokenPayload } from "./livekit-contracts";
 
 // The lobby list is rebuilt from each snapshot, so this must carry everything
 // LobbyDescriptor has. It used to omit the lock/password/allow-list fields,
@@ -224,6 +219,11 @@ export interface LobbyRealtimeSnapshot {
   // The room's member ceiling. Optional: an older server omits it.
   capacity?: number;
   disabledFeatures?: LobbyFeatureId[];
+  // Who carries the room's voice ("ses" is the own voice server) and a number
+  // that grows with every change of it. Absent: LiveKit, as it always was.
+  voiceProvider?: string;
+  voiceEpoch?: number;
+  voiceEngine?: boolean;
 }
 
 // Inline file upload carried in the same payload as the message. mimeType is a
@@ -551,6 +551,10 @@ export type UserDirectoryStreamEvent =
         // ever used where an empty one is already the seeded-row case.
         callerUsername?: string;
         targetUserId: string;
+        // On call-accepted: the system that carries the call's voice. The
+        // caller joined before the answer and may be on the other one.
+        voiceProvider?: string;
+        voiceEpoch?: number;
       };
       at?: string;
     }
@@ -748,6 +752,8 @@ export interface DesktopApi {
     // undefined keeps the room's ceiling, 0 returns it to the server default.
     capacity?: number;
     disabledFeatures?: LobbyFeatureId[];
+    // The server takes it from an admin only, and refuses the update otherwise.
+    voiceEngine?: boolean;
   }) => Promise<DesktopResult<{ lobby: LobbyDescriptor }>>;
   deleteLobby: (payload: {
     lobbyId: string;
@@ -913,6 +919,8 @@ export interface DesktopApi {
   >;
   createLiveKitToken: (payload?: {
     room?: string;
+    /** Camera, screen or music in a room whose voice is not LiveKit's. */
+    videoOnly?: boolean;
   }) => Promise<DesktopResult<LiveKitTokenPayload>>;
   /** A short-lived token for a room of the user's own, for the network test. */
   createNetworkTestToken: () => Promise<DesktopResult<LiveKitTokenPayload>>;
@@ -959,6 +967,8 @@ export interface DesktopApi {
   >;
   /** macOS: opens System Settings at Screen Recording. False elsewhere. */
   openScreenRecordingSettings: () => Promise<DesktopResult<{ opened: boolean }>>;
+  /** Windows: opens the microphone page of the privacy settings. Optional: an older preload lacks it. */
+  openMicrophoneSettings?: () => Promise<DesktopResult<{ opened: boolean }>>;
   // A known game running on this machine right now, or null. Checked locally
   // whatever the activity-sharing setting says; nothing is published.
   getRunningGame: () => Promise<DesktopResult<{ name: string | null }>>;
@@ -1052,6 +1062,8 @@ export interface DesktopApi {
   setWindowAttention: (payload: {
     enabled: boolean;
   }) => Promise<DesktopResult<{ attention: boolean }>>;
+  /** Brings the app's window, or the one the game is in, to the front. */
+  showWindow: (payload: { window: "app" | "game" }) => Promise<DesktopResult<{ shown: boolean }>>;
   setPresence: (payload: {
     status: SelectablePresenceStatus;
   }) => Promise<DesktopResult<{ presence: PresenceStatus }>>;
@@ -1142,6 +1154,21 @@ export interface DesktopApi {
   screenEngineSelfPreview: (payload: ScreenEngineSelfPreviewPayload) => Promise<DesktopResult<{ sent: true }>>;
   onScreenEngineEvent: (listener: (event: EngineEvent) => void) => () => void;
   onScreenEngineHealth: (listener: (health: ScreenEngineHealth) => void) => () => void;
+  // The voice engine bridge (voice-engine-bridge.ts). attach() makes this page
+  // the one that gets the events and answers with the voice as it is now: after
+  // a reload the room may still be running. createMediaSession names the voice
+  // system of a room; voiceEngineJoin enters one that is `ses`. A command is
+  // accepted once main has handed it to the engine.
+  createMediaSession: (payload: MediaSessionRequest) => Promise<DesktopResult<MediaSession>>;
+  voiceEngineAttach: () => Promise<DesktopResult<VoiceEngineSnapshot>>;
+  voiceEngineJoin: (payload: VoiceRoomRef) => Promise<DesktopResult<{ sent: true }>>;
+  voiceEngineLeave: () => Promise<DesktopResult<{ sent: true }>>;
+  voiceEngineCommand: (command: VoicePageCommand) => Promise<DesktopResult<{ sent: true }>>;
+  /** Steps arrive as netTestStep events. */
+  voiceEngineNetTest: () => Promise<DesktopResult<{ sent: true }>>;
+  onVoiceEngineEvent: (listener: (event: VoiceBridgeEvent) => void) => () => void;
+  /** Asks for a port to the voice engine's sound pipe (page-sound-contracts.ts). */
+  openSoundPort: (id: number, capture: boolean) => void;
   onHotkey: (listener: (event: DesktopHotkeyEvent) => void) => () => void;
   getWindowState: () => Promise<DesktopResult<DesktopWindowState>>;
   onWindowStateChanged: (
@@ -1278,7 +1305,8 @@ export interface DesktopApi {
     disconnectMedia: (payload: { userId: string }) => Promise<DesktopResult<{ disconnected: boolean }>>;
     forceTrackOff: (payload: { userId: string; kind: "camera" | "screen" | "microphone"; reason?: string }) => Promise<DesktopResult<{ stopped: boolean }>>;
     liveMedia: () => Promise<DesktopResult<{ publishers: AdminLivePublisher[] }>>;
-    mediaHealth: () => Promise<DesktopResult<{ health: AdminMediaHealth }>>;
+    /** `voice` is the own voice server's; a server older than it sends none. */
+    mediaHealth: () => Promise<DesktopResult<{ health: AdminMediaHealth; voice?: AdminMediaHealth }>>;
     closeTable: (payload: { tableId: string }) => Promise<DesktopResult<{ closed: boolean }>>;
     removeTablePlayer: (payload: { tableId: string; userId: string }) => Promise<DesktopResult<{ removed: boolean }>>;
     deleteScore: (payload: { game: string; userId: string }) => Promise<DesktopResult<{ deleted: boolean }>>;

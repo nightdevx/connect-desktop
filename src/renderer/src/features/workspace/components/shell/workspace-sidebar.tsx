@@ -24,10 +24,7 @@ import type {
   SettingsSection,
   WorkspaceSection,
 } from "@/store/ui-store";
-import type {
-  LiveKitConnectionStatus,
-  RemoteParticipantAudioPreference,
-} from "@/features/livekit";
+import type { VoiceConnectionState, VoiceParticipantAudio } from "@/features/voice";
 import type { FriendsController } from "../../hooks/user/use-friends";
 import { FreeGamesSidebarPanel } from "@/features/free-games";
 import { MinigamesSidebarPanel } from "@/features/minigames";
@@ -36,6 +33,7 @@ import {
   FieldError,
   RoomFeatureGrid,
   RoomTabBar,
+  RoomVoiceEngineSection,
   Section,
   passwordProblem,
   type RoomTab,
@@ -101,6 +99,7 @@ interface WorkspaceSidebarProps {
       isTextOnly?: boolean,
       capacity?: number,
       disabledFeatures?: LobbyFeatureId[],
+      voiceEngine?: boolean,
     ) => Promise<boolean>;
     onUpdateLobby: (
       lobbyId: string,
@@ -110,6 +109,7 @@ interface WorkspaceSidebarProps {
       password?: string | null,
       capacity?: number,
       disabledFeatures?: LobbyFeatureId[],
+      voiceEngine?: boolean,
     ) => Promise<boolean>;
     onDeleteLobby: (lobbyId: string) => Promise<boolean>;
     isCreatingLobby: boolean;
@@ -122,7 +122,7 @@ interface WorkspaceSidebarProps {
     onOpenConversation: (userId: string) => void;
     /** Right-click -> local mute/volume, for the room this client is in. */
     participantAudio: {
-      preferences: Record<string, RemoteParticipantAudioPreference>;
+      preferences: Record<string, VoiceParticipantAudio>;
       setMuted: (userId: string, muted: boolean) => void;
       setVolume: (userId: string, volumePercent: number) => void;
       /** Their soundboard only, silenced locally. */
@@ -135,7 +135,7 @@ interface WorkspaceSidebarProps {
   };
   /** Transport state for the connection card; the numbers it shows come
       from the media-stats store, not from here. */
-  liveKitConnectionState?: LiveKitConnectionStatus;
+  voiceConnectionState?: VoiceConnectionState;
   audioProcessingProps: {
     enhancedNoiseSuppressionEnabled: boolean;
     micEnabled: boolean;
@@ -159,7 +159,7 @@ export function WorkspaceSidebar({
   lobbiesProps,
   settingsProps,
   audioProcessingProps,
-  liveKitConnectionState,
+  voiceConnectionState,
 }: WorkspaceSidebarProps) {
   const [isCreateLobbyOpen, setIsCreateLobbyOpen] = useState(false);
   const [newLobbyName, setNewLobbyName] = useState("");
@@ -172,6 +172,7 @@ export function WorkspaceSidebar({
   const [newLobbyCapacity, setNewLobbyCapacity] = useState<number | null>(null);
   // The room's feature switches (İzinler), off ones listed. Empty = all on.
   const [newDisabledFeatures, setNewDisabledFeatures] = useState<LobbyFeatureId[]>([]);
+  const [newVoiceEngine, setNewVoiceEngine] = useState(false);
   const [createTab, setCreateTab] = useState<RoomTab>("general");
   // allUsers is friends + self now, so the select alone can never reach a
   // stranger. These are the ones pulled in by exact username while this modal
@@ -205,6 +206,7 @@ export function WorkspaceSidebar({
     setIsTextOnly(false);
     setNewLobbyCapacity(null);
     setNewDisabledFeatures([]);
+    setNewVoiceEngine(false);
     setCreateTab("general");
     setLookedUpUsers([]);
     setLookupUsername("");
@@ -314,6 +316,7 @@ export function WorkspaceSidebar({
       // A text room has no roster to limit, so its ceiling is never sent.
       isTextOnly ? undefined : (newLobbyCapacity ?? undefined),
       newDisabledFeatures,
+      newVoiceEngine && !isTextOnly,
     );
     if (!created) {
       return;
@@ -326,6 +329,7 @@ export function WorkspaceSidebar({
     setIsTextOnly(false);
     setNewLobbyCapacity(null);
     setNewDisabledFeatures([]);
+    setNewVoiceEngine(false);
     setCreateTab("general");
     setLookedUpUsers([]);
     setLookupUsername("");
@@ -568,6 +572,9 @@ export function WorkspaceSidebar({
               </label>
             </Section>
           )}
+          {!isTextOnly && isAdminRole(lobbiesProps.accountRole) && (
+            <RoomVoiceEngineSection checked={newVoiceEngine} onChange={setNewVoiceEngine} />
+          )}
           </div>
         )}
 
@@ -806,6 +813,7 @@ export function WorkspaceSidebar({
             deletingLobbyId={lobbiesProps.deletingLobbyId}
             currentUserId={lobbiesProps.currentUserId}
             currentUserRole={lobbiesProps.currentUserRole}
+            accountRole={lobbiesProps.accountRole}
             allUsers={lobbiesProps.allUsers}
             // Same controller the Arkadaşlar section runs on, so a request sent
             // from a roster row and one sent from the friends home cannot
@@ -837,7 +845,7 @@ export function WorkspaceSidebar({
         <WorkspaceAudioStatus
           activeLobbyId={lobbiesProps.voiceRoomId ?? lobbiesProps.activeLobbyId}
           isAdmin={isAdminRole(lobbiesProps.currentUserRole)}
-          liveKitConnectionState={liveKitConnectionState}
+          voiceConnectionState={voiceConnectionState}
           audioProcessingProps={audioProcessingProps}
         />
       )}

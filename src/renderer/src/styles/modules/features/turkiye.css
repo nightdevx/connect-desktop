@@ -103,19 +103,12 @@
   font-size: 15px;
 }
 
-.tt-entry button,
-.tt-entry-chip {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 2px solid transparent;
-  border-radius: var(--tt-radius-s);
-  font: 700 16px var(--tt-text);
-  cursor: pointer;
-}
-
 .tt-entry button {
   min-height: 52px;
   padding: 0 38px;
+  border: 2px solid transparent;
+  border-radius: var(--tt-radius-s);
+  cursor: pointer;
   background: var(--tt-go);
   color: var(--tt-ink);
   font: 700 23px/1.1 var(--tt-display);
@@ -128,11 +121,6 @@
 
 .tt-entry button:focus-visible {
   outline: 3px solid var(--tt-sign);
-  outline-offset: 2px;
-}
-
-.tt-entry-chip:focus-visible {
-  outline: 3px solid var(--tt-go);
   outline-offset: 2px;
 }
 
@@ -185,15 +173,15 @@
   }
 }
 
-.tt-entry-chip {
-  display: flex;
-  flex-shrink: 0;
-  flex-direction: column;
-  justify-content: center;
-  padding-block: 6px;
-  background: var(--tt-sign);
-  color: var(--tt-paper);
-  text-align: left;
+/* The smallest window: the longest words still fit beside the signpost. */
+@container (max-width: 620px) {
+  .tt-entry h2 {
+    width: 200px;
+  }
+
+  .tt-entry button {
+    padding: 0 18px;
+  }
 }
 
 /* --- the window ----------------------------------------------------------- */
@@ -210,6 +198,11 @@
   color: var(--tt-ink);
   font-family: var(--tt-text);
   outline: none;
+}
+
+/* Running on behind the app: laid out as ever, so that coming back is instant. */
+.tt-shell[data-behind] {
+  visibility: hidden;
 }
 
 .tt-shell-canvas {
@@ -266,6 +259,36 @@
   flex-direction: column;
   gap: 4px;
   font-size: 13px;
+}
+
+/* The app's volume slider in the game's paint. */
+.tt-sound-level {
+  --odak-accent: var(--tt-sign);
+  --odak-border-strong: var(--tt-line);
+  --odak-muted: var(--tt-ink-2);
+  --odak-text: var(--tt-sign);
+
+  display: grid;
+  gap: 6px;
+  padding: 2px 2px 6px;
+}
+
+.tt-shell .tt-sound-level label {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+.tt-sound-level b {
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-odak] .tt-sound-level .ct-volume input::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--tt-paper);
+}
+
+:root[data-odak] .tt-sound-level .ct-volume input:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--tt-paper), 0 0 0 6px var(--tt-sign);
 }
 
 .tt-shell-button {

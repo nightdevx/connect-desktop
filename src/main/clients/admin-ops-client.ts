@@ -173,7 +173,7 @@ export class AdminOpsClient {
   }
 
   public mediaHealth(token: string) {
-    return this.call<{ health: unknown }>(token, "GET", "/admin/media/health");
+    return this.call<{ health: unknown; voice?: unknown }>(token, "GET", "/admin/media/health");
   }
 
   public closeTable(token: string, tableId: string) {

@@ -8,7 +8,8 @@ import type { TurkiyeBoard, TurkiyeDeck, TurkiyeEvent, TurkiyeMode } from "@shar
 export type SceneQuality = "auto" | "high" | "low";
 
 export type SceneFocus =
-  | { kind: "overview" }
+  /** `glance`: only for as long as a trade lasts. */
+  | { kind: "overview"; glance?: boolean }
   /** The picture behind the start screen: the board from low down, the players
    *  on the first corner, the camera drifting slowly. The menu lies on the left. */
   | { kind: "menu" }
@@ -18,8 +19,21 @@ export type SceneFocus =
   | { kind: "start" }
   /** The same corner, close to the one figure that is being chosen. */
   | { kind: "pick" }
-  | { kind: "seat"; seat: number }
-  | { kind: "tile"; tile: number };
+  /** A player's figure; `glance` as for a tile. */
+  | { kind: "seat"; seat: number; glance?: boolean }
+  /** Locked to this player: in the middle wherever the figure goes, until the next focus. */
+  | { kind: "follow"; seat: number }
+  /** A glance: only for as long as its card is open. */
+  | { kind: "tile"; tile: number }
+  /** The glance is over: to the view from before it, however that came about. */
+  | { kind: "back" };
+
+/** What is heard of the game: a file each in assets/turkiye/sounds. The steps are
+ *  the notes of a scale. */
+export type TurkiyeCue =
+  | "auction" | "bankrupt" | "bid" | "build" | "buy" | "card" | "debt" | "dice" | "die" | "double" | "free" | "gain"
+  | "lock" | "pay" | "pot" | "sell" | "sold" | "start" | "stuck" | "trade" | "trade-open" | "turn" | "win"
+  | `step-${number}`;
 
 export interface TurkiyeSceneOptions {
   canvas: HTMLCanvasElement;
@@ -28,6 +42,8 @@ export interface TurkiyeSceneOptions {
   reducedMotion: boolean;
   onTile: (tile: number) => void;
   onDeck: (deck: TurkiyeDeck) => void;
+  /** Something is to be heard now that has to do with that seat. */
+  onCue: (cue: TurkiyeCue, seat: number) => void;
   /** True when the graphics card has not given the picture back for a while. */
   onLost: (lost: boolean) => void;
   /** What the figure this screen flies with `soar` does, for the other screens:

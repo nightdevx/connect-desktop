@@ -214,7 +214,7 @@ assert.ok(
 // ekranCaps comes from the main-process context answer; the session hook
 // spreads that answer into setClientContext, and the collector merges the patch
 // whole. A hook that picked fields one by one would drop it silently.
-const sessionHook = read("src/renderer/src/features/livekit/hooks/use-livekit-session.ts");
+const sessionHook = read("src/renderer/src/features/voice/hooks/use-voice-session.ts");
 assert.ok(
   /setClientContext\(\{\s*\.\.\.context\.data/.test(sessionHook),
   "the session hook no longer spreads the context answer into setClientContext: ekranCaps would not reach the upload",

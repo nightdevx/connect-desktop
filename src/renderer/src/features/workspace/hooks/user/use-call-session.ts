@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, type MutableRefObject } from "react";
 import workspaceService from "../../services";
 import type { UserDirectoryEntry } from "@shared/auth-contracts";
+import type { VoiceSwitch } from "@/features/voice";
 import { CALL_LOG_BODIES, readMutedCallers, setCallerMuted } from "./call-log";
 import { getApiErrorMessage } from "@/features/workspace/workspace-utils";
 
@@ -193,6 +194,8 @@ interface UseCallSessionParams {
   currentUsername: string;
   setActiveLobbyId: (lobbyId: string | null) => void;
   setStatus: (message: string, tone: "ok" | "warn" | "error") => void;
+  /** Hears which system carries the call, and that it is over without a hang-up here. */
+  voiceSwitchRef: MutableRefObject<VoiceSwitch | null>;
 }
 
 export const useCallSession = ({
@@ -200,6 +203,7 @@ export const useCallSession = ({
   currentUsername,
   setActiveLobbyId,
   setStatus,
+  voiceSwitchRef,
 }: UseCallSessionParams) => {
   const [callState, setCallState] = useState<CallSessionState>(initialCallState);
   const [ongoingCall, setOngoingCall] = useState<OngoingCallInfo | null>(null);
@@ -383,6 +387,8 @@ export const useCallSession = ({
 
     try {
       getSynth().stop();
+      setActiveLobbyId(null);
+      voiceSwitchRef.current?.callOver(`call_${callId}`);
       await workspaceService.cancelCall({ callId, targetUserId });
       void workspaceService.sendDirectMessage({
         peerUserId: targetUserId,
@@ -394,7 +400,7 @@ export const useCallSession = ({
       setCallState(initialCallState);
       setOngoingCall(null);
     }
-  }, [getSynth, setStatus]);
+  }, [getSynth, setActiveLobbyId, setStatus, voiceSwitchRef]);
 
   /**
    * endActiveCall — two modes:
@@ -466,6 +472,7 @@ export const useCallSession = ({
       ) {
         const { type, callId, callerId, callerName, callerUsername, targetUserId } =
           event.callPayload;
+        const { voiceProvider, voiceEpoch } = event.callPayload;
 
         // The server now delivers call signals only to the two parties, but the
         // client must still confirm the signal is about THIS call. Without the
@@ -555,6 +562,7 @@ export const useCallSession = ({
             connectedAt: new Date().toISOString(),
           }));
           setActiveLobbyId(`call_${callId}`);
+          voiceSwitchRef.current?.callTold({ id: `call_${callId}`, voiceProvider, voiceEpoch });
           if (targetUserId) {
             void workspaceService.sendDirectMessage({ peerUserId: targetUserId, body: CALL_LOG_BODIES.started });
           }
@@ -577,6 +585,7 @@ export const useCallSession = ({
           getSynth().stop();
           setCallState(initialCallState);
           setActiveLobbyId(null);
+          voiceSwitchRef.current?.callOver(`call_${callId}`);
           setOngoingCall(null);
           setStatus("Arama reddedildi.", "warn");
         }
@@ -596,6 +605,7 @@ export const useCallSession = ({
           getSynth().stop();
           setCallState(initialCallState);
           setActiveLobbyId(null);
+          voiceSwitchRef.current?.callOver(`call_${callId}`);
           setOngoingCall(null);
           setStatus("Arayan kişi aramayı iptal etti.", "warn");
         }
@@ -605,7 +615,7 @@ export const useCallSession = ({
     return () => {
       unsubscribe();
     };
-  }, [currentUserId, getSynth, setActiveLobbyId, setStatus]);
+  }, [currentUserId, getSynth, setActiveLobbyId, setStatus, voiceSwitchRef]);
 
   // Outgoing Call Auto Timeout (30 seconds)
   useEffect(() => {

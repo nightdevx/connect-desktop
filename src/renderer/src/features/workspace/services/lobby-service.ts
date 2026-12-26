@@ -123,7 +123,7 @@ export const lobbyService = {
   }): Promise<DesktopResult<{ lobby: LobbyDescriptor }>> => {
     return window.desktopApi.createLobby(payload);
   },
-  updateLobby: (payload: { lobbyId: string; name: string; isLocked?: boolean; allowedUsers?: string[]; password?: string | null; capacity?: number; disabledFeatures?: LobbyFeatureId[] }) => {
+  updateLobby: (payload: { lobbyId: string; name: string; isLocked?: boolean; allowedUsers?: string[]; password?: string | null; capacity?: number; disabledFeatures?: LobbyFeatureId[]; voiceEngine?: boolean }) => {
     if (typeof window.desktopApi.updateLobby !== "function") {
       return Promise.resolve(
         desktopBridgeOutdatedError as DesktopResult<{ lobby: LobbyDescriptor }>,

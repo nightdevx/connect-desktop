@@ -31,6 +31,8 @@ export const shouldSubscribePublication = (params: {
   source: Track.Source;
   deafened: boolean;
   watchingScreen: boolean;
+  /** The room's voices come from the own voice server (SessionContext.videoOnly). */
+  videoOnly?: boolean;
 }): boolean => {
   // Deafen only silences audio; a screen share you are watching keeps its
   // picture.
@@ -40,7 +42,7 @@ export const shouldSubscribePublication = (params: {
     return params.watchingScreen && !blockedByDeafen;
   }
 
-  return !blockedByDeafen;
+  return !blockedByDeafen && !(params.videoOnly && params.kind === Track.Kind.Audio);
 };
 
 /**

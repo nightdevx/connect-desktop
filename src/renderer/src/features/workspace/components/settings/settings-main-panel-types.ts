@@ -5,6 +5,7 @@ export interface CameraPreferences {
 
 import { type NoiseSuppressionPreset } from "@/features/voice-processing";
 import { type NotificationSoundGroups } from "@/features/sound-effects";
+import type { VoiceEnginePreferences } from "@/features/voice";
 
 export interface AudioPreferences {
   defaultMicEnabled: boolean;
@@ -22,6 +23,8 @@ export interface AudioPreferences {
   masterVolume: number;
   microphoneVolume: number;
   voiceLevellingEnabled: boolean;
+  /** Set on the first use of the voice engine (voice-engine-preferences.ts). */
+  engine?: VoiceEnginePreferences;
 }
 
 import { type VideoCodecPreference } from "@/features/livekit";

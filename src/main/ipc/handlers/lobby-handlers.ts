@@ -1,4 +1,5 @@
 import { handle } from "../handle";
+import { waitForVoiceEngine } from "../../ses-engine/voice-engine";
 import {
   backendClient,
   streamHub,
@@ -102,6 +103,7 @@ export function registerLobbyHandlers(): void {
           // Validated by the schema and expected by the client, but never
           // passed on: the room's feature switches did not reach the server.
           parsed.disabledFeatures,
+          parsed.voiceEngine,
         );
       });
       return ok(result);
@@ -125,6 +127,8 @@ export function registerLobbyHandlers(): void {
   handle("desktop:lobbies-join", async (_event, payload: unknown) => {
     try {
       const parsed = lobbyJoinSchema.parse(payload);
+      // The join tells the backend whether this client has a voice engine.
+      await waitForVoiceEngine();
       const result = await withAccessToken((accessToken) => {
         return backendClient.lobby.joinLobby(accessToken, parsed.lobbyId, parsed.password);
       });
@@ -513,7 +517,7 @@ export function registerLobbyHandlers(): void {
     try {
       const parsed = liveKitTokenSchema.parse(payload);
       const result = await withAccessToken((accessToken) => {
-        return backendClient.media.createLiveKitToken(accessToken, parsed.room);
+        return backendClient.media.createLiveKitToken(accessToken, parsed.room, parsed.videoOnly);
       });
       return ok(result);
     } catch (error) {

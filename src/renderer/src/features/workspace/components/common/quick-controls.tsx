@@ -13,7 +13,7 @@ import {
 import { getUserStatusLabel } from "../../workspace-utils";
 import type { PresenceStatus, SelectablePresenceStatus } from "@shared/auth-contracts";
 import { MenuIcon, OdakMenu } from "@/ui/odak-menu";
-import { useMediaStats, type LiveKitConnectionStatus } from "@/features/livekit";
+import { useVoiceStats, type VoiceConnectionState } from "@/features/voice";
 import { useWorkspaceAudioConnection } from "../../hooks/lobby/use-workspace-audio-connection";
 import { PresenceGlyph, presenceMenu } from "../odak/odak-parts";
 
@@ -66,10 +66,10 @@ interface QuickControlsProps {
   /** Set while the room's server is not the one on screen: the room line then
       goes back to it instead of opening the status menu. */
   onReturnToRoom?: () => void;
-  liveKitConnectionState?: LiveKitConnectionStatus;
+  voiceConnectionState?: VoiceConnectionState;
 }
 
-const VOICE_DOT: Record<LiveKitConnectionStatus, "connected" | "reconnecting" | "disconnected"> = {
+const VOICE_DOT: Record<VoiceConnectionState, "connected" | "reconnecting" | "disconnected"> = {
   connected: "connected",
   connecting: "reconnecting",
   reconnecting: "reconnecting",
@@ -89,13 +89,13 @@ function VoiceConnectionDot({
   state,
 }: {
   voiceRoomId: string;
-  state: LiveKitConnectionStatus;
+  state: VoiceConnectionState;
 }) {
   // Between two reconnect attempts the session passes through "disconnected"
   // for a few dozen milliseconds; the dot turns red only once that holds, so
   // it does not blink red and amber while the app is still retrying. A join
   // starts from "disconnected" too, so the first render waits the same way.
-  const [shown, setShown] = useState<LiveKitConnectionStatus>(
+  const [shown, setShown] = useState<VoiceConnectionState>(
     state === "disconnected" || state === "closed" ? "connecting" : state,
   );
   useEffect(() => {
@@ -103,11 +103,11 @@ function VoiceConnectionDot({
     const timer = window.setTimeout(() => setShown(state), down ? 1000 : 0);
     return () => window.clearTimeout(timer);
   }, [state]);
-  const mediaStats = useMediaStats();
+  const voiceStats = useVoiceStats();
   const { statusText } = useWorkspaceAudioConnection({
     activeLobbyId: voiceRoomId,
-    liveKitConnectionState: shown,
-    mediaStats,
+    voiceConnectionState: shown,
+    voiceStats,
   });
   return (
     <Tooltip title={statusText}>
@@ -155,13 +155,13 @@ export function QuickControls({
   whereLabel,
   voiceRoomId,
   onReturnToRoom,
-  liveKitConnectionState = "disconnected",
+  voiceConnectionState = "disconnected",
 }: QuickControlsProps) {
   // Two of them: open, the dot stands in for the presence dot on the "where"
   // line, so the room's name keeps its width; folded, the identity row is
   // hidden and the one among the controls shows (odak.css).
   const voiceDot = voiceRoomId ? (
-    <VoiceConnectionDot voiceRoomId={voiceRoomId} state={liveKitConnectionState} />
+    <VoiceConnectionDot voiceRoomId={voiceRoomId} state={voiceConnectionState} />
   ) : null;
   return (
     <div className="ct-quick-dock">

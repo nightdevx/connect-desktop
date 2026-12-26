@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SelectablePresenceStatus } from "@shared/auth-contracts";
+import { useTurkiyeView } from "@/store/turkiye-view";
 import workspaceService from "../../services";
 
 // Away after five minutes with no keyboard, mouse or focus activity. Short
@@ -54,11 +55,14 @@ export const usePresenceStatus = (
         ? "idle"
         : selectedStatus;
 
+  // Whoever plays in the game's own window is not away.
+  const gameWindow = useTurkiyeView((state) => state.own);
   useEffect(() => {
     if (!enabled) {
       return;
     }
 
+    const windows = [window, gameWindow];
     const markActive = (): void => {
       lastActivityRef.current = Date.now();
       setIsIdle((previous) => (previous ? false : previous));
@@ -72,7 +76,7 @@ export const usePresenceStatus = (
       "focus",
     ];
     for (const event of events) {
-      window.addEventListener(event, markActive, { passive: true });
+      windows.forEach((win) => win?.addEventListener(event, markActive, { passive: true }));
     }
 
     const interval = window.setInterval(() => {
@@ -83,11 +87,11 @@ export const usePresenceStatus = (
 
     return () => {
       for (const event of events) {
-        window.removeEventListener(event, markActive);
+        windows.forEach((win) => win?.removeEventListener(event, markActive));
       }
       window.clearInterval(interval);
     };
-  }, [enabled]);
+  }, [enabled, gameWindow]);
 
   useEffect(() => {
     if (!enabled || publishedRef.current === effectiveStatus) {

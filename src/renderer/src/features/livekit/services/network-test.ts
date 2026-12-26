@@ -102,8 +102,8 @@ const startTone = (): { track: MediaStreamTrack; stop: () => void } => {
 
 // Over 2% loss or a 200 ms round trip, a voice on this connection is audibly
 // worse than it should be.
-const AUDIO_LOSS_WARN_PCT = 2;
-const AUDIO_RTT_WARN_MS = 200;
+export const AUDIO_LOSS_WARN_PCT = 2;
+export const AUDIO_RTT_WARN_MS = 200;
 const AUDIO_SEND_MS = 3_000;
 
 /**

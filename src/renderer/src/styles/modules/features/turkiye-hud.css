@@ -294,11 +294,12 @@
   align-items: flex-start;
   gap: 8px;
   /* The window's own buttons sit top right, two more of them in a voice room. */
-  width: calc(100% - 288px);
+  width: calc(100% - 408px);
 }
 
-.tt-root:has(.tt-shell-strip > .is-icon:first-child) .tth-bar {
-  width: calc(100% - 384px);
+/* The first of its icons is the game's sound, or the microphone with two more behind it. */
+.tt-root:has(.tt-shell-strip > .is-icon:nth-child(2)) .tth-bar {
+  width: calc(100% - 504px);
 }
 
 .tth-round {
@@ -1815,8 +1816,8 @@ li[data-out] > .tth-seat > :is(i, .tth-seat-places) {
     width: calc(100% - 240px);
   }
 
-  .tt-root:has(.tt-shell-strip > .is-icon:first-child) .tth-bar {
-    width: calc(100% - 268px);
+  .tt-root:has(.tt-shell-strip > .is-icon:nth-child(2)) .tth-bar {
+    width: calc(100% - 316px);
   }
 
   .tth-dock,

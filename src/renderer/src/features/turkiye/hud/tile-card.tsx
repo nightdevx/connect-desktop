@@ -161,24 +161,24 @@ function Rents({ board, tile }: { board: TurkiyeBoard; tile: number }) {
     );
   }
 
-  const row = (key: number, icon: ReactNode, name: string, rent: number, on: boolean, extra = "") => (
-    <div key={key} data-now={on || undefined}>
+  const row = (icon: ReactNode, name: string, rent: number, on: boolean) => (
+    <div key={name} data-now={on || undefined}>
       <dt>
         <i aria-hidden="true">{icon}</i>
         {name}
-        {extra && <small>{extra}</small>}
-        {on && <small className="ttk-now">şimdi</small>}
+        {on && <small>şimdi</small>}
       </dt>
       <dd>{money(rent)}</dd>
     </div>
   );
+  // A whole region counts only where no house stands: houses have a fixed rent.
+  const [bare = 0, ...built] = rule.rent;
   const full = ownsRegion(board, tile);
   return (
     <dl className="ttk-rent" data-kind={rule.kind} aria-label="Kira">
       {rule.kind === "transport"
         ? R.transportRent.map((rent, index) =>
             row(
-              index,
               // The place itself stays lit in every row.
               [...PROPS].sort((a, b) => Number(b === rule.prop) - Number(a === rule.prop)).map((prop, place) => (
                 <span key={prop} data-off={place > index || undefined}>
@@ -190,17 +190,13 @@ function Rents({ board, tile }: { board: TurkiyeBoard; tile: number }) {
               paid && held === index + 1,
             ),
           )
-        : rule.rent.map((rent, houses) => {
-            const doubled = houses === 0 && full;
-            return row(
-              houses,
-              <Houses level={houses} />,
-              levelName(houses),
-              doubled ? rent * R.fullRegionFactor : rent,
-              paid && level === houses,
-              doubled ? "iki katı" : "",
-            );
-          })}
+        : [
+            row(null, levelName(0), bare, paid && level === 0 && !full),
+            row(<Icon name="check" size={17} />, "Bölge tamam", bare * R.fullRegionFactor, paid && level === 0 && full),
+            ...built.map((rent, index) =>
+              row(<Houses level={index + 1} />, levelName(index + 1), rent, paid && level === index + 1),
+            ),
+          ]}
     </dl>
   );
 }

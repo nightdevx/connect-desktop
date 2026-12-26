@@ -40,6 +40,65 @@ export const RELEASE_HIGHLIGHT_LABELS: Record<ReleaseHighlightKind, string> = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.5.2",
+    date: "2026-12-26",
+    highlights: [
+      {
+        kind: "new",
+        text: "Türkiye Turu artık sesli: zar, piyon, para ve kart sesleri var, sıra sana gelince de haber veriyor.",
+      },
+      {
+        kind: "new",
+        text: "Oyunun sesini Menü'den kısıp açabilir, üstteki hoparlör düğmesiyle kapatabilirsin.",
+      },
+    ],
+  },
+  {
+    version: "0.5.1",
+    date: "2026-12-26",
+    highlights: [
+      {
+        kind: "fixed",
+        text: "Türkiye Turu'nda beyaz görünen ejderha artık kendi renkleriyle görünüyor.",
+      },
+    ],
+  },
+  {
+    version: "0.5.0",
+    date: "2026-12-26",
+    summary: "Türkiye Turu'nda yeni karakterler, ayrı oyun penceresi ve daha kolay takas.",
+    highlights: [
+      {
+        kind: "new",
+        text: "Türkiye Turu'na iki yeni karakter geldi: kurye ve ejderha.",
+      },
+      {
+        kind: "new",
+        text: "Oyunu kendi penceresine alabilirsin. Üst çubuktan Connect ile oyun arasında tek tıkla geçiliyor, sıra sana gelince orada yazıyor.",
+      },
+      {
+        kind: "new",
+        text: '"Takip" düğmesi kamerayı sırası gelen oyuncuda tutuyor.',
+      },
+      {
+        kind: "new",
+        text: "Bir yeri almayan oyuncu o yerin açık artırmasına katılamıyor. Artırma yerin yarı fiyatından başlıyor.",
+      },
+      {
+        kind: "improved",
+        text: "Takas ekranı yenilendi: haritayı ve bütün kartları görerek teklif hazırlıyorsun.",
+      },
+      {
+        kind: "improved",
+        text: "Sağ tuşla haritayı kaydırabilirsin. Kartlarda bölgenin tamamı senin olunca alınan kira da yazıyor.",
+      },
+      {
+        kind: "fixed",
+        text: "Bazı bilgisayarlarda bozuk görünen yer adları ve fiyatlar düzeldi.",
+      },
+    ],
+  },
+  {
     version: "0.4.7",
     date: "2026-12-26",
     summary: "Türkiye Turu yenilendi: takımlı oyun, sınırsız oyun ve daha kolay okunan bir tahta.",

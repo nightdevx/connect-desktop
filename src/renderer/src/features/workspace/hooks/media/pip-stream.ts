@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { Track } from "livekit-client";
+import { isAttachableVideoTrack, type VideoSource } from "@/features/livekit";
 
 /**
  * Picture-in-picture on an element React does not own.
@@ -14,8 +14,6 @@ import { Track } from "livekit-client";
  * So the PiP surface is a single detached element owned by this module. It
  * outlives every remount; the tile only says which source is in it.
  */
-export type PipSource = Track | MediaStream;
-
 let element: HTMLVideoElement | null = null;
 let activeKey: string | null = null;
 let detachSource: (() => void) | null = null;
@@ -88,12 +86,12 @@ export const closePip = (): void => {
  * milliseconds. `release` runs when the window lets go of a MediaStream (an
  * engine share's PiP copy stops drawing).
  */
-export const openPip = async (key: string, source: PipSource, release?: () => void): Promise<void> => {
+export const openPip = async (key: string, source: VideoSource, release?: () => void): Promise<void> => {
   const video = ensureElement();
   detachSource?.();
   detachSource = null;
 
-  if (source instanceof Track) {
+  if (isAttachableVideoTrack(source)) {
     source.attach(video);
     detachSource = () => source.detach(video);
   } else {
@@ -105,7 +103,7 @@ export const openPip = async (key: string, source: PipSource, release?: () => vo
   // opened this may already be unmounted, so an ended track would otherwise
   // leave a frozen frame in a window nobody can refresh.
   const mediaTrack =
-    source instanceof Track
+    isAttachableVideoTrack(source)
       ? source.mediaStreamTrack
       : source.getVideoTracks()[0];
   mediaTrack?.addEventListener(

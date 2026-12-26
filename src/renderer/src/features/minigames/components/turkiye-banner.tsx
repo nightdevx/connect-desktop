@@ -16,11 +16,8 @@ const FACES = [mudur, girisimci, patron, emlakci, muteahhit, esnaf];
 /**
  * Türkiye Turu's way in: a game with its own window, so it is a cover at the top
  * of the games page rather than one card among the others.
- *
- * `compact` is the game pages' version, shown only to somebody at a table: the
- * window was made small and the game is still going.
  */
-export function TurkiyeBanner({ currentUserId, compact = false }: { currentUserId: string; compact?: boolean }) {
+export function TurkiyeBanner({ currentUserId }: { currentUserId: string }) {
   const { allTables, myTable, watching, stopWatching } = useMultiplayerTables("turkiye", currentUserId);
   const disabled = useDisabledGames().includes("turkiye");
   const mine = myTable?.game === "turkiye" ? myTable : null;
@@ -32,15 +29,6 @@ export function TurkiyeBanner({ currentUserId, compact = false }: { currentUserI
     if (mine) stopWatching();
     openTurkiye();
   };
-
-  if (compact) {
-    return current ? (
-      <button type="button" className="tt-root tt-entry-chip" onClick={enter}>
-        <strong>Türkiye Turu</strong>
-        <span>{back}</span>
-      </button>
-    ) : null;
-  }
 
   if (disabled && !mine) {
     return null;

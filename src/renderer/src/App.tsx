@@ -19,6 +19,7 @@ import {
   useAuthController,
 } from "./features/auth";
 import { WhatsNewModal } from "./features/release-notes";
+import { TurkiyeTabs } from "./features/turkiye";
 import WorkspaceShell from "./app/WorkspaceShell";
 import { ToastHost } from "./app/ToastHost";
 import { UpdateGate } from "./app/UpdateGate";
@@ -257,6 +258,10 @@ function App() {
             <AuthLogoMark className="ct-titlebar-logo" />
             <span className="ct-titlebar-name">Connect</span>
           </div>
+
+          {isAuthenticated && session.user && !isBooting && !verificationRequired ? (
+            <TurkiyeTabs currentUserId={session.user.id} />
+          ) : null}
 
           <div className="ct-titlebar-actions">
             {updatePhase === "downloaded" && (

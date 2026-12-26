@@ -1,15 +1,16 @@
 // Turns one event of the server into one short piece of animation.
-import { type Mesh, type Scene, Vector3 } from "three";
-import type { TurkiyeEvent, TurkiyeTile } from "@shared/turkiye";
+import type { Mesh, Scene, Vector3 } from "three";
+import type { TurkiyeEvent, TurkiyeEventKind, TurkiyeTile } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
+import type { TurkiyeCue } from "../contract";
 import type { BoardView } from "./board";
 import type { CameraRig } from "./camera";
 import { DOUBLE_HOLD, DOUBLE_MS, type DoublesView } from "./doubles";
 import type { FigureClip } from "./figures/types";
 import { LABEL_SCALE, ScreenLabel, type Viewport, amountTag } from "./labels";
-import { TILE_COUNT, TILE_TOP, tileRect } from "./layout";
+import { TILE_TOP } from "./layout";
 import { clamp, easeOut, pop, type Timeline } from "./motion";
-import type { CoinsView, ConfettiView, DecksView, DiceView, PawnsView } from "./pieces";
+import { type CoinsView, type ConfettiView, DICE_LAND, type DecksView, type DiceView, type PawnsView } from "./pieces";
 
 export interface World {
   scene: Scene;
@@ -24,9 +25,22 @@ export interface World {
   coins: CoinsView;
   confetti: ConfettiView;
   reducedMotion: boolean;
+  sound: (cue: TurkiyeCue, seat: number) => void;
 }
 
 const wait = (): void => undefined;
+/** The view gets to a figure before that sets off, in milliseconds. */
+const MEET_MS = 420;
+
+/** What is heard as soon as the event begins; the rest waits for its moment in `act`. */
+const CUES: Partial<Record<TurkiyeEventKind, TurkiyeCue>> = {
+  turn: "turn", start: "start", buy: "buy", gain: "gain", pay: "pay", rent: "pay", help: "pay", pot: "pot",
+  build: "build", sell: "sell", mortgage: "lock", redeem: "lock", card: "card", stuck: "stuck", free: "free",
+  auctionStart: "auction", bid: "bid", tradeOpen: "trade-open", trade: "trade", debt: "debt", bankrupt: "bankrupt", over: "win",
+};
+const STEP_NOTES = 6;
+/** More notes than this in one walk would rattle. */
+const MOST_STEPS = 20;
 
 export class Director {
   private latest = 0;
@@ -101,6 +115,10 @@ export class Director {
   private async act(event: TurkiyeEvent, run: number): Promise<void> {
     const { pawns, dice, decks, rig, confetti } = this.world;
     const { seat, other, tile, amount } = event;
+    const cue = CUES[event.kind];
+    if (cue !== undefined) {
+      this.hear(run, cue, seat);
+    }
     switch (event.kind) {
       case "turn":
         this.doubles = 0;
@@ -117,38 +135,53 @@ export class Director {
         const row = this.doubles;
         if (values.length > 0) {
           pawns.setMover(seat);
+          this.showBeside(dice.center);
           if (pawns.animated) {
             // The dice show up when the hand lets go of them.
             this.react(run, seat, "throw");
             await this.run(run, 330, wait);
           }
-          await this.run(run, 900, dice.throw(values, event.id));
+          const fall = dice.throw(values, event.id);
+          let landed = false;
+          await this.run(run, 900, (t) => {
+            fall(t);
+            if (!landed && t >= DICE_LAND) {
+              landed = true;
+              this.hear(run, values.length === 1 ? "die" : "dice", seat);
+            }
+          });
           if (double) {
             await this.celebrate(run, seat, row);
           } else {
             await this.run(run, 160, wait);
+            this.goHomeSoon();
           }
         }
         return;
       }
       case "move": {
         pawns.setMover(seat);
+        if (event.from !== tile) {
+          await this.meet(run, seat);
+        }
         const walk = pawns.walk(seat, event.from, tile);
         if (walk.steps > 0) {
-          this.watchTile(tile);
-          await this.run(run, pawns.animated ? walk.time : clamp(260 + walk.steps * 175, 600, 2200), walk.step);
+          await this.run(run, pawns.animated ? walk.time : clamp(260 + walk.steps * 175, 600, 2200), this.audible(run, seat, walk));
           this.goHomeSoon();
         }
         return;
       }
       case "jump":
-        this.watchTile(tile);
+        await this.meet(run, seat);
         await this.run(run, 800, pawns.leap(seat, tile));
         this.goHomeSoon();
         return;
       case "buy":
       case "auctionEnd":
         if (seat >= 0 && tile >= 0) {
+          if (event.kind === "auctionEnd") {
+            this.hear(run, "sold", seat);
+          }
           this.say(run, seat, -amount);
           this.react(run, seat, "cheer");
           await this.change(run, [[tile, { owner: seat }]]);
@@ -183,7 +216,9 @@ export class Director {
         const deck = TURKIYE_RULES.cards.find((card) => card.id === event.card)?.deck;
         if (deck !== undefined) {
           decks.invite(null);
+          this.showBeside(decks.at(deck));
           await this.run(run, 600, decks.lift(deck, rig.camera));
+          this.goHomeSoon();
         }
         return;
       }
@@ -194,6 +229,7 @@ export class Director {
       case "collect":
         this.react(run, seat, "cheer");
         await this.transfer(run, other, seat, amount);
+        this.hear(run, "gain", seat);
         return;
       case "pay":
         this.react(run, seat, "sad");
@@ -254,12 +290,37 @@ export class Director {
       dice.glow(color, t === 1 ? 0 : clamp(ms / 110, 0, 1) * clamp((DOUBLE_MS - ms) / 420, 0, 1));
     }, true);
     this.react(run, seat, row >= 3 ? "sad" : "cheer");
+    if (row < 3) {
+      this.hear(run, "double", seat);
+    }
     if (row < 3 && !reducedMotion) {
       void this.run(run, row === 1 ? 560 : 680, dice.hop(row === 1 ? 0.75 : 1.05, row));
     }
     this.watch(dice.center);
     await this.run(run, DOUBLE_HOLD, wait, true);
     this.goHomeSoon();
+  }
+
+  private hear(run: number, cue: TurkiyeCue, seat: number): void {
+    if (run > this.skipped) {
+      this.world.sound(cue, seat);
+    }
+  }
+
+  /** The walk with a note for every square, one step up the scale each. The figure
+   *  never stops on its way, so the notes keep an even beat. */
+  private audible(run: number, seat: number, { steps, step }: { steps: number; step: (t: number) => void }): (t: number) => void {
+    const every = Math.ceil(steps / MOST_STEPS);
+    const notes = Math.ceil(steps / every);
+    let heard = 0;
+    return (t) => {
+      step(t);
+      const due = Math.min(notes, Math.floor((t / 0.95) * notes));
+      if (due > heard) {
+        this.hear(run, `step-${(due - 1) % STEP_NOTES}`, seat);
+        heard = due;
+      }
+    };
   }
 
   /** What a figure feels about it; nobody waits for that. */
@@ -269,9 +330,23 @@ export class Director {
     }
   }
 
-  private watchTile(tile: number): void {
-    const { x, z } = tileRect(((tile % TILE_COUNT) + TILE_COUNT) % TILE_COUNT);
-    this.watch(new Vector3(x, 0, z));
+  /** The view that is locked to a player would miss this. */
+  private showBeside(at: Vector3): void {
+    if (this.world.rig.locked) {
+      this.watch(at);
+    }
+  }
+
+  /** The view goes to a figure first, and then along with it. */
+  private async meet(run: number, seat: number): Promise<void> {
+    const at = this.world.pawns.position(seat);
+    if (at === null || run <= this.skipped) {
+      return;
+    }
+    window.clearTimeout(this.homeward);
+    if (this.world.rig.escort(at)) {
+      await this.run(run, MEET_MS, wait);
+    }
   }
 
   private async change(run: number, tiles: [number, Partial<TurkiyeTile>][]): Promise<void> {

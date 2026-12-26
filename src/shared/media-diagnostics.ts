@@ -6,7 +6,7 @@ import type {
 } from "./media-stats";
 import type { AdapterProbe, BackendProbe } from "./screen-engine-protocol";
 
-export const MEDIA_DIAGNOSTICS_SCHEMA_VERSION = 4;
+export const MEDIA_DIAGNOSTICS_SCHEMA_VERSION = 5;
 
 export interface MediaDiagnosticsStatsInput {
   at: number;
@@ -89,7 +89,8 @@ export type MediaDiagnosticsScope =
   | "mic-controller"
   | "remote-media"
   | "screen-capture"
-  | "loopback-audio";
+  | "loopback-audio"
+  | "voice";
 
 export interface MediaDiagnosticsEntry {
   seq: number;
@@ -420,6 +421,31 @@ export const accumulateEkranStats = (
   return next;
 };
 
+/** Which system carries a room's voice. */
+export type MediaDiagnosticsVoiceProvider = "ses" | "livekit";
+
+/** The own voice engine's side of a session (schema v5). Counts are samples unless said. */
+export interface MediaDiagnosticsVoiceSummary {
+  samples: number;
+  path: Record<string, number>;
+  protection: Record<string, number>;
+  noiseTier: Record<string, number>;
+  echoPath: Record<string, number>;
+  echoLeakDb: MediaDiagnosticsStat | null;
+  /** The mouth-to-ear estimate and its jitter buffer share. */
+  latencyMs: MediaDiagnosticsStat | null;
+  bufferMs: MediaDiagnosticsStat | null;
+  /** 10 ms blocks the devices lost. */
+  missedInput: number;
+  missedOutput: number;
+  /** Frames, over everyone heard. */
+  late: number;
+  skipped: number;
+  /** A Bluetooth headset in its call profile; null until the device is known. */
+  handsFreeInput: boolean | null;
+  handsFreeOutput: boolean | null;
+}
+
 export interface MediaDiagnosticsSummary {
   durationMs: number;
   entries: number;
@@ -445,6 +471,10 @@ export interface MediaDiagnosticsSummary {
   icePathSamples?: MediaDiagnosticsIcePathSamples;
   /** Schema v4. Absent when no own-engine share or watch ran. */
   ekran?: MediaDiagnosticsEkranSummary | null;
+  /** Schema v5. The system that carried the voice last. */
+  voiceProvider?: MediaDiagnosticsVoiceProvider;
+  /** Schema v5. Absent when the own engine never carried the session. */
+  voice?: MediaDiagnosticsVoiceSummary;
 }
 
 export interface MediaDiagnosticsSessionMeta {

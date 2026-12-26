@@ -156,6 +156,7 @@ const open = (): TurkiyeStage => {
     reducedMotion: params.has("reduced"),
     onTile: (id) => clicks.push(`tile:${id}`),
     onDeck: (deck) => clicks.push(`deck:${deck}`),
+    onCue: () => undefined,
     onLost: (lost) => clicks.push(`lost:${lost}`),
   }, params.has("figures") ? loadStandIns : undefined);
   if (params.get("view") === "menu") {

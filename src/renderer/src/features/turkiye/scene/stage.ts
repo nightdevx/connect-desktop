@@ -82,6 +82,8 @@ export class TurkiyeStage implements TurkiyeScene {
   private readonly ray = new Raycaster();
   private readonly listeners = new AbortController();
   private readonly observer: ResizeObserver;
+  /** The canvas' own: it may lie in another window than this code. */
+  private readonly window: Window & typeof globalThis;
 
   /** What enamel, dice and water mirror: a plain studio. */
   private reflections: WebGLRenderTarget | null = null;
@@ -95,6 +97,8 @@ export class TurkiyeStage implements TurkiyeScene {
   private picking = false;
   /** Behind the start screen: a picture to look at, not to touch. */
   private menu = false;
+  /** The seat the view is locked to; less than 0 for none. */
+  private followed = -1;
   /** When the next figure there greets, in `seconds`. */
   private greeting = 0;
   private viewChanged = true;
@@ -108,6 +112,7 @@ export class TurkiyeStage implements TurkiyeScene {
   public constructor(private readonly options: TurkiyeSceneOptions, load: LoadFigures | null = loadFigures) {
     const { canvas, quality } = options;
     window.clearTimeout(closing.get(canvas));
+    this.window = canvas.ownerDocument.defaultView ?? window;
     this.pace = new Pace(quality);
     this.renderer = new WebGLRenderer({
       canvas,
@@ -145,10 +150,11 @@ export class TurkiyeStage implements TurkiyeScene {
       scene: this.scene, timeline: this.timeline, rig: this.rig, view: this.view,
       board: this.board, pawns: this.pawns, dice: this.dice, doubles,
       decks: this.decks, coins, confetti, reducedMotion: options.reducedMotion,
+      sound: options.onCue,
     });
 
     canvas.style.touchAction = "none";
-    this.observer = new ResizeObserver(() => {
+    this.observer = new this.window.ResizeObserver(() => {
       this.resize();
       this.redraw();
     });
@@ -243,7 +249,13 @@ export class TurkiyeStage implements TurkiyeScene {
     if (this.disposed) {
       return;
     }
+    if (target.kind === "back") {
+      this.rig.back();
+      this.look();
+      return;
+    }
     this.picking = target.kind === "pick";
+    this.followed = target.kind === "follow" ? target.seat : -1;
     const menu = target.kind === "menu";
     if (this.menu !== menu) {
       this.menu = menu;
@@ -265,17 +277,22 @@ export class TurkiyeStage implements TurkiyeScene {
       this.changed();
     }
     if (menu || target.kind === "overview" || target.kind === "top" || target.kind === "start" || target.kind === "pick") {
-      this.rig.rested(target.kind);
+      this.rig.rested(target.kind, target.kind === "overview" && target.glance === true);
       this.openOnMenu();
+    } else if (target.kind === "follow") {
+      const at = this.pawns.position(target.seat);
+      if (at !== null) {
+        this.rig.lock(at);
+      }
     } else if (target.kind === "seat") {
       const at = this.pawns.position(target.seat);
       if (at !== null) {
-        this.rig.look(new Vector3(at.x * 0.8, 0, at.z * 0.72), 13, 0.92, 0);
+        this.rig.look(new Vector3(at.x * 0.8, 0, at.z * 0.72), 13, 0.92, 0, target.glance);
       }
     } else {
       if (target.tile >= 0 && target.tile < TILE_COUNT) {
         const { x, z } = tileRect(target.tile);
-        this.rig.look(new Vector3(x * 0.84, 0, z * 0.86), 11, 0.88, 0);
+        this.rig.look(new Vector3(x * 0.84, 0, z * 0.86), 11, 0.88, 0, true);
       }
     }
     this.look();
@@ -332,7 +349,7 @@ export class TurkiyeStage implements TurkiyeScene {
     }
     this.director.dispose();
     this.disposed = true;
-    window.cancelAnimationFrame(this.raf);
+    this.window.cancelAnimationFrame(this.raf);
     window.clearTimeout(this.lost);
     this.listeners.abort();
     this.observer.disconnect();
@@ -367,7 +384,8 @@ export class TurkiyeStage implements TurkiyeScene {
     this.renderer.dispose();
     const { canvas } = this.options;
     canvas.style.cursor = "";
-    closing.set(canvas, window.setTimeout(() => this.renderer.forceContextLoss(), 400));
+    // A window that was closed has taken its context along.
+    closing.set(canvas, window.setTimeout(() => this.window.closed || this.renderer.forceContextLoss(), 400));
   }
 
   /** three shares one small lookup texture between all renderers. It remembers
@@ -576,13 +594,13 @@ export class TurkiyeStage implements TurkiyeScene {
       return;
     }
     this.director.skip();
-    window.cancelAnimationFrame(this.raf);
+    this.window.cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.last = 0;
   }
 
   private get sharpness(): number {
-    return this.pace.step === 0 ? Math.min(window.devicePixelRatio, 2) : 1;
+    return this.pace.step === 0 ? Math.min(this.window.devicePixelRatio, 2) : 1;
   }
 
   private applyPace(): void {
@@ -628,7 +646,7 @@ export class TurkiyeStage implements TurkiyeScene {
 
   private wake(): void {
     if (this.raf === 0 && !this.disposed && this.active) {
-      this.raf = window.requestAnimationFrame((now) => this.frame(now));
+      this.raf = this.window.requestAnimationFrame((now) => this.frame(now));
     }
   }
 
@@ -657,6 +675,11 @@ export class TurkiyeStage implements TurkiyeScene {
       this.renderer.shadowMap.needsUpdate = true;
     } else if (this.pawns.casting) {
       this.renderer.shadowMap.needsUpdate = true;
+    }
+    // Slid aside by hand, the board stays there until the button is let go.
+    const held = this.press?.slide ? null : this.pawns.position(this.followed);
+    if (held !== null) {
+      this.rig.hold(held, this.decks.waiting, dt);
     }
     const travelling = this.rig.update(dt);
     const alive = !this.options.reducedMotion;

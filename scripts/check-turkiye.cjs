@@ -403,21 +403,31 @@ const main = async () => {
     {
       const held = board([]);
       const priced = TURKIYE_RULES.tiles.filter(({ price }) => price > 0);
-      // The corner in windows of 1024, 1280 and 1624 pixels.
-      for (const [card, room] of [
+      // The corner in windows of 1024, 1280 and 1624 pixels; in a trade the half
+      // sheet in windows of 1024, 1280 and 1584 pixels, and of 720 by 480, where
+      // the piles are too tall and only their heads show. Cards stay large enough
+      // to read there, so many of them scroll sideways.
+      for (const [card, room, spread = false] of [
         [{ w: 52, h: 68 }, { w: 253, h: 132 }],
         [{ w: 64, h: 84 }, { w: 381, h: 132 }],
         [{ w: 64, h: 84 }, { w: 508, h: 132 }],
+        [{ w: 64, h: 84 }, { w: 204, h: 144 }, true],
+        [{ w: 76, h: 100 }, { w: 265, h: 235 }, true],
+        [{ w: 88, h: 116 }, { w: 338, h: 404 }, true],
+        [{ w: 52, h: 68 }, { w: 159, h: 68 }, true],
       ]) {
         for (let count = 1; count <= priced.length; count += 1) {
           priced.forEach(({ id }, index) => (held.tiles[id] = { owner: index < count ? 0 : -1, level: 0, mortgaged: false }));
           const groups = placesOf(held, 0);
-          const { piles, rack, step, gap, scale } = layPlaces(groups, card, room);
+          const { piles, rack, step, gap, scale } = layPlaces(groups, card, room, spread);
           assert.equal(piles.flatMap(({ tiles }) => tiles).length, count, "a place is missing");
           if (piles.length < groups.length) {
             assert.ok((piles.length + 1) * (card.w + 10) - 10 > room.w, `${count} places share more piles than they must`);
           }
           assert.ok(scale >= 0.64 && gap >= 10 && step >= 0.35 * card.h, "too small to read");
+          // Four in one pile, all of transport, are the one exception.
+          const four = groups.some(({ tiles }) => tiles.length > 3);
+          assert.ok(!spread || scale * card.w > (four ? 35 : 43.9), `${count} places are ${scale * card.w} wide each in a trade`);
           // Laid out as the style sheet does it, a column of a rack fills up first.
           const columns = [];
           for (const { tiles } of piles) {
@@ -429,7 +439,7 @@ const main = async () => {
           const tall = Math.max(...columns.map((column) => column.tall)) * scale;
           const wide = (columns.length * card.w + (columns.length - 1) * gap) * scale;
           assert.ok(tall <= room.h + 0.01, `${count} places are ${tall} tall`);
-          assert.ok(wide <= room.w + 0.5, `${count} places are ${wide} wide, the corner ${room.w}`);
+          assert.ok(wide <= room.w + 0.5 || (spread && rack && scale * card.w < 46), `${count} places are ${wide} wide, the corner ${room.w}`);
         }
       }
     }
@@ -647,6 +657,221 @@ const main = async () => {
       }
     }
 
+    // --- the view locked to whoever plays: that figure stays in the middle -------
+    {
+      const { CameraRig } = await bundle("src/renderer/src/features/turkiye/scene/camera.ts");
+      const { TILE_TOP, tileRect } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
+      const FRAME = 1 / 60;
+      for (const [width, height, right, bottom, bar] of [
+        [720, 480, 236, 176, 60], [1024, 700, 300, 190, 104], [1280, 720, 330, 190, 104], [1920, 1080, 420, 230, 125], [2560, 1392, 470, 260, 146],
+      ]) {
+        const rig = new CameraRig(false);
+        const Vector = rig.camera.position.constructor;
+        rig.resize(width, height);
+        rig.cover(right, bottom, bar);
+        const stand = (tile) => new Vector(tileRect(tile).x, TILE_TOP, tileRect(tile).z);
+        // Where it shows, from the middle of what bar, dock, card and view buttons
+        // leave free, in CSS pixels.
+        const seen = (at) => {
+          const point = at.clone().setY(TILE_TOP + 0.45).project(rig.camera);
+          return {
+            x: ((point.x + 1) / 2) * width - (34 + width - right) / 2,
+            y: ((1 - point.y) / 2) * height - (bar + height - bottom) / 2,
+          };
+        };
+        const free = { x: (width - right - 34) / 2, y: (height - bottom - bar) / 2 };
+        const wait = (at, also, seconds) => {
+          for (let t = 0; t < seconds; t += FRAME) {
+            rig.hold(at, also, FRAME);
+            rig.update(FRAME);
+          }
+        };
+        const middle = (at, across, along, what) => {
+          const { x, y } = seen(at);
+          assert.ok(Math.abs(x) < free.x * across && Math.abs(y) < free.y * along, `${what} at ${width}x${height}: ${Math.round(x)}, ${Math.round(y)} from the middle`);
+        };
+        const dice = new Vector(-0.75, 0.03, 2.72);
+        for (let tile = 0; tile < TURKIYE_RULES.tiles.length; tile += 1) {
+          const at = stand(tile);
+          rig.lock(at);
+          wait(at, null, 4);
+          middle(at, 0.02, 0.04, `the player on ${tile}`);
+          rig.follow(dice);
+          wait(at, null, 1.3);
+          middle(at, 1, 1, `the player on ${tile} while the dice roll`);
+          middle(dice, 1, 1, `the dice, thrown from ${tile},`);
+          rig.release();
+        }
+        // Along the lower edge at full pace, around the corner and on. The view goes
+        // along with the walker: it does not run ahead to where the walk ends.
+        const way = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(stand);
+        const last = way.at(-1);
+        const place = new Vector();
+        // The view that is there at once, to tell how far off the other one is.
+        const exact = new CameraRig(true);
+        exact.resize(width, height);
+        exact.cover(right, bottom, bar);
+        const walk = (step, what, slack = 0) => {
+          for (let along = 0; along < way.length + 1; along += (4 * FRAME) / 1.2) {
+            const leg = Math.min(way.length - 2, Math.floor(along));
+            const before = place.clone();
+            place.lerpVectors(way[leg], way[leg + 1], Math.min(1, along - leg));
+            step();
+            rig.update(FRAME);
+            // A little behind, as whoever walks is always ahead of the view. Coming
+            // from the middle of the board there is some of the way left at first.
+            const late = along < 3 ? slack : slack / 5;
+            middle(place, 0.12 + 2 * late, 0.2 + 2 * late, what);
+            const ahead = (dx, dz) => {
+              const [now, goal] = [rig, exact].map(({ camera }) => place.clone().project(camera));
+              return Math.max((goal.x - now.x) * free.x * Math.sign(dx), (now.y - goal.y) * free.y * Math.sign(dz));
+            };
+            exact.lock(place);
+            exact.hold(place, null, FRAME);
+            const run = ahead(place.x - before.x, place.z - before.z);
+            assert.ok(run < 3 + slack * free.x, `${what} at ${width}x${height}: the view runs ${Math.round(run)} pixels ahead`);
+          }
+        };
+        place.copy(way[0]);
+        rig.lock(place);
+        wait(place, null, 4);
+        walk(() => rig.hold(place, null, FRAME), "the walker");
+        // The dice were in the picture: it is back at the figure before that sets off.
+        place.copy(way[0]);
+        rig.lock(place);
+        rig.follow(dice);
+        wait(place, null, 1.3);
+        rig.escort(place);
+        wait(place, null, 0.42);
+        walk(() => rig.hold(place, null, FRAME), "the walker after the dice", 0.1);
+        rig.release();
+        wait(last, null, 3);
+        // By hand: turned and closer it stays in the middle, slid aside it comes back.
+        rig.orbit(-120, 60);
+        rig.zoom(-240, 0.6, 0.6);
+        wait(last, null, 3);
+        middle(last, 0.02, 0.04, "the player after a turn of the board");
+        rig.slide({ x: 0, y: 0 }, { x: 0.8, y: 0.3 });
+        assert.ok(Math.abs(seen(last).x) > free.x * 0.3, "the board does not slide while the view is locked");
+        wait(last, null, 3);
+        middle(last, 0.02, 0.04, "the player after the board was let go");
+        rig.rested("overview");
+        assert.equal(rig.locked, false);
+
+        // Without the lock the view goes along with a walk as well, and back after it.
+        const settled = () => {
+          for (let t = 0; t < 4; t += FRAME) rig.update(FRAME);
+          return [...rig.camera.position.toArray(), ...rig.camera.quaternion.toArray()].map((n) => Math.round(n * 1000) / 1000);
+        };
+        const whole = settled();
+        for (const [name, start] of Object.entries({
+          "the whole board": () => rig.rested("overview"),
+          "one's own pawn": () => rig.look(new Vector(-5, 0, 3), 13, 0.92, 0),
+        })) {
+          start();
+          const was = settled();
+          place.copy(way[0]);
+          assert.equal(rig.escort(place), true, `no way to the walker from ${name}`);
+          for (let t = 0; t < 0.42; t += FRAME) rig.update(FRAME);
+          walk(() => undefined, `the walker seen from ${name}`, 0.15);
+          rig.release();
+          assert.deepEqual(settled(), was, `${name} does not come back after a walk`);
+        }
+        // Not from above, where the whole board is wanted, nor away from a glance.
+        rig.rested("top");
+        const top = settled();
+        assert.equal(rig.escort(place), false);
+        assert.deepEqual(settled(), top, "a walk moves the view from above");
+        rig.rested("overview");
+        rig.look(new Vector(-5, 0, 3), 11, 0.88, 0, true);
+        const there = settled();
+        assert.equal(rig.escort(place), false);
+        assert.deepEqual(settled(), there, "a walk pulls a glance away");
+        rig.back();
+        assert.deepEqual(settled(), whole);
+        // A hand on the board has the last word.
+        rig.escort(place);
+        for (let t = 0; t < 0.2; t += FRAME) rig.update(FRAME);
+        rig.orbit(-60, 0);
+        const turned = settled();
+        place.copy(way[4]);
+        assert.deepEqual(settled(), turned, "a walk takes the view out of the hand");
+        rig.release();
+        // Without motion there is none here either.
+        exact.rested("overview");
+        const calm = exact.camera.position.toArray();
+        assert.equal(exact.escort(place), false);
+        exact.update(FRAME);
+        assert.deepEqual(exact.camera.position.toArray(), calm);
+      }
+    }
+
+    // --- a glance at a place or a player: the view from before it comes back
+    {
+      const { CameraRig } = await bundle("src/renderer/src/features/turkiye/scene/camera.ts");
+      const FRAME = 1 / 60;
+      const rig = new CameraRig(false);
+      const { constructor: Vector } = rig.camera.position;
+      const settle = () => {
+        for (let t = 0; t < 4; t += FRAME) rig.update(FRAME);
+        return [...rig.camera.position.toArray(), ...rig.camera.quaternion.toArray()].map((n) => Math.round(n * 1000) / 1000);
+      };
+      const glance = (x, z) => rig.look(new Vector(x, 0, z), 11, 0.88, 0, true);
+      rig.resize(1280, 720);
+      rig.cover(330, 190, 104);
+      const before = {
+        overview: () => rig.rested("overview"),
+        top: () => rig.rested("top"),
+        "one's own pawn": () => rig.look(new Vector(4, 0, 3), 13, 0.92, 0),
+        "a view turned, slid and zoomed by hand": () => {
+          rig.rested("overview");
+          rig.orbit(-90, 40);
+          rig.slide({ x: 0, y: 0 }, { x: 0.3, y: 0.1 });
+          rig.zoom(-240, 0.2, 0.1);
+        },
+      };
+      for (const [name, start] of Object.entries(before)) {
+        start();
+        const was = settle();
+        glance(-5, 3);
+        const there = settle();
+        assert.notDeepEqual(there, was, `no glance from ${name}`);
+        // Somebody else's move does not take the eye off it.
+        rig.follow(new Vector(5, 0, -3));
+        assert.deepEqual(settle(), there, `a move elsewhere pulls the glance from ${name} away`);
+        rig.release();
+        // Another place, a hand on the board and another window size in between.
+        glance(5, -3);
+        rig.zoom(-240, 0, 0);
+        rig.orbit(60, 0);
+        rig.resize(1624, 954);
+        rig.resize(1280, 720);
+        rig.back();
+        assert.deepEqual(settle(), was, `the glance from ${name} does not come back`);
+        rig.back();
+        assert.deepEqual(settle(), was, `${name} is left without a glance`);
+      }
+      // A view that was asked for meanwhile stays.
+      rig.rested("overview");
+      glance(-5, 3);
+      rig.rested("top");
+      const top = settle();
+      rig.back();
+      assert.deepEqual(settle(), top, "a glance takes back the view that was chosen after it");
+      // A trade shows the whole board and gives the view back, with a card open before it or not.
+      for (const card of [false, true]) {
+        before["one's own pawn"]();
+        const was = settle();
+        if (card) glance(-5, 3);
+        rig.rested("overview", true);
+        const whole = settle();
+        rig.back();
+        assert.deepEqual(settle(), was, "the view from before a trade does not come back");
+        rig.rested("overview");
+        assert.deepEqual(settle(), whole, "a trade does not show the whole board");
+      }
+    }
+
     // --- the character screen: the whole figure, between the buttons and the faces
     {
       const { CameraRig } = await bundle("src/renderer/src/features/turkiye/scene/camera.ts");
@@ -818,11 +1043,172 @@ const main = async () => {
       await tick(30);
       assert.equal(tried.length, 2, "a refused flight does not block the next");
     }
+    // --- the window of its own ---------------------------------------------------
+    {
+      const { isGameWindowRequest } = await bundle("src/main/window-state.ts");
+      const asks = (url, frameName = "turkiye-turu") => isGameWindowRequest({ url, frameName });
+      assert.equal(asks("about:blank"), true);
+      assert.equal(asks(""), true);
+      for (const url of ["about:blank#x", "about:srcdoc", "file:///index.html", "https://example.com/", "data:text/html,x", "javascript:0"]) {
+        assert.equal(asks(url), false, `${url} must not open a window`);
+      }
+      for (const name of ["", "_blank", "Turkiye-Turu", "turkiye-turu2"]) {
+        assert.equal(asks("about:blank", name), false, `"${name}" must not open a window`);
+      }
+
+      // Its name is written on both sides of the process border.
+      const opener = fs.readFileSync(path.join(projectRoot, "src/renderer/src/features/turkiye/game-window.ts"), "utf8");
+      const [, url, name] = /window\.open\("([^"]*)", "([^"]*)"\)/.exec(opener);
+      assert.equal(asks(url, name), true, "main refuses the window the page asks for");
+
+      const view = await bundle("src/renderer/src/store/turkiye-view.ts");
+      const place = () => view.useTurkiyeView.getState().place;
+      const shown = [];
+      globalThis.window = { desktopApi: { showWindow: async (which) => shown.push(which.window) } };
+      view.hideTurkiye();
+      assert.equal(place(), "closed", "no game to keep behind the app");
+      view.openTurkiye();
+      view.hideTurkiye();
+      assert.equal(place(), "behind");
+      const own = {};
+      view.moveTurkiye("window", own);
+      view.hideTurkiye();
+      view.openTurkiye("t1");
+      assert.equal(place(), "window", "a game in its own window stays there");
+      assert.deepEqual(shown, ["game"], "and that window comes to the front");
+      assert.equal(view.takeTurkiyeJoin(), "t1");
+      view.closeTurkiye();
+      assert.equal(view.useTurkiyeView.getState().own, null);
+      delete globalThis.window;
+    }
+
+    // --- sounds: each at the moment its picture shows, none for a skipped one ---
+    {
+      const { Director } = await bundle("src/renderer/src/features/turkiye/scene/director.ts");
+      const { Timeline } = await bundle("src/renderer/src/features/turkiye/scene/motion.ts");
+      globalThis.window = globalThis;
+      const still = () => undefined;
+      const everything = new Set();
+
+      /** Plays one event in steps of 10 ms; what was heard, and after how many ms. */
+      const film = async (next, { reducedMotion = false, instantly = false, doubles = 0, skipAt = -1 } = {}) => {
+        const heard = [];
+        let ms = 0;
+        let over = false;
+        const timeline = new Timeline(still);
+        const director = new Director({
+          timeline, reducedMotion,
+          sound: (cue, seat) => {
+            heard.push({ cue, seat, ms });
+            everything.add(cue);
+          },
+          board: { state: () => ({ owner: -1, level: 0, mortgaged: false }), set: () => [] },
+          pawns: {
+            animated: true, setMover: still, act: still, hold: still, position: () => null, leave: () => still, leap: () => still,
+            // The walk says how long it takes, since a figure with wings flies the long ones: here, as on foot.
+            walk: (seat, from, tile) => {
+              const steps = (tile - from + 36) % 36;
+              return { steps, time: Math.min(3000, Math.max(700, 380 + steps * 270)), step: still };
+            },
+          },
+          dice: { center: null, throw: () => still, glow: still, hop: () => still },
+          doubles: { show: () => still },
+          decks: { invite: still, at: still, lift: () => still },
+          rig: { locked: false, follow: still, release: still, escort: () => false },
+          confetti: { rain: () => still },
+        });
+        director.recount(doubles);
+        void director.play(next, instantly).then(() => (over = true));
+        const settle = () => new Promise((resolve) => setImmediate(resolve));
+        await settle();
+        while (!over || timeline.busy) {
+          if (ms === skipAt) director.skip();
+          timeline.update(0.01);
+          ms += 10;
+          await settle();
+          assert.ok(ms < 9000, `${next.kind} never ends`);
+        }
+        director.dispose();
+        return heard;
+      };
+      const cues = async (...of) => (await film(...of)).map(({ cue }) => cue);
+
+      const card = TURKIYE_RULES.cards[0].id;
+      const atOnce = {
+        buy: "buy", start: "start", gain: "gain", collect: "gain", pay: "pay", rent: "pay", help: "pay", pot: "pot",
+        build: "build", sell: "sell", mortgage: "lock", redeem: "lock", card: "card", stuck: "stuck", free: "free",
+        auctionStart: "auction", bid: "bid", auctionEnd: "sold", tradeOpen: "trade-open", trade: "trade",
+        turn: "turn", debt: "debt", bankrupt: "bankrupt", over: "win",
+      };
+      for (const [kind, cue] of Object.entries(atOnce)) {
+        const next = event(1, kind, { seat: 1, tile: 3, amount: 50, card, offer: { from: 0, to: 1, give: [], want: [] } });
+        assert.deepEqual(await film(next), [{ cue, seat: 1, ms: 0 }], kind);
+        assert.deepEqual(await film(next, { instantly: true }), [], `${kind} is not shown, so not heard`);
+      }
+      for (const kind of ["jump", "left", "tradeClose"]) assert.deepEqual(await cues(event(1, kind, { tile: 3 })), [], kind);
+      assert.deepEqual(await cues(event(1, "auctionEnd", { seat: -1, tile: 3 })), [], "nobody bought it");
+
+      // The hand lets go after 330 ms; the first die is on the table 344 ms later.
+      const [dice, ...rest] = await film(event(1, "roll", { dice: [3, 4] }));
+      assert.equal(dice.cue, "dice");
+      assert.ok(Math.abs(dice.ms - 674) <= 20, `the dice are heard at ${dice.ms} ms`);
+      assert.deepEqual(rest, []);
+      assert.deepEqual(await cues(event(1, "die", { dice: [5] })), ["die"]);
+      assert.deepEqual(await cues(event(1, "roll", { dice: [2, 2] })), ["dice", "double"]);
+      assert.deepEqual(await cues(event(1, "roll", { dice: [2, 2] }), { doubles: 2 }), ["dice"], "the third double is no luck");
+
+      const walk = (steps, how) => film(event(1, "move", { from: 34, tile: (34 + steps) % 36 }), how);
+      assert.deepEqual((await walk(8)).map(({ cue }) => cue), [0, 1, 2, 3, 4, 5, 0, 1].map((note) => `step-${note}`), "a note for every square");
+      for (const steps of [1, 2, 7, 12, 35]) {
+        const notes = await walk(steps);
+        const apart = notes.slice(1).map(({ ms }, index) => ms - notes[index].ms);
+        assert.ok(notes.length > 0 && Math.min(...apart, 999) >= 140, `${steps} squares: notes ${Math.min(...apart)} ms apart`);
+      }
+      const cut = await walk(8, { skipAt: 1000 });
+      assert.ok(cut.length > 0 && cut.every(({ ms }) => ms <= 1000), "a skipped walk goes silent");
+      assert.equal((await walk(8, { reducedMotion: true })).length, 1, "a cut is one step");
+      assert.deepEqual(await cues(event(1, "roll", { dice: [3, 4] }), { reducedMotion: true }), ["dice"]);
+      delete globalThis.window;
+
+      const { readSounds, withLevel } = await bundle("src/renderer/src/features/turkiye/sound-level.ts");
+      const fresh = { on: true, level: 100 };
+      for (const broken of [null, "", "off", "{", "null", "[]", '{"on":1,"level":100}', '{"on":true,"level":0}', '{"on":true,"level":201}', '{"on":true,"level":"9"}']) {
+        assert.deepEqual(readSounds(broken), fresh, `stored as ${broken}`);
+      }
+      assert.deepEqual(readSounds(JSON.stringify({ on: false, level: 35 })), { on: false, level: 35 });
+      assert.deepEqual(withLevel(fresh, 35), { on: true, level: 35 });
+      assert.deepEqual(withLevel({ on: true, level: 35 }, 0), { on: false, level: 35 }, "all the way down is off, and remembers what it was");
+      assert.deepEqual(withLevel({ on: false, level: 35 }, 60), { on: true, level: 60 }, "turned up again it is on");
+
+      const sounds = path.join(projectRoot, "src/renderer/src/assets/turkiye/sounds");
+      const files = fs.readdirSync(sounds).filter((name) => name.endsWith(".wav"));
+      assert.deepEqual(files.map((name) => name.slice(0, -4)).sort(), [...everything].sort(), "one file for every sound, none unused");
+      for (const name of files) {
+        const wav = fs.readFileSync(path.join(sounds, name));
+        const loudest = wav.subarray(44).reduce((top, _, at, data) => (at % 2 ? top : Math.max(top, Math.abs(data.readInt16LE(at)))), 0);
+        assert.deepEqual([wav.readUInt16LE(22), wav.readUInt32LE(24), wav.readUInt16LE(34)], [1, 24000, 16], name);
+        assert.ok(loudest > 800 && loudest < 9900, `${name} peaks at ${loudest}: too quiet or too loud`);
+      }
+    }
+
+    // A picture inside a figure is read back through a blob: address. Where the
+    // page's policy refuses it, the loader goes on without and the figure is white.
+    {
+      const figures = path.join(projectRoot, "src/renderer/src/assets/turkiye");
+      const pictured = fs.readdirSync(figures).filter((name) => {
+        if (!name.endsWith(".glb")) return false;
+        const file = fs.readFileSync(path.join(figures, name));
+        return (JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString("utf8")).images ?? []).length > 0;
+      });
+      const page = fs.readFileSync(path.join(projectRoot, "src/renderer/index.html"), "utf8");
+      const allowed = /content="[^"]*connect-src ([^;"]*)/.exec(page)[1].split(" ");
+      assert.ok(pictured.length === 0 || allowed.includes("blob:"), `connect-src must allow blob: or these figures are white: ${pictured.join(", ")}`);
+    }
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 
-  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, sold squares, line-up, character screen, picture quality, table list, other games, free flight)");
+  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, sold squares, line-up, locked view, glances, character screen, picture quality, table list, other games, own window, sounds, figure pictures, free flight)");
 };
 
 main().catch((error) => {

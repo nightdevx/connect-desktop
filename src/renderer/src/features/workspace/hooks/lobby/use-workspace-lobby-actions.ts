@@ -9,10 +9,10 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import type { LobbyDescriptor } from "@shared/auth-contracts";
 import type { DesktopResult } from "@shared/desktop-api-types";
 import {
-  liveKitConnectRequest,
-  type LiveKitConnectRequest,
-  type LiveKitMediaSession,
-} from "@/features/livekit";
+  voiceConnectRequest,
+  type VoiceConnectRequest,
+  type VoiceSession,
+} from "@/features/voice";
 import type { LobbyLeaveReason } from "@shared/desktop-api-types";
 import { soundEffectManager } from "@/features/sound-effects";
 
@@ -22,6 +22,8 @@ export type LobbyLeaveIntent = Exclude<LobbyLeaveReason, "quit">;
 import workspaceService from "../../services";
 import {
   isLobbyTransitionBusy,
+  noteOwnMove,
+  takeOwnMove,
   type LobbyTransitionState,
 } from "./lobby-transition";
 import type {
@@ -46,7 +48,7 @@ interface UseWorkspaceLobbyActionsParams {
   setStatus: (message: string, tone: StatusTone) => void;
   performPostJoinSynchronization: (
     lobbyId: string,
-    request?: LiveKitConnectRequest,
+    request?: VoiceConnectRequest,
     options?: PostJoinOptions,
   ) => Promise<void>;
   clearActiveLobbyReconnectTimer: () => void;
@@ -56,7 +58,7 @@ interface UseWorkspaceLobbyActionsParams {
   activeLobbyReconnectAttemptRef: MutableRefObject<number>;
   activeLobbyReconnectInFlightRef: MutableRefObject<boolean>;
   resetLocalMediaCapture: () => void;
-  liveKitSessionRef: MutableRefObject<LiveKitMediaSession | null>;
+  voiceSessionRef: MutableRefObject<VoiceSession | null>;
   kickedLobbyIdRef: MutableRefObject<string | null>;
   // Claimed synchronously by joinLobby/leaveActiveLobby so the background
   // reconnect scheduler stands down for the duration. See lobby-transition.ts.
@@ -84,6 +86,7 @@ export interface WorkspaceLobbyActionsState {
     isTextOnly?: boolean,
     capacity?: number,
     disabledFeatures?: LobbyFeatureId[],
+    voiceEngine?: boolean,
   ) => Promise<boolean>;
   updateLobby: (
     lobbyId: string,
@@ -93,6 +96,7 @@ export interface WorkspaceLobbyActionsState {
     password?: string | null,
     capacity?: number,
     disabledFeatures?: LobbyFeatureId[],
+    voiceEngine?: boolean,
   ) => Promise<boolean>;
   deleteLobby: (lobbyId: string) => Promise<boolean>;
   joinLobby: (lobbyId: string, password?: string) => Promise<void>;
@@ -115,7 +119,7 @@ export const useWorkspaceLobbyActions = ({
   activeLobbyReconnectAttemptRef,
   activeLobbyReconnectInFlightRef,
   resetLocalMediaCapture,
-  liveKitSessionRef,
+  voiceSessionRef,
   kickedLobbyIdRef,
   lobbyTransitionRef,
   activeLobbyPasswordRef,
@@ -161,6 +165,8 @@ export const useWorkspaceLobbyActions = ({
     // Switched off from the start. The create route has no such field, so it
     // is applied right after, as the same update the settings dialog sends.
     disabledFeatures?: LobbyFeatureId[],
+    // The same way: the room's own voice engine switch.
+    voiceEngine?: boolean,
   ): Promise<boolean> => {
     const trimmed = name.trim();
     if (trimmed.length < 2) {
@@ -206,22 +212,24 @@ export const useWorkspaceLobbyActions = ({
         });
 
         // The switches chosen in the create dialog: the same PATCH the settings
-        // dialog sends. If it fails the room exists with every feature on, and
-        // the owner is told where to finish.
-        if (disabledFeatures && disabledFeatures.length > 0) {
-          const featureResult = await workspaceService.updateLobby({
+        // dialog sends. If it fails the room exists as every new room starts,
+        // and the owner is told where to finish.
+        if (disabledFeatures?.length || voiceEngine) {
+          const switchResult = await workspaceService.updateLobby({
             lobbyId: createdLobby.id,
             name: createdLobby.name,
             disabledFeatures,
+            // Off is how a new room starts, and only an admin may name it.
+            voiceEngine: voiceEngine || undefined,
           });
-          if (featureResult.ok && featureResult.data?.lobby) {
-            const withFeatures = featureResult.data.lobby;
+          if (switchResult.ok && switchResult.data?.lobby) {
+            const switched = switchResult.data.lobby;
             setKnownLobbies((previous) =>
-              previous.map((lobby) => (lobby.id === withFeatures.id ? withFeatures : lobby)),
+              previous.map((lobby) => (lobby.id === switched.id ? switched : lobby)),
             );
           } else {
             setStatus(
-              `"${trimmed}" odası oluşturuldu ama izinler kaydedilemedi. Oda ayarlarından tekrar dene.`,
+              `"${trimmed}" odası oluşturuldu ama seçtiğin ayarlar kaydedilemedi. Oda ayarlarından tekrar dene.`,
               "warn",
             );
             refreshLobbiesIfUnstreamed();
@@ -248,6 +256,7 @@ export const useWorkspaceLobbyActions = ({
     // default. Same shape as password, for the same reason.
     capacity?: number,
     disabledFeatures?: LobbyFeatureId[],
+    voiceEngine?: boolean,
   ): Promise<boolean> => {
     const trimmedName = nextName.trim();
     if (trimmedName.length < 2) {
@@ -265,6 +274,7 @@ export const useWorkspaceLobbyActions = ({
         password,
         capacity,
         disabledFeatures,
+        voiceEngine,
       });
 
       if (!result.ok) {
@@ -345,13 +355,19 @@ export const useWorkspaceLobbyActions = ({
     // The time to first remote audio is measured from the click, not from
     // room.connect(): the join round trip and the token fetch are part of what
     // the user sits through.
-    const connectRequest = liveKitConnectRequest("user-join");
+    const connectRequest = voiceConnectRequest("user-join");
 
     lobbyTransitionRef.current.joiningLobbyId = lobbyId;
     setJoiningLobbyId(lobbyId);
+    if (activeLobbyId) {
+      noteOwnMove(lobbyTransitionRef.current, activeLobbyId, lobbyId);
+    }
     try {
       const result = await workspaceService.joinLobby({ lobbyId, password });
       if (!result.ok) {
+        if (activeLobbyId) {
+          takeOwnMove(lobbyTransitionRef.current, activeLobbyId, lobbyId);
+        }
         // Password-protected room: surface a prompt instead of a scary error.
         const code = result.error?.code;
         if (code === "LOBBY_PASSWORD_REQUIRED" || code === "LOBBY_PASSWORD_INCORRECT") {
@@ -413,7 +429,7 @@ export const useWorkspaceLobbyActions = ({
    * heard the roster flap, or, inside the member-left hold, nothing at all.
    */
   const followModeratorMove = (lobbyId: string, moved: boolean): void => {
-    const connectRequest = liveKitConnectRequest("moderator-move");
+    const connectRequest = voiceConnectRequest("moderator-move");
     activeLobbyPasswordRef.current = null;
     kickedLobbyIdRef.current = null;
     setActiveLobbyId(lobbyId);
@@ -449,7 +465,9 @@ export const useWorkspaceLobbyActions = ({
         lobbyId: leavingLobbyId,
         reason,
       });
-      if (!result.ok) {
+      // A deleted room is a room left: stopping here would keep its voice card
+      // and the microphone, and report a failure about a room that is gone.
+      if (!result.ok && result.error?.code !== "LOBBY_NOT_FOUND") {
         setStatus(
           `Odadan ayrılınamadı: ${getApiErrorMessage(result.error)}`,
           "error",
@@ -467,7 +485,7 @@ export const useWorkspaceLobbyActions = ({
       // Awaited: ensureCleanRoomTransition awaits this function before joining
       // the next room, and a teardown still in flight when the next connect()
       // starts used to take the new room down with it.
-      await liveKitSessionRef.current?.disconnect();
+      await voiceSessionRef.current?.disconnect();
       // The kick warning already told the user what happened; a second
       // contradicting "ok" toast right after is confusing, not informative.
       refreshLobbiesIfUnstreamed();
