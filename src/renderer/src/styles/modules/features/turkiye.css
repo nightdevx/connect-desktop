@@ -261,6 +261,36 @@
   font-size: 13px;
 }
 
+/* The app's volume slider in the game's paint. */
+.tt-sound-level {
+  --odak-accent: var(--tt-sign);
+  --odak-border-strong: var(--tt-line);
+  --odak-muted: var(--tt-ink-2);
+  --odak-text: var(--tt-sign);
+
+  display: grid;
+  gap: 6px;
+  padding: 2px 2px 6px;
+}
+
+.tt-shell .tt-sound-level label {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+.tt-sound-level b {
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-odak] .tt-sound-level .ct-volume input::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--tt-paper);
+}
+
+:root[data-odak] .tt-sound-level .ct-volume input:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--tt-paper), 0 0 0 6px var(--tt-sign);
+}
+
 .tt-shell-button {
   display: inline-flex;
   align-items: center;
