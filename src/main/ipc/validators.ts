@@ -523,6 +523,10 @@ export const windowAttentionSchema = z.object({
   enabled: z.boolean(),
 });
 
+export const windowShowSchema = z.object({
+  window: z.enum(["app", "game"]),
+});
+
 export const appPreferencesSchema = z.object({
   launchOnStartup: z.boolean().optional(),
   minimizeToTray: z.boolean().optional(),

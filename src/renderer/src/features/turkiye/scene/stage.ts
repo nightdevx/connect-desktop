@@ -82,6 +82,8 @@ export class TurkiyeStage implements TurkiyeScene {
   private readonly ray = new Raycaster();
   private readonly listeners = new AbortController();
   private readonly observer: ResizeObserver;
+  /** The canvas' own: it may lie in another window than this code. */
+  private readonly window: Window & typeof globalThis;
 
   /** What enamel, dice and water mirror: a plain studio. */
   private reflections: WebGLRenderTarget | null = null;
@@ -108,6 +110,7 @@ export class TurkiyeStage implements TurkiyeScene {
   public constructor(private readonly options: TurkiyeSceneOptions, load: LoadFigures | null = loadFigures) {
     const { canvas, quality } = options;
     window.clearTimeout(closing.get(canvas));
+    this.window = canvas.ownerDocument.defaultView ?? window;
     this.pace = new Pace(quality);
     this.renderer = new WebGLRenderer({
       canvas,
@@ -145,7 +148,7 @@ export class TurkiyeStage implements TurkiyeScene {
     });
 
     canvas.style.touchAction = "none";
-    this.observer = new ResizeObserver(() => {
+    this.observer = new this.window.ResizeObserver(() => {
       this.resize();
       this.redraw();
     });
@@ -322,7 +325,7 @@ export class TurkiyeStage implements TurkiyeScene {
     }
     this.director.dispose();
     this.disposed = true;
-    window.cancelAnimationFrame(this.raf);
+    this.window.cancelAnimationFrame(this.raf);
     window.clearTimeout(this.lost);
     this.listeners.abort();
     this.observer.disconnect();
@@ -357,7 +360,8 @@ export class TurkiyeStage implements TurkiyeScene {
     this.renderer.dispose();
     const { canvas } = this.options;
     canvas.style.cursor = "";
-    closing.set(canvas, window.setTimeout(() => this.renderer.forceContextLoss(), 400));
+    // A window that was closed has taken its context along.
+    closing.set(canvas, window.setTimeout(() => this.window.closed || this.renderer.forceContextLoss(), 400));
   }
 
   /** three shares one small lookup texture between all renderers. It remembers
@@ -551,13 +555,13 @@ export class TurkiyeStage implements TurkiyeScene {
       return;
     }
     this.director.skip();
-    window.cancelAnimationFrame(this.raf);
+    this.window.cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.last = 0;
   }
 
   private get sharpness(): number {
-    return this.pace.step === 0 ? Math.min(window.devicePixelRatio, 2) : 1;
+    return this.pace.step === 0 ? Math.min(this.window.devicePixelRatio, 2) : 1;
   }
 
   private applyPace(): void {
@@ -603,7 +607,7 @@ export class TurkiyeStage implements TurkiyeScene {
 
   private wake(): void {
     if (this.raf === 0 && !this.disposed && this.active) {
-      this.raf = window.requestAnimationFrame((now) => this.frame(now));
+      this.raf = this.window.requestAnimationFrame((now) => this.frame(now));
     }
   }
 

@@ -354,6 +354,7 @@ const desktopApi: DesktopApi = {
   closeWindow: async () => ipcRenderer.invoke("desktop:window-close"),
   setWindowAttention: async (payload) =>
     ipcRenderer.invoke("desktop:window-attention", payload),
+  showWindow: async (payload) => ipcRenderer.invoke("desktop:window-show", payload),
   getWindowState: async () => ipcRenderer.invoke("desktop:window-state"),
   onSystemResumed: (listener) => subscribeSystemResumed(listener),
   screenEngineAttach: async () => ipcRenderer.invoke("desktop:screen-engine-attach"),

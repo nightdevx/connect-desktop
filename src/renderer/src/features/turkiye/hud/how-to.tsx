@@ -19,10 +19,11 @@ const LINES = [
 
 /** Takes the keyboard, and gives it back to the button that opened it. */
 const hold = (box: HTMLElement): (() => void) => {
-  const opener = document.activeElement;
+  const page = box.ownerDocument;
+  const opener = page.activeElement as HTMLElement | null;
   box.focus({ preventScroll: true });
   return () => {
-    if (box.contains(document.activeElement) && opener instanceof HTMLElement) opener.focus();
+    if (box.contains(page.activeElement)) opener?.focus();
   };
 };
 

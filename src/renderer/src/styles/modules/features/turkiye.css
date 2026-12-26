@@ -212,6 +212,11 @@
   outline: none;
 }
 
+/* Running on behind the app: laid out as ever, so that coming back is instant. */
+.tt-shell[data-behind] {
+  visibility: hidden;
+}
+
 .tt-shell-canvas {
   position: absolute;
   inset: 0;

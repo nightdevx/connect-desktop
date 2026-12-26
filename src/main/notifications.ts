@@ -5,6 +5,7 @@ import type {
   DesktopNotificationKind,
 } from "../shared/desktop-api-types";
 import { getDesktopAppPreferences } from "./app-preferences";
+import { isGameWindow } from "./game-window";
 
 export const NOTIFICATION_ACTIVATED_CHANNEL =
   "desktop:notification-activated";
@@ -73,7 +74,8 @@ const shouldNotify = (kind: DesktopNotificationKind): boolean => {
   }
 
   const focused = BrowserWindow.getAllWindows().some((window) => {
-    return !window.isDestroyed() && window.isFocused() && window.isVisible();
+    // Whoever plays in the game's own window does not see the chat.
+    return !isGameWindow(window) && !window.isDestroyed() && window.isFocused() && window.isVisible();
   });
 
   return !focused;
@@ -99,7 +101,7 @@ export const showDesktopNotification = (
 
   notification.on("click", () => {
     const window =
-      BrowserWindow.getAllWindows().find((item) => !item.isDestroyed()) ?? null;
+      BrowserWindow.getAllWindows().find((item) => !item.isDestroyed() && !isGameWindow(item)) ?? null;
     if (!window) {
       return;
     }
