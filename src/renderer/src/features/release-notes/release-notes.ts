@@ -40,6 +40,16 @@ export const RELEASE_HIGHLIGHT_LABELS: Record<ReleaseHighlightKind, string> = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.5.4",
+    date: "2026-12-27",
+    highlights: [
+      {
+        kind: "fixed",
+        text: "Türkiye Turu'nda iflas ettikten sonra uçan ejderha artık kanat çırpıyor, donuk kalmıyor.",
+      },
+    ],
+  },
+  {
     version: "0.5.3",
     date: "2026-12-27",
     highlights: [
