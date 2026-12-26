@@ -647,6 +647,132 @@ const main = async () => {
       }
     }
 
+    // --- the view locked to whoever plays: that figure stays in the middle -------
+    {
+      const { CameraRig } = await bundle("src/renderer/src/features/turkiye/scene/camera.ts");
+      const { TILE_TOP, tileRect } = await bundle("src/renderer/src/features/turkiye/scene/layout.ts");
+      const FRAME = 1 / 60;
+      for (const [width, height, right, bottom, bar] of [
+        [720, 480, 236, 176, 60], [1024, 700, 300, 190, 104], [1280, 720, 330, 190, 104], [1920, 1080, 420, 230, 125], [2560, 1392, 470, 260, 146],
+      ]) {
+        const rig = new CameraRig(false);
+        const Vector = rig.camera.position.constructor;
+        rig.resize(width, height);
+        rig.cover(right, bottom, bar);
+        const stand = (tile) => new Vector(tileRect(tile).x, TILE_TOP, tileRect(tile).z);
+        // Where it shows, from the middle of what bar, dock, card and view buttons
+        // leave free, in CSS pixels.
+        const seen = (at) => {
+          const point = at.clone().setY(TILE_TOP + 0.45).project(rig.camera);
+          return {
+            x: ((point.x + 1) / 2) * width - (34 + width - right) / 2,
+            y: ((1 - point.y) / 2) * height - (bar + height - bottom) / 2,
+          };
+        };
+        const free = { x: (width - right - 34) / 2, y: (height - bottom - bar) / 2 };
+        const wait = (at, also, seconds) => {
+          for (let t = 0; t < seconds; t += FRAME) {
+            rig.hold(at, also, FRAME);
+            rig.update(FRAME);
+          }
+        };
+        // Whoever walks along the edge shows a little further out than the very middle.
+        const middle = (at, across, along, what) => {
+          const { x, y } = seen(at);
+          assert.ok(Math.abs(x) < free.x * across && Math.abs(y) < free.y * along, `${what} at ${width}x${height}: ${Math.round(x)}, ${Math.round(y)} from the middle`);
+        };
+        const dice = new Vector(-0.75, 0.03, 2.72);
+        for (let tile = 0; tile < TURKIYE_RULES.tiles.length; tile += 1) {
+          const at = stand(tile);
+          rig.lock(at);
+          wait(at, null, 4);
+          middle(at, 0.2, 0.36, `the player on ${tile}`);
+          rig.follow(dice);
+          wait(at, null, 1.3);
+          middle(at, 1, 1, `the player on ${tile} while the dice roll`);
+          middle(dice, 1, 1, `the dice, thrown from ${tile},`);
+          rig.release();
+        }
+        // Along the lower edge at full pace, around the corner and on.
+        rig.lock(stand(0));
+        wait(stand(0), null, 4);
+        const way = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(stand);
+        for (let along = 0; along < way.length - 1; along += 4.8 * FRAME / 1.2) {
+          const at = way[Math.floor(along)].clone().lerp(way[Math.floor(along) + 1], along % 1);
+          rig.hold(at, null, FRAME);
+          rig.update(FRAME);
+          middle(at, 0.3, 0.4, "the walker");
+        }
+        const last = way.at(-1);
+        wait(last, null, 3);
+        // By hand: turned and closer it stays in the middle, slid aside it comes back.
+        rig.orbit(-120, 60);
+        rig.zoom(-240, 0.6, 0.6);
+        wait(last, null, 3);
+        middle(last, 0.3, 0.4, "the player after a turn of the board");
+        rig.slide({ x: 0, y: 0 }, { x: 0.8, y: 0.3 });
+        assert.ok(Math.abs(seen(last).x) > free.x * 0.3, "the board does not slide while the view is locked");
+        wait(last, null, 3);
+        middle(last, 0.3, 0.4, "the player after the board was let go");
+        rig.rested("overview");
+        assert.equal(rig.locked, false);
+      }
+    }
+
+    // --- a glance at a place or a player: the view from before it comes back
+    {
+      const { CameraRig } = await bundle("src/renderer/src/features/turkiye/scene/camera.ts");
+      const FRAME = 1 / 60;
+      const rig = new CameraRig(false);
+      const { constructor: Vector } = rig.camera.position;
+      const settle = () => {
+        for (let t = 0; t < 4; t += FRAME) rig.update(FRAME);
+        return [...rig.camera.position.toArray(), ...rig.camera.quaternion.toArray()].map((n) => Math.round(n * 1000) / 1000);
+      };
+      const glance = (x, z) => rig.look(new Vector(x, 0, z), 11, 0.88, 0, true);
+      rig.resize(1280, 720);
+      rig.cover(330, 190, 104);
+      const before = {
+        overview: () => rig.rested("overview"),
+        top: () => rig.rested("top"),
+        "one's own pawn": () => rig.look(new Vector(4, 0, 3), 13, 0.92, 0),
+        "a view turned, slid and zoomed by hand": () => {
+          rig.rested("overview");
+          rig.orbit(-90, 40);
+          rig.slide({ x: 0, y: 0 }, { x: 0.3, y: 0.1 });
+          rig.zoom(-240, 0.2, 0.1);
+        },
+      };
+      for (const [name, start] of Object.entries(before)) {
+        start();
+        const was = settle();
+        glance(-5, 3);
+        const there = settle();
+        assert.notDeepEqual(there, was, `no glance from ${name}`);
+        // Somebody else's move does not take the eye off it.
+        rig.follow(new Vector(5, 0, -3));
+        assert.deepEqual(settle(), there, `a move elsewhere pulls the glance from ${name} away`);
+        rig.release();
+        // Another place, a hand on the board and another window size in between.
+        glance(5, -3);
+        rig.zoom(-240, 0, 0);
+        rig.orbit(60, 0);
+        rig.resize(1624, 954);
+        rig.resize(1280, 720);
+        rig.back();
+        assert.deepEqual(settle(), was, `the glance from ${name} does not come back`);
+        rig.back();
+        assert.deepEqual(settle(), was, `${name} is left without a glance`);
+      }
+      // A view that was asked for meanwhile stays.
+      rig.rested("overview");
+      glance(-5, 3);
+      rig.rested("top");
+      const top = settle();
+      rig.back();
+      assert.deepEqual(settle(), top, "a glance takes back the view that was chosen after it");
+    }
+
     // --- the character screen: the whole figure, between the buttons and the faces
     {
       const { CameraRig } = await bundle("src/renderer/src/features/turkiye/scene/camera.ts");
@@ -785,7 +911,7 @@ const main = async () => {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 
-  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, sold squares, line-up, character screen, picture quality, table list, other games)");
+  console.log("check-turkiye passed (rules copy, moves, playback, property, teams, arrivals, squares, landmarks, sold squares, line-up, locked view, glances, character screen, picture quality, table list, other games)");
 };
 
 main().catch((error) => {

@@ -40,6 +40,15 @@ const MIN_DIST = 5;
  *  close to its edges, so that the board is never lost. */
 const REACH = { x: 7, z: 4.8 };
 const SMOOTH = 0.26;
+/** The view that is locked to a player: how much of the board shows on each side
+ *  of the figure, and the least and most by hand; how high it is seen from; and how
+ *  softly the view goes from one player to the next. */
+const HELD = { air: 2.7, least: 1.1, most: 7, el: 0.84, smooth: 0.4 };
+/** Everybody walks along the edge. Looked at a little further in, the picture has
+ *  less empty table in it, and the figure is still where the eye looks for it. */
+const INWARDS = { x: 0.94, z: 0.86 };
+/** The dice or a deck that comes into that picture needs less around it. */
+const BESIDE = 0.95;
 /** CSS pixels the player bar and the usual dock take from the canvas. */
 const BAR = 104;
 const DOCK = 130;
@@ -55,6 +64,16 @@ const EXTENT = [-BASE_W / 2, BASE_W / 2].flatMap((x) => [
   // Whoever stands on the far corners.
   new Vector3(x * 0.88, 0.8, -4.2),
 ]);
+
+/** What has to show around a point of the board. It lies in the plane of the
+ *  picture, not on the table: there nothing is nearer, so the point is its middle. */
+function around({ x, z }: Vector3, air: number, { az, el }: View): Vector3[] {
+  const at = new Vector3(x, TILE_TOP + 0.45, z);
+  const right = new Vector3(Math.cos(az), 0, -Math.sin(az)).multiplyScalar(air);
+  const up = new Vector3(-Math.sin(az) * Math.sin(el), Math.cos(el), -Math.cos(az) * Math.sin(el))
+    .multiplyScalar(air / 2);
+  return [at.clone().add(right), at.clone().sub(right), at.clone().add(up), at.clone().sub(up)];
+}
 
 function place(camera: PerspectiveCamera, view: View): void {
   const { x, y, z, dist, az, el, aside } = view;
@@ -78,6 +97,12 @@ export class CameraRig {
   private current: View = { x: 0, y: 0, z: 0, dist: 36, az: 0, el: OVERVIEW_EL, aside: 0 };
   private rest: View = this.current;
   private detour: View | null = null;
+  /** The figure the view is locked to: where it stood last, and the board beside it. */
+  private held: { at: Vector3; air: number } | null = null;
+  /** What has to be in that picture as well, for as long as it matters. */
+  private beside: Vector3 | null = null;
+  /** The view that a glance at a place or a player comes back to; null without one. */
+  private before: { rest: View; fitted: Fitted | null; slid: boolean } | null = null;
   /** Which fitted view the rest follows when the canvas changes size. */
   private fitted: Fitted | null = "overview";
   /** Slid aside by hand: there it stays until another view is asked for. */
@@ -169,9 +194,10 @@ export class CameraRig {
     return { ...START, dist: Math.max(9.5, LINE_W / room), aside: this.aside };
   }
 
-  /** The closest view at this height with the whole board between bar and dock. */
-  private fit(el: number): View {
-    const view: View = { x: 0, y: 0, z: 0, dist: 36, az: 0, el, aside: 0 };
+  /** The closest view at this height with the whole board, or just these points,
+   *  between bar and dock. */
+  private fit(el: number, az = 0, points = EXTENT): View {
+    const view: View = { x: 0, y: 0, z: 0, dist: 36, az, el, aside: 0 };
     const dock = Math.max(DOCK, this.dock);
     // Small canvases keep at least two fifths of their height for the board.
     const squeeze = Math.min(1, (this.height * 0.6) / (this.bar + dock));
@@ -181,22 +207,26 @@ export class CameraRig {
     const point = new Vector3();
     for (let pass = 0; pass < 14; pass += 1) {
       place(this.probe, view);
-      let low = Infinity;
-      let high = -Infinity;
-      let wide = 0;
-      for (const corner of EXTENT) {
+      let [low, high, left, right] = [Infinity, -Infinity, Infinity, -Infinity];
+      for (const corner of points) {
         point.copy(corner).project(this.probe);
         low = Math.min(low, point.y);
         high = Math.max(high, point.y);
-        wide = Math.max(wide, Math.abs(point.x));
+        left = Math.min(left, point.x);
+        right = Math.max(right, point.x);
       }
-      view.z -= (((high + low) / 2 - (top + bottom) / 2) * view.dist * tan) / Math.sin(el);
-      view.dist *= Math.max((high - low) / (top - bottom), wide / (0.985 * this.free));
+      const away = (((high + low) / 2 - (top + bottom) / 2) * view.dist * tan) / Math.sin(el);
+      const across = ((left + right) / 2) * view.dist * tan * this.probe.aspect;
+      view.x += across * Math.cos(az) - away * Math.sin(az);
+      view.z -= across * Math.sin(az) + away * Math.cos(az);
+      view.dist *= Math.max((high - low) / (top - bottom), (right - left) / 2 / (0.985 * this.free));
     }
     return { ...view, aside: this.aside };
   }
 
   public rested(kind: Fitted): void {
+    this.held = null;
+    this.before = null;
     this.fitted = kind;
     this.slid = false;
     this.rest = this.view(kind);
@@ -204,7 +234,11 @@ export class CameraRig {
     this.settle();
   }
 
-  public look(at: Vector3, dist: number, el: number, az: number): void {
+  /** Close to one point; a glance remembers the view it leaves for `back`. */
+  public look(at: Vector3, dist: number, el: number, az: number, glance = false): void {
+    // One glance after another goes back to what was there before the first.
+    this.before = glance ? (this.before ?? { rest: this.rest, fitted: this.fitted, slid: this.slid }) : null;
+    this.held = null;
     this.fitted = null;
     this.slid = false;
     this.rest = { x: at.x, y: at.y, z: at.z, dist: Math.min(dist, this.far), az, el, aside: this.aside };
@@ -212,10 +246,67 @@ export class CameraRig {
     this.settle();
   }
 
-  /** Leans towards what is happening; `release` goes back to the resting view. */
+  public back(): void {
+    const { before } = this;
+    if (before === null) {
+      return;
+    }
+    const { rest, fitted, slid } = before;
+    this.before = null;
+    this.fitted = fitted;
+    this.slid = slid;
+    // The window may have changed since.
+    this.rest = fitted === null ? { ...rest, aside: this.aside } : this.view(fitted);
+    this.detour = null;
+    this.settle();
+  }
+
+  /** Locks the view to a figure, or takes the lock to another one. From now on
+   *  `hold` says where it is. */
+  public lock(at: Vector3): void {
+    if (this.held === null) {
+      this.before = null;
+      this.fitted = null;
+      this.detour = null;
+      this.beside = null;
+      this.rest = { ...this.rest, az: 0, el: HELD.el };
+    }
+    this.held = { at: at.clone(), air: this.held?.air ?? HELD.air };
+  }
+
+  public get locked(): boolean {
+    return this.held !== null;
+  }
+
+  /** Every frame: where the figure is now, and what else has to be seen. */
+  public hold(at: Vector3, also: Vector3 | null, dt: number): void {
+    const { held, rest } = this;
+    if (held === null) {
+      return;
+    }
+    // Ahead by as much as the camera lags behind: who walks stays in the middle.
+    const lead = at.clone().sub(held.at).multiplyScalar(HELD.smooth / dt).clampLength(0, 2);
+    held.at.copy(at);
+    const other = this.beside ?? also;
+    const middle = new Vector3(at.x * INWARDS.x, at.y, at.z * INWARDS.z);
+    const view = this.fit(rest.el, rest.az, [
+      ...around(middle, held.air, rest),
+      ...(other === null ? [] : around(other, BESIDE, rest)),
+    ]);
+    this.rest = { ...view, x: view.x + lead.x, z: view.z + lead.z };
+    this.settle();
+  }
+
+  /** Leans towards what is happening; `release` goes back to the resting view. A
+   *  locked view keeps its figure and opens until this is in the picture too. */
   public follow(at: Vector3): void {
     const { rest } = this;
-    if (this.still || rest.el > 1.45) {
+    if (this.held !== null) {
+      this.beside = at;
+      return;
+    }
+    // Nor does it take the eye off what is being looked at.
+    if (this.still || rest.el > 1.45 || this.before !== null) {
       return;
     }
     const near = clamp(rest.dist * 0.8, MIN_DIST, rest.dist);
@@ -229,6 +320,7 @@ export class CameraRig {
 
   public release(): void {
     this.detour = null;
+    this.beside = null;
   }
 
   private settle(): void {
@@ -259,11 +351,23 @@ export class CameraRig {
   }
 
   public orbit(dx: number, dy: number): void {
-    const view = this.takeOver();
-    view.az = clamp(view.az - dx * 0.0045, -MAX_AZ, MAX_AZ);
-    // From a lower view it only goes up.
-    view.el = clamp(view.el + dy * 0.0045, Math.min(MIN_EL, view.el), TOP_EL);
-    this.cut();
+    const { az, el } = this.current;
+    const turned = {
+      az: clamp(az - dx * 0.0045, -MAX_AZ, MAX_AZ),
+      // From a lower view it only goes up.
+      el: clamp(el + dy * 0.0045, Math.min(MIN_EL, el), TOP_EL),
+    };
+    if (this.held === null) {
+      this.takeOver();
+      Object.assign(this.rest, turned);
+      this.cut();
+      return;
+    }
+    // Around the figure: the way to it goes on as it was.
+    Object.assign(this.rest, turned);
+    Object.assign(this.current, turned);
+    Object.assign(this.speed, { az: 0, el: 0 });
+    this.draw();
   }
 
   /** The point of the table under a point of the picture. Near the horizon it comes
@@ -285,10 +389,16 @@ export class CameraRig {
     this.cut();
   }
 
-  /** Zooms towards the point of the board under the mouse. */
+  /** Zooms towards the point of the board under the mouse, or, when the view is
+   *  locked, towards the figure. */
   public zoom(delta: number, ndcX: number, ndcY: number): void {
+    const change = Math.exp(clamp(delta, -240, 240) * 0.0013);
+    if (this.held !== null) {
+      this.held.air = clamp(this.held.air * change, HELD.least, HELD.most);
+      return;
+    }
     const from = { ...(this.detour ?? this.rest) };
-    const dist = clamp(from.dist * Math.exp(clamp(delta, -240, 240) * 0.0013), MIN_DIST, this.far);
+    const dist = clamp(from.dist * change, MIN_DIST, this.far);
     const at = this.under(ndcX, ndcY);
     const share = 1 - dist / from.dist;
     // The further out, the closer to the middle: zooming out ends on the board,
@@ -309,7 +419,7 @@ export class CameraRig {
   public update(dt: number): boolean {
     const goal = this.detour ?? this.rest;
     let moving = false;
-    const omega = 2 / SMOOTH;
+    const omega = 2 / (this.held === null ? SMOOTH : HELD.smooth);
     const x = omega * dt;
     const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
     for (const key of KEYS) {

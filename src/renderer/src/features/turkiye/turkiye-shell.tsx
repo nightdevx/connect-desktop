@@ -42,6 +42,9 @@ export interface TurkiyeVoice {
 
 const QUALITY_KEY = "ct.turkiye.quality";
 const ERROR_MS = 6000;
+const WHOLE_BOARD: { look: TurkiyeLook | null; aside: boolean } = { look: "overview", aside: false };
+/** While the view is locked to whoever plays, nothing else moves it. */
+const STAY = (): void => undefined;
 /** Between a panel on the left and the line of figures: a raised arm needs it. */
 const AIR = 24;
 /** Pointer travel, in CSS pixels, with which the scene turns the board. */
@@ -402,38 +405,45 @@ export function TurkiyeShell({
     deckDraw.current = invited !== null && !busy ? () => act(turkiyeMove.draw()) : null;
   }, [invited, busy, act]);
 
-  /** The view that is on; a game begins with the whole board. */
-  const [turned, setTurned] = useState<{ tableId: string; look: TurkiyeLook | null } | null>(null);
-  const look = turned?.tableId === tableId ? turned.look : "overview";
+  /** The view that is on; a game begins with the whole board. `aside`: the camera
+   *  glances at a place or a player and comes back to it. */
+  const [turned, setTurned] = useState<{ tableId: string; look: TurkiyeLook | null; aside: boolean } | null>(null);
+  const { look, aside } = turned?.tableId === tableId ? turned : WHOLE_BOARD;
   const focus = useCallback(
     (target: SceneFocus) => {
-      const kind =
-        target.kind === "overview" || target.kind === "top" || (target.kind === "seat" && target.seat === mySeat)
+      const next =
+        target.kind === "overview" || target.kind === "top" || (target.kind === "seat" && !target.glance)
           ? target.kind
           : null;
-      setTurned({ tableId, look: kind });
+      setTurned((now) => {
+        if (next) return { tableId, look: next, aside: false };
+        const glances = target.kind !== "back";
+        const { look, aside } = now?.tableId === tableId ? now : WHOLE_BOARD;
+        return aside === glances ? now : { tableId, look, aside: glances };
+      });
       onScene((current) => current.focus(target));
     },
-    [tableId, mySeat, onScene],
+    [tableId, onScene],
   );
   // Everybody trades with the whole map before them.
   const trading = board?.phase === "trade";
   const showMap = useEffectEvent(() => {
-    if (look !== "top") focus({ kind: "overview" });
+    if (look !== "follow") focus({ kind: look === "top" ? "top" : "overview" });
   });
   useEffect(() => {
     if (trading) showMap();
   }, [trading]);
   const turnByHand = (): void => {
-    // What is moved while waiting does not count: the game begins with the whole board.
-    if (look && !corner) setTurned({ tableId, look: null });
+    // What is moved while waiting does not count: the game begins with the whole
+    // board. Nor does it during a glance, and the lock is not opened by it.
+    if (look && look !== "follow" && !corner && !aside) setTurned({ tableId, look: null, aside: false });
   };
   const pressedAt = useRef<{ x: number; y: number } | null>(null);
   // "Piyonum" stays with the pawn after a move.
   const myTile = settled ? (board.seats[mySeat]?.pos ?? -1) : -1;
   useEffect(() => {
-    if (look === "seat" && myTile >= 0) onScene((current) => current.focus({ kind: "seat", seat: mySeat }));
-  }, [look, myTile, mySeat, onScene]);
+    if (look === "seat" && !aside && myTile >= 0) onScene((current) => current.focus({ kind: "seat", seat: mySeat }));
+  }, [look, aside, myTile, mySeat, onScene]);
   const viewRef = useRef<HTMLDivElement>(null);
   const closeMenu = useCallback((): void => {
     setMenu(false);
@@ -528,6 +538,13 @@ export function TurkiyeShell({
       : null;
 
   const ended = finished && settled;
+  // The lock goes with whoever plays; a trade and the end need the whole board.
+  const locked = look === "follow" && !corner;
+  const followed = trading || ended ? -1 : (turn ?? table?.turn ?? -1);
+  useEffect(() => {
+    if (!locked) return;
+    onScene((current) => current.focus(followed < 0 ? { kind: "overview" } : { kind: "follow", seat: followed }));
+  }, [scene, locked, followed, onScene]);
   const micOn = voice !== null && voice.micEnabled && !voice.micLocked;
   const micLabel = micOn ? "Mikrofonu kapat" : "Mikrofonu aç";
   const soundLabel = voice?.headphoneEnabled ? "Sesi kapat" : "Sesi aç";
@@ -587,7 +604,7 @@ export function TurkiyeShell({
               {...panel}
               reveal={reveal}
               onRevealDone={revealDone}
-              focus={focus}
+              focus={look === "follow" ? STAY : focus}
               cover={cover}
               highlight={highlight}
               rules={rules}
@@ -617,9 +634,13 @@ export function TurkiyeShell({
 
       {scene && panel && table?.started && !ended ? (
         <ViewButtons
-          look={look}
+          look={aside ? null : look}
           pawn={mySeat >= 0 && !panel.board.seats[mySeat]?.bankrupt}
-          onLook={(next) => focus(next === "seat" ? { kind: "seat", seat: mySeat } : { kind: next })}
+          onLook={(next) => {
+            if (next !== "follow") focus(next === "seat" ? { kind: "seat", seat: mySeat } : { kind: next });
+            else if (look === next) focus({ kind: "overview" });
+            else setTurned({ tableId, look: next, aside: false });
+          }}
         />
       ) : null}
 

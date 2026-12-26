@@ -117,6 +117,7 @@ export class Director {
         const row = this.doubles;
         if (values.length > 0) {
           pawns.setMover(seat);
+          this.showBeside(dice.center);
           if (pawns.animated) {
             // The dice show up when the hand lets go of them.
             this.react(run, seat, "throw");
@@ -127,6 +128,7 @@ export class Director {
             await this.celebrate(run, seat, row);
           } else {
             await this.run(run, 160, wait);
+            this.goHomeSoon();
           }
         }
         return;
@@ -183,7 +185,9 @@ export class Director {
         const deck = TURKIYE_RULES.cards.find((card) => card.id === event.card)?.deck;
         if (deck !== undefined) {
           decks.invite(null);
+          this.showBeside(decks.at(deck));
           await this.run(run, 600, decks.lift(deck, rig.camera));
+          this.goHomeSoon();
         }
         return;
       }
@@ -269,7 +273,19 @@ export class Director {
     }
   }
 
+  /** The view that is locked to a player would miss this. */
+  private showBeside(at: Vector3): void {
+    if (this.world.rig.locked) {
+      this.watch(at);
+    }
+  }
+
   private watchTile(tile: number): void {
+    if (this.world.rig.locked) {
+      // It goes along with the figure anyway.
+      this.goHome();
+      return;
+    }
     const { x, z } = tileRect(((tile % TILE_COUNT) + TILE_COUNT) % TILE_COUNT);
     this.watch(new Vector3(x, 0, z));
   }

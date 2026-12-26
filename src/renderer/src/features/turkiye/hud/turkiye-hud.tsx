@@ -75,6 +75,19 @@ export function TurkiyeHud(props: Props) {
     selectTile(tile);
     if (!trading) focus({ kind: "tile", tile });
   };
+  // The camera stays with what is open and goes back once that is closed.
+  useEffect(() => {
+    if (trading || selectedTile !== null) return;
+    if (openSeat === null || openSeat === mySeat) focus({ kind: "back" });
+    else focus({ kind: "seat", seat: openSeat, glance: true });
+  }, [trading, selectedTile, openSeat, mySeat, focus]);
+  useEffect(() => () => focus({ kind: "back" }), [focus]);
+  /** The game goes on: the eye belongs on the board again. */
+  const goOn = (move: string) => {
+    setOpenSeat(null);
+    selectTile(null);
+    act(move);
+  };
   /** From a hand into the trays: its card opens beside them. */
   const pickTile = (tile: number) => {
     selectTile(tile);
@@ -208,9 +221,9 @@ export function TurkiyeHud(props: Props) {
         {...{ table, board, mySeat }}
         openSeat={openSeat}
         onSeat={(seat) => {
-          // My own places lie on the table already.
+          // My own places lie on the table already: that is "Piyonum".
           if (seat !== mySeat) toggleSeat(seat);
-          if (!trading) focus({ kind: "seat", seat });
+          else if (!trading) focus({ kind: "seat", seat });
         }}
       />
       <div ref={foot} className="tth-foot">
@@ -230,6 +243,7 @@ export function TurkiyeHud(props: Props) {
         ) : (
           <ActionDock
             {...props}
+            act={goOn}
             settled={settled}
             placesOpen={openSeat === mySeat && selectedTile === null}
             onPlaces={() => toggleSeat(mySeat)}

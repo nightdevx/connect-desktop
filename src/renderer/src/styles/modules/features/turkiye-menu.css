@@ -435,6 +435,23 @@
   }
 }
 
+/* All four end above one's own cards. */
+@media (max-height: 560px) {
+  .ttm-views {
+    gap: 4px;
+  }
+
+  .ttm-views button {
+    gap: 0;
+    height: 46px;
+  }
+
+  .ttm-views svg {
+    width: 23px;
+    height: 23px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ttm-home nav button:is(:hover, :active) {
     transform: none !important;

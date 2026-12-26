@@ -18,8 +18,14 @@ export type SceneFocus =
   | { kind: "start" }
   /** The same corner, close to the one figure that is being chosen. */
   | { kind: "pick" }
-  | { kind: "seat"; seat: number }
-  | { kind: "tile"; tile: number };
+  /** A player's figure; `glance` as for a tile. */
+  | { kind: "seat"; seat: number; glance?: boolean }
+  /** Locked to this player: in the middle wherever the figure goes, until the next focus. */
+  | { kind: "follow"; seat: number }
+  /** A glance: only for as long as its card is open. */
+  | { kind: "tile"; tile: number }
+  /** The glance is over: to the view from before it, however that came about. */
+  | { kind: "back" };
 
 export interface TurkiyeSceneOptions {
   canvas: HTMLCanvasElement;
