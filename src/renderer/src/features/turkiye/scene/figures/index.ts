@@ -1,4 +1,4 @@
-// The six animated players: model and clips of each in one GLB, made in Blender.
+// The seven animated players: model and clips of each in one GLB, made in Blender.
 import {
   type AnimationAction,
   AnimationMixer,
@@ -16,6 +16,7 @@ import { TURKIYE_PAWNS } from "@shared/turkiye";
 import emlakci from "@/assets/turkiye/emlakci.glb?url";
 import esnaf from "@/assets/turkiye/esnaf.glb?url";
 import girisimci from "@/assets/turkiye/girisimci.glb?url";
+import kurye from "@/assets/turkiye/kurye.glb?url";
 import mudur from "@/assets/turkiye/mudur.glb?url";
 import muteahhit from "@/assets/turkiye/muteahhit.glb?url";
 import patron from "@/assets/turkiye/patron.glb?url";
@@ -24,7 +25,7 @@ import { clamp, easeInOut } from "../motion";
 import type { Figure, FigureClip, LoadFigures, LoadOwnFigure } from "./types";
 
 const MODELS: Record<(typeof TURKIYE_PAWNS)[number]["id"], string> = {
-  patron, muteahhit, esnaf, girisimci, emlakci, mudur,
+  patron, muteahhit, esnaf, girisimci, emlakci, mudur, kurye,
 };
 
 /** These go on until something else takes over. */
@@ -78,7 +79,7 @@ class Player implements Figure {
       next.clampWhenFinished = true;
       next.setEffectiveWeight(first ? 1 : 0);
       if (first) {
-        // Six people on one tile must not breathe as one.
+        // Those who share a tile must not breathe as one.
         next.time = ((this.seat * 0.37) % 1) * next.getClip().duration;
       }
       this.now = next;
