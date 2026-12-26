@@ -5,6 +5,7 @@ import { isTableOpen, type MinigameTable } from "@shared/minigames";
 import type { SceneQuality } from "../contract";
 import { useGameKeys } from "../game-window";
 import type { TurkiyeSounds } from "../sounds";
+import type { TurkiyeTheme } from "../theme";
 import { HowTo } from "../hud/how-to";
 import { Icon } from "../hud/icons";
 import { Button, useAdoptFocus } from "../hud/parts";
@@ -21,6 +22,11 @@ const QUALITIES: { id: SceneQuality; name: string; text: string }[] = [
   { id: "low", name: "Düşük", text: "Gölgeler kapalı, en akıcı oyun." },
 ];
 
+const THEMES: { id: TurkiyeTheme; name: string; text: string }[] = [
+  { id: "light", name: "Açık", text: "Krem kâğıt, aydınlık paneller." },
+  { id: "dark", name: "Koyu", text: "Lacivert paneller; harita gündüz kalır." },
+];
+
 interface Props {
   tables: MinigameTable[];
   loading: boolean;
@@ -31,6 +37,8 @@ interface Props {
   seat: { myTurn: boolean } | null;
   quality: SceneQuality;
   onQuality: (quality: SceneQuality) => void;
+  theme: TurkiyeTheme;
+  onTheme: (theme: TurkiyeTheme) => void;
   sounds: TurkiyeSounds;
   onReturn: () => void;
   onOpen: () => void;
@@ -40,8 +48,8 @@ interface Props {
 }
 
 export function StartScreen(props: Props) {
-  const { tables, loading, busy, elsewhere, seat, quality, sounds } = props;
-  const { onQuality, onReturn, onOpen, onJoin, onWatch, onExit } = props;
+  const { tables, loading, busy, elsewhere, seat, quality, theme, sounds } = props;
+  const { onQuality, onTheme, onReturn, onOpen, onJoin, onWatch, onExit } = props;
   const [page, setPage] = useState<Page>("home");
   /** The page just left: its button gets the keyboard back. */
   const [from, setFrom] = useState<Page>("home");
@@ -127,6 +135,21 @@ export function StartScreen(props: Props) {
                 className="tth-choice"
                 aria-pressed={quality === id}
                 onClick={() => onQuality(id)}
+              >
+                <b>{name}</b>
+                <span>{text}</span>
+              </button>
+            ))}
+          </div>
+          <h2>Görünüm</h2>
+          <div className="ttm-choices" role="group" aria-label="Görünüm">
+            {THEMES.map(({ id, name, text }) => (
+              <button
+                key={id}
+                type="button"
+                className="tth-choice"
+                aria-pressed={theme === id}
+                onClick={() => onTheme(id)}
               >
                 <b>{name}</b>
                 <span>{text}</span>

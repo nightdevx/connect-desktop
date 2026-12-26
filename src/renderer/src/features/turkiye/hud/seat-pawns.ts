@@ -31,7 +31,7 @@ export function pawnLook(pawn: number): PawnLook {
 const PALE = new Set(["#e08a00", "#4caf2f"]);
 
 /** Black letters on a seat's colour where white ones would not be read. */
-export const inkOn = (color: string): string => (PALE.has(color) ? "var(--tt-ink)" : "#fff");
+export const inkOn = (color: string): string => (PALE.has(color) ? "var(--tt-print)" : "#fff");
 
 /** The pawn of every seat. */
 export const SeatPawns = createContext<{ pawns: readonly number[] }>({

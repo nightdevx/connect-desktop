@@ -21,7 +21,7 @@
   --on: #fff;
   container-type: inline-size;
   overflow: hidden;
-  border: 5px solid #fff;
+  border: 5px solid var(--tt-card);
   border-radius: 18px;
   background: var(--tt-paper);
   box-shadow:
@@ -33,11 +33,11 @@
 .ttk-deed[data-light] {
   --deep: var(--place);
   --thread: color-mix(in srgb, var(--place) 76%, #fff);
-  --on: var(--tt-ink);
+  --on: var(--tt-print);
 }
 
 .ttk-deed:is([data-weave="transport"], [data-weave="utility"]) {
-  background: #e6edf2;
+  background: var(--tt-steel);
 }
 
 @keyframes ttk-deal {
@@ -217,8 +217,8 @@
   bottom: calc(100% + 5px);
   padding: 4px 8px 3px;
   border-radius: 5px;
-  background: #fff;
-  color: var(--tt-bad);
+  background: var(--tt-card);
+  color: var(--tt-bad-ink);
   font-size: 14px;
 }
 
@@ -305,7 +305,7 @@
 .ttk-rent {
   overflow: hidden;
   border-radius: 9px;
-  background: #fff;
+  background: var(--tt-card);
   box-shadow: inset 0 0 0 1px var(--tt-line);
 }
 
@@ -332,7 +332,7 @@
 .ttk-rent dt > i {
   display: flex;
   width: 58px;
-  color: var(--tt-good);
+  color: var(--tt-good-ink);
 }
 
 .ttk-rent[data-kind="transport"] > div {
@@ -342,7 +342,7 @@
 .ttk-rent[data-kind="transport"] dt > i {
   gap: 4px;
   width: 98px;
-  color: #31506b;
+  color: var(--tt-steel-ink);
 }
 
 .ttk-rent [data-off] {
@@ -387,7 +387,7 @@
 .ttk-dice > div {
   padding: 9px 10px;
   border-radius: 9px;
-  background: #fff;
+  background: var(--tt-card);
   box-shadow: inset 0 0 0 1px var(--tt-line);
 }
 
@@ -480,7 +480,7 @@
   justify-content: space-between;
   padding: 9px 13px;
   border-radius: 9px;
-  background: #fff;
+  background: var(--tt-card);
   box-shadow: inset 0 0 0 1px var(--tt-line);
 }
 
@@ -652,7 +652,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 2px solid #fff;
+  border: 2px solid var(--tt-card);
   border-radius: 0.44em;
   background: var(--tt-paper);
   box-shadow:
@@ -689,7 +689,7 @@
 
 .ttk-mini[data-light] .ttk-mini-name {
   background: var(--place);
-  color: var(--tt-ink);
+  color: var(--tt-print);
 }
 
 .ttk-mini .ttk-scene {
@@ -702,7 +702,7 @@
   left: 0.14em;
   padding: 1.5px 3px;
   border-radius: 3px;
-  background: #fff;
+  background: var(--tt-card);
   box-shadow: 0 1px 2px rgb(40 24 10 / 0.4);
 }
 
@@ -726,7 +726,7 @@
 }
 
 .ttk-mini:is([data-kind="transport"], [data-kind="utility"]) .ttk-mini-card {
-  border-color: #cfdbe5;
+  border-color: var(--tt-steel-line);
   background: var(--place);
   color: #fff;
 }
@@ -781,7 +781,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: rgb(255 250 240 / 0.62);
+  background: color-mix(in srgb, var(--tt-paper) 62%, transparent);
 }
 
 .ttk-mini:is(:hover, :focus-visible, [aria-expanded="true"]) {
@@ -937,7 +937,7 @@
   align-items: center;
   overflow: hidden;
   padding: 11px 11px 22px;
-  background: #fff;
+  background: var(--tt-card);
   text-align: center;
   pointer-events: auto;
 }
@@ -1028,19 +1028,19 @@
 }
 
 .ttk-outcome[data-tone="good"] {
-  background: #dff1e4;
+  background: var(--tt-good-wash);
 }
 
 .ttk-outcome[data-tone="good"] > b {
-  color: var(--tt-good);
+  color: var(--tt-good-ink);
 }
 
 .ttk-outcome[data-tone="bad"] {
-  background: #fbe3dd;
+  background: var(--tt-bad-wash);
 }
 
 .ttk-outcome[data-tone="bad"] > b {
-  color: var(--tt-bad);
+  color: var(--tt-bad-ink);
 }
 
 .ttk-outcome[data-tone="go"] {

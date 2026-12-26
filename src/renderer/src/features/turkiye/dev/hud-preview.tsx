@@ -194,7 +194,7 @@ function Preview() {
   const failed = selfCheck();
 
   return (
-    <div className="tt-root" style={{ position: "fixed", inset: 0, overflow: "hidden" }}>
+    <div className="tt-root" data-tt-theme={query.get("theme") ?? undefined} style={{ position: "fixed", inset: 0, overflow: "hidden" }}>
       <div
         style={{
           position: "absolute",

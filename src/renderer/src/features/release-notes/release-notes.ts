@@ -40,6 +40,20 @@ export const RELEASE_HIGHLIGHT_LABELS: Record<ReleaseHighlightKind, string> = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.5.5",
+    date: "2026-12-27",
+    highlights: [
+      {
+        kind: "new",
+        text: "Türkiye Turu'na koyu görünüm geldi: Ayarlar'dan ya da oyun içindeki Menü'den Açık veya Koyu seçilir, harita gündüz kalır.",
+      },
+      {
+        kind: "fixed",
+        text: "Oyun ayrı pencereye alındığında F ile ejderhayı uçurmak artık çalışıyor.",
+      },
+    ],
+  },
+  {
     version: "0.5.4",
     date: "2026-12-27",
     highlights: [
