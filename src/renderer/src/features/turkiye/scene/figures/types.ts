@@ -25,5 +25,5 @@ export interface OwnFigure extends Figure {
 
 export type LoadOwnFigure = () => Promise<OwnFigure | null>;
 
-/** All six, in the order of TURKIYE_PAWNS. */
+/** All of them, in the order of TURKIYE_PAWNS. */
 export type LoadFigures = () => Promise<Figure[]>;

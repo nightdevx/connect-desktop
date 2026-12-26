@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import emlakci from "@/assets/turkiye/emlakci.webp";
 import esnaf from "@/assets/turkiye/esnaf.webp";
 import girisimci from "@/assets/turkiye/girisimci.webp";
+import kurye from "@/assets/turkiye/kurye.webp";
 import mudur from "@/assets/turkiye/mudur.webp";
 import muteahhit from "@/assets/turkiye/muteahhit.webp";
 import patron from "@/assets/turkiye/patron.webp";
@@ -12,7 +13,7 @@ import { TURKIYE_PAWNS } from "@shared/turkiye";
 
 /** Head and shoulders of the figures on the board, on a transparent ground. */
 const PORTRAITS: Record<(typeof TURKIYE_PAWNS)[number]["id"], string> = {
-  patron, muteahhit, esnaf, girisimci, emlakci, mudur,
+  patron, muteahhit, esnaf, girisimci, emlakci, mudur, kurye,
 };
 
 /** The viewer's own figure among the choices: it comes after the others. */
@@ -31,7 +32,10 @@ export function pawnLook(pawn: number, own = false): PawnLook {
 }
 
 /** Black letters on a seat's colour where white ones would not be read. */
-export const inkOn = (color: string): string => (color === "#e08a00" ? "var(--tt-ink)" : "#fff");
+/** The seat colours white letters fail on: the orange and the light green. */
+const PALE = new Set(["#e08a00", "#4caf2f"]);
+
+export const inkOn = (color: string): string => (PALE.has(color) ? "var(--tt-ink)" : "#fff");
 
 /** The pawn of every seat, and the seat of a viewer who plays with their own
  *  figure (-1: none). */
