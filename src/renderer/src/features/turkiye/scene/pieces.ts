@@ -44,8 +44,6 @@ interface PawnView {
   stuck: boolean;
 }
 
-/** Board units per unit of a figure. */
-const FIGURE_SCALE = 0.98;
 /** Short legs cannot keep up with the pace along the board: the clip runs this
     much faster than drawn, more would be a blur, and the base slides the rest. */
 const WALK_RATE = 2.3;
@@ -119,7 +117,6 @@ export class PawnsView {
   public adopt(figures: Figure[]): void {
     this.figures = figures;
     for (const { object } of figures) {
-      object.scale.setScalar(FIGURE_SCALE);
       object.traverse(shadowed);
     }
     this.dress();
@@ -127,7 +124,7 @@ export class PawnsView {
   }
 
   private dress(): void {
-    this.pawns.forEach((view, seat) => {
+    this.pawns.forEach((view) => {
       const { body, pawn } = view;
       if (pawn < 0) {
         body.clear();

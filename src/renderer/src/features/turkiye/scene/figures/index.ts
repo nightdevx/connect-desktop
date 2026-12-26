@@ -1,4 +1,4 @@
-// The eight animated players: model and clips of each in one GLB, made in Blender.
+﻿// The eight animated players: model and clips of each in one GLB, made in Blender.
 import {
   type AnimationAction,
   AnimationMixer,
@@ -27,6 +27,17 @@ const MODELS: Record<(typeof TURKIYE_PAWNS)[number]["id"], string> = {
   patron, muteahhit, esnaf, girisimci, emlakci, mudur, kurye, ejderha,
 };
 
+/** Board units per unit of a model drawn about a person's size. */
+const FIGURE_SCALE = 0.98;
+/** How far the people come down so that all eight stand at a like size. */
+const PERSON = 0.86;
+/** How much bigger than drawn each figure stands. The dragon is a low, long
+ *  creature on all fours, so it grows to stand beside the people. */
+const SIZES: Record<(typeof TURKIYE_PAWNS)[number]["id"], number> = {
+  patron: PERSON, muteahhit: PERSON, esnaf: PERSON, girisimci: PERSON,
+  emlakci: PERSON, mudur: PERSON, kurye: PERSON, ejderha: 2,
+};
+
 /** These go on until something else takes over. */
 const LOOPS: ReadonlySet<FigureClip> = new Set<FigureClip>(["idle", "walk", "stuck", "fly", "win"]);
 
@@ -48,16 +59,32 @@ class Player implements Figure {
   private fade = 1;
   /** Settles the promise of the clip that plays. */
   private settle: (() => void) | null = null;
+  /** The bone of a stand that is part of its model (the dragon's), and how
+   *  much it is turned back so that the stand keeps the people's size. */
+  private stand: Object3D | null = null;
+  private readonly standSize: number;
 
   public constructor(private readonly model: GLTF, private readonly seat: number) {
+    const { id } = TURKIYE_PAWNS[seat]!;
     this.object = model.scene;
+    this.object.scale.setScalar(FIGURE_SCALE * SIZES[id]);
+    this.standSize = PERSON / SIZES[id];
     this.mixer = new AnimationMixer(this.object);
     this.object.traverse((part) => {
       if (part instanceof SkinnedMesh) {
         // Measuring it would go through every point; it only has to hold every clip.
         part.boundingSphere = new Sphere(new Vector3(0, 0.55, 0), 1.2);
       }
+      if (part instanceof SkinnedMesh && part.material.name === "taban") {
+        this.stand = part.skeleton.bones.find((bone) => bone.name === "base") ?? null;
+      }
     });
+    this.keepStand();
+  }
+
+  /** After the clip has posed the bones: the stand stays with the people. */
+  private keepStand(): void {
+    this.stand?.scale.setScalar(this.standSize);
   }
 
   public play(clip: FigureClip, options?: { loop?: boolean }): Promise<void> {
@@ -106,6 +133,7 @@ class Player implements Figure {
       }
     }
     this.mixer.update(seconds);
+    this.keepStand();
     if (now.loop === LoopOnce && now.time >= now.getClip().duration) {
       this.end();
     }
@@ -120,6 +148,7 @@ class Player implements Figure {
     action.setEffectiveWeight(1);
     action.time = STILL[clip] * action.getClip().duration;
     this.mixer.update(0);
+    this.keepStand();
     this.now = action;
   }
 
