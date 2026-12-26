@@ -15,6 +15,8 @@
 //   - entering waits for a starting engine, 2 s at most; quitting closes it;
 //   - no ticket in a log or an answer; page commands are checked strictly;
 //   - off, nothing is announced, nothing waits, and media-session is LiveKit;
+//   - an installed app starts the engine it came with, and nobody has to say so:
+//     which rooms use it is the server's choice;
 //   - the protocol types match voice-engine-ipc.schema.json.
 //
 //   node scripts/check-voice-engine.cjs   (after build:main)
@@ -42,9 +44,9 @@ Module._load = function (request, ...rest) {
 };
 
 const dist = path.join(__dirname, "..", "dist/main");
-const { JOIN_WAIT_MS, setVoiceEngine, waitForVoiceEngine } = require(path.join(dist, "ses-engine/voice-engine.js"));
+const { JOIN_WAIT_MS, VoiceEngine, setVoiceEngine, waitForVoiceEngine } = require(path.join(dist, "ses-engine/voice-engine.js"));
 const { VoiceControl } = require(path.join(dist, "ses-engine/voice-control.js"));
-const { BaseClient, DesktopApiError, getClientFeatures } = require(path.join(dist, "clients/base-client.js"));
+const { BaseClient, CLIENT_FEATURES, DesktopApiError, getClientFeatures } = require(path.join(dist, "clients/base-client.js"));
 const { MediaClient } = require(path.join(dist, "clients/media-client.js"));
 const { registerVoiceEngineHandlers } = require(path.join(dist, "ipc/handlers/voice-engine-handlers.js"));
 const { requestMediaSession } = require(path.join(dist, "ses-engine/request-session.js"));
@@ -235,7 +237,7 @@ const cases = {
     const features = [];
     t.engine.onRoomLost(() => features.push(getClientFeatures()));
     t.engine.start();
-    assert.equal(getClientFeatures(), "guilds,staff-view,ses-1");
+    assert.equal(getClientFeatures(), `${CLIENT_FEATURES},ses-1`);
     await t.control.join(room("r1"));
     await waitFor(() => features.length === 1, "giving up");
     const own = t.events.filter((event) => event.type === "available" || event.type === "roomLost");
@@ -244,7 +246,7 @@ const cases = {
       { type: "available", available: false },
       { type: "roomLost", room: room("r1"), reason: "engine" },
     ]);
-    assert.deepEqual(features, ["guilds,staff-view"]);
+    assert.deepEqual(features, [CLIENT_FEATURES]);
     assert.equal(t.starts().length, 3);
     t.engine.start();
     await assert.rejects(t.control.join(room("r1")), { code: "VOICE_ENGINE_UNAVAILABLE" });
@@ -470,7 +472,7 @@ const cases = {
 
     // which system
     assert.deepEqual(await ask("media-session", { room: room("r1") }), { ok: true, data: { provider: "ses", canSpeak: true } });
-    assert.deepEqual(requests[0], { path: "/media/session", features: "guilds,staff-view,ses-1", body: { room: room("r1") } });
+    assert.deepEqual(requests[0], { path: "/media/session", features: `${CLIENT_FEATURES},ses-1`, body: { room: room("r1") } });
     const kept = t.tickets;
     assert.equal((await ask("voice-engine-join", room("r1"))).ok, true);
     await waitFor(() => t.entered("r1"), "the room");
@@ -482,7 +484,7 @@ const cases = {
     };
     const viaLiveKit = { ok: true, data: { provider: "livekit", livekit } };
     assert.deepEqual(await ask("media-session", { room: room("r1"), withoutVoiceEngine: true }), viaLiveKit);
-    assert.equal(requests.at(-1).features, "guilds,staff-view", "ses-1 was said without the voice engine");
+    assert.equal(requests.at(-1).features, CLIENT_FEATURES, "ses-1 was said without the voice engine");
     for (const [url, packaged, fine] of [
       ["ws://127.0.0.1:1/v1", false, true],
       ["ws://127.0.0.1:1/v1", true, false],
@@ -567,7 +569,7 @@ const cases = {
     await media.initiateCall("token", "u2");
     await media.acceptCall("token", "c1", "u1");
     assert.deepEqual(requests.slice(-2), ["initiate", "accept"].map((name) => (
-      { path: `/media/livekit/call/${name}`, features: "guilds,staff-view,ses-1" }
+      { path: `/media/livekit/call/${name}`, features: `${CLIENT_FEATURES},ses-1` }
     )));
 
     const said = JSON.stringify([answers, first.got, second.got, t.events]);
@@ -588,7 +590,7 @@ const cases = {
       ["/media/livekit/token", { room: "r1" }],
       ["/media/livekit/token", { room: "call_c1" }],
     ]);
-    assert.ok(requests.every(({ features }) => features === "guilds,staff-view"));
+    assert.ok(requests.every(({ features }) => features === CLIENT_FEATURES));
     const off = (await ask("voice-engine-attach")).data;
     assert.deepEqual([off.available, off.room], [false, null]);
     assert.equal((await ask("voice-engine-join", room("r1"))).error.code, "VOICE_ENGINE_UNAVAILABLE");
@@ -598,13 +600,40 @@ const cases = {
   "off, it changes nothing": async () => {
     const t = make("off");
     setVoiceEngine(null);
-    assert.equal(getClientFeatures(), "guilds,staff-view");
+    assert.equal(getClientFeatures(), CLIENT_FEATURES);
     await waitForVoiceEngine();
     setVoiceEngine(t.engine); // made but never started
-    assert.equal(getClientFeatures(), "guilds,staff-view");
+    assert.equal(getClientFeatures(), CLIENT_FEATURES);
     await waitForVoiceEngine();
     setVoiceEngine(null);
     assert.equal(t.starts().length, 0);
+  },
+
+  "an installed app starts the engine it came with": async () => {
+    const { getVoiceControl, startVoiceEngine } = require(path.join(dist, "ses-engine/instance.js"));
+    const platform = Object.getOwnPropertyDescriptor(process, "platform");
+    const start = VoiceEngine.prototype.start;
+    let started = 0;
+    VoiceEngine.prototype.start = () => {
+      started += 1;
+    };
+    Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+    process.resourcesPath = tmp;
+    electron.app.isPackaged = true;
+    try {
+      startVoiceEngine(() => {});
+      assert.equal(getVoiceControl(), null, "a build without an engine has nothing to start");
+      fs.mkdirSync(path.join(tmp, "ses"));
+      fs.writeFileSync(path.join(tmp, "ses", "ses-engine.exe"), "");
+      startVoiceEngine(() => {});
+      assert.ok(getVoiceControl(), "the engine is there and was left off");
+      assert.equal(started, 1);
+    } finally {
+      VoiceEngine.prototype.start = start;
+      Object.defineProperty(process, "platform", platform);
+      electron.app.isPackaged = false;
+      setVoiceEngine(null);
+    }
   },
 
   "the protocol types match the engine's schema": async () => {

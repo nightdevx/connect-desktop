@@ -7,9 +7,10 @@ import { requestMediaSession } from "./request-session";
 import { VoiceControl } from "./voice-control";
 import { setVoiceEngine } from "./voice-engine";
 
-// The app's one voice engine. Off unless the switch is on and the engine's exe
-// is installed: until then nothing starts, nothing is announced and entering a
-// room waits for nothing.
+// The app's one voice engine: it starts with the window and idles until a room
+// needs it. Which rooms do is the server's choice. Only a Windows build with the
+// engine's exe in it has one: elsewhere nothing starts, nothing is announced and
+// entering a room waits for nothing.
 
 let control: VoiceControl | null = null;
 let closing = false;
@@ -48,7 +49,7 @@ export const startVoiceEngine = (onAvailabilityChange: () => void): void => {
   if (control || closing) {
     return;
   }
-  if (process.platform !== "win32" || process.env.CT_VOICE_ENGINE !== "1" || !existsSync(enginePath())) {
+  if (process.platform !== "win32" || !existsSync(enginePath())) {
     return;
   }
   control = new VoiceControl({
