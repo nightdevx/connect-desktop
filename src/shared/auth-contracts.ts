@@ -209,6 +209,9 @@ export interface LobbyDescriptor {
   // that grows with every change of it. Absent: LiveKit, as it always was.
   voiceProvider?: string;
   voiceEpoch?: number;
+  // The admin's switch for this one room: its voice goes through the own voice
+  // server whatever the general setting says.
+  voiceEngine?: boolean;
 }
 
 // Server-reported lobby membership. Deliberately has no `speaking` flag: the

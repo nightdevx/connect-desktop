@@ -222,6 +222,7 @@ export interface LobbyRealtimeSnapshot {
   // that grows with every change of it. Absent: LiveKit, as it always was.
   voiceProvider?: string;
   voiceEpoch?: number;
+  voiceEngine?: boolean;
 }
 
 // Inline file upload carried in the same payload as the message. mimeType is a
@@ -747,6 +748,8 @@ export interface DesktopApi {
     // undefined keeps the room's ceiling, 0 returns it to the server default.
     capacity?: number;
     disabledFeatures?: LobbyFeatureId[];
+    // The server takes it from an admin only, and refuses the update otherwise.
+    voiceEngine?: boolean;
   }) => Promise<DesktopResult<{ lobby: LobbyDescriptor }>>;
   deleteLobby: (payload: {
     lobbyId: string;

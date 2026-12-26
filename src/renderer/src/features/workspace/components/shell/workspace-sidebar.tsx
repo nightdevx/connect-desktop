@@ -33,6 +33,7 @@ import {
   FieldError,
   RoomFeatureGrid,
   RoomTabBar,
+  RoomVoiceEngineSection,
   Section,
   passwordProblem,
   type RoomTab,
@@ -98,6 +99,7 @@ interface WorkspaceSidebarProps {
       isTextOnly?: boolean,
       capacity?: number,
       disabledFeatures?: LobbyFeatureId[],
+      voiceEngine?: boolean,
     ) => Promise<boolean>;
     onUpdateLobby: (
       lobbyId: string,
@@ -107,6 +109,7 @@ interface WorkspaceSidebarProps {
       password?: string | null,
       capacity?: number,
       disabledFeatures?: LobbyFeatureId[],
+      voiceEngine?: boolean,
     ) => Promise<boolean>;
     onDeleteLobby: (lobbyId: string) => Promise<boolean>;
     isCreatingLobby: boolean;
@@ -169,6 +172,7 @@ export function WorkspaceSidebar({
   const [newLobbyCapacity, setNewLobbyCapacity] = useState<number | null>(null);
   // The room's feature switches (İzinler), off ones listed. Empty = all on.
   const [newDisabledFeatures, setNewDisabledFeatures] = useState<LobbyFeatureId[]>([]);
+  const [newVoiceEngine, setNewVoiceEngine] = useState(false);
   const [createTab, setCreateTab] = useState<RoomTab>("general");
   // allUsers is friends + self now, so the select alone can never reach a
   // stranger. These are the ones pulled in by exact username while this modal
@@ -202,6 +206,7 @@ export function WorkspaceSidebar({
     setIsTextOnly(false);
     setNewLobbyCapacity(null);
     setNewDisabledFeatures([]);
+    setNewVoiceEngine(false);
     setCreateTab("general");
     setLookedUpUsers([]);
     setLookupUsername("");
@@ -311,6 +316,7 @@ export function WorkspaceSidebar({
       // A text room has no roster to limit, so its ceiling is never sent.
       isTextOnly ? undefined : (newLobbyCapacity ?? undefined),
       newDisabledFeatures,
+      newVoiceEngine && !isTextOnly,
     );
     if (!created) {
       return;
@@ -323,6 +329,7 @@ export function WorkspaceSidebar({
     setIsTextOnly(false);
     setNewLobbyCapacity(null);
     setNewDisabledFeatures([]);
+    setNewVoiceEngine(false);
     setCreateTab("general");
     setLookedUpUsers([]);
     setLookupUsername("");
@@ -565,6 +572,9 @@ export function WorkspaceSidebar({
               </label>
             </Section>
           )}
+          {!isTextOnly && isAdminRole(lobbiesProps.accountRole) && (
+            <RoomVoiceEngineSection checked={newVoiceEngine} onChange={setNewVoiceEngine} />
+          )}
           </div>
         )}
 
@@ -803,6 +813,7 @@ export function WorkspaceSidebar({
             deletingLobbyId={lobbiesProps.deletingLobbyId}
             currentUserId={lobbiesProps.currentUserId}
             currentUserRole={lobbiesProps.currentUserRole}
+            accountRole={lobbiesProps.accountRole}
             allUsers={lobbiesProps.allUsers}
             // Same controller the Arkadaşlar section runs on, so a request sent
             // from a roster row and one sent from the friends home cannot

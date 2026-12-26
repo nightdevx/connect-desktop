@@ -602,6 +602,7 @@ export function useWorkspaceLobbies({
             // Dropped, a room on the own voice server would read as LiveKit's.
             voiceProvider: snapshot.voiceProvider,
             voiceEpoch: snapshot.voiceEpoch,
+            voiceEngine: snapshot.voiceEngine,
           };
         });
 

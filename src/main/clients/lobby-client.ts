@@ -58,10 +58,11 @@ export class LobbyClient {
     password?: string | null,
     capacity?: number,
     disabledFeatures?: string[],
+    voiceEngine?: boolean,
   ): Promise<{ lobby: LobbyDescriptor }> {
     const encodedLobbyID = encodeURIComponent(lobbyId);
     // password: undefined -> omit (keep current); string ("" clears) -> send.
-    const body: Record<string, unknown> = { name, isLocked, allowedUsers };
+    const body: Record<string, unknown> = { name, isLocked, allowedUsers, voiceEngine };
     if (password !== undefined) {
       body.password = password;
     }

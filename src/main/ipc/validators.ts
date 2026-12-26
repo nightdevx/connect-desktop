@@ -198,6 +198,8 @@ export const updateLobbySchema = z.object({
   // The WHOLE list of features this room has switched off. undefined leaves it
   // alone; [] turns everything back on.
   disabledFeatures: z.array(z.enum(LOBBY_FEATURE_IDS as [LobbyFeatureId, ...LobbyFeatureId[]])).optional(),
+  // undefined leaves it alone. Admins only: the server refuses it otherwise.
+  voiceEngine: z.boolean().optional(),
 });
 
 export const deleteLobbySchema = z.object({

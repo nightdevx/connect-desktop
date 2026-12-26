@@ -39,7 +39,7 @@ import {
 import type { VoiceParticipantAudio } from "@/features/voice";
 import type { FriendsController } from "../../hooks/user/use-friends";
 import { getApiErrorMessage } from "../../workspace-utils";
-import { canManageLobby } from "@/features/auth";
+import { canManageLobby, isAdminRole } from "@/features/auth";
 import { useUiStore } from "@/store/ui-store";
 import { useMusicRoom } from "@/features/music";
 import { MUSIC_BOT_NAME, isMusicBotIdentity } from "@shared/music";
@@ -88,12 +88,15 @@ interface LobbiesSidebarPanelProps {
     password?: string | null,
     capacity?: number,
     disabledFeatures?: LobbyFeatureId[],
+    voiceEngine?: boolean,
   ) => Promise<boolean>;
   onDeleteLobby: (lobbyId: string) => Promise<boolean>;
   renamingLobbyId: string | null;
   deletingLobbyId: string | null;
   currentUserId: string;
   currentUserRole: string;
+  /** The account's own role, not the one in this server. */
+  accountRole: string;
   allUsers: Array<{ id: string; username: string; displayName: string }>;
   // A roster row is the one place a stranger's name appears with nothing behind
   // it; the profile card is what turns it into a person you can add.
@@ -128,6 +131,7 @@ export function LobbiesSidebarPanel({
   deletingLobbyId,
   currentUserId,
   currentUserRole,
+  accountRole,
   allUsers,
   friends,
   onOpenConversation,
@@ -1076,6 +1080,7 @@ export function LobbiesSidebarPanel({
             : undefined
         }
         currentUserId={currentUserId}
+        isAdmin={isAdminRole(accountRole)}
         allUsers={allUsers}
       />
 

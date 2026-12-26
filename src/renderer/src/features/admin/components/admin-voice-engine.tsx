@@ -110,7 +110,10 @@ export default function AdminVoiceEngine({
         <div className="ct-settings-row">
           <div className="ct-settings-row-text">
             <strong>Odalarda kullan</strong>
-            <span>Kapatılınca bütün odalar birkaç saniyede LiveKit'e döner, konuşma sürer.</span>
+            <span>
+              Kapatılınca odalar birkaç saniyede LiveKit'e döner, konuşma sürer. Kendi ayarında motoru
+              açık olan odalar motorda kalır.
+            </span>
           </div>
           <Switch
             aria-label="Ses motorunu odalarda kullan"

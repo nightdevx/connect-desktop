@@ -197,6 +197,7 @@ export default function AdminLobbies({ currentUserId }: { currentUserId: string 
     password?: string | null,
     capacity?: number,
     disabledFeatures?: LobbyFeatureId[],
+    voiceEngine?: boolean,
   ): Promise<boolean> => {
     setIsSavingRoom(true);
     try {
@@ -208,6 +209,7 @@ export default function AdminLobbies({ currentUserId }: { currentUserId: string 
         password,
         capacity,
         disabledFeatures,
+        voiceEngine,
       });
       if (!res.ok) {
         toast.error(toErrorMessage(res.error, "Oda güncellenemedi"));
@@ -869,6 +871,7 @@ export default function AdminLobbies({ currentUserId }: { currentUserId: string 
             : undefined
         }
         currentUserId={currentUserId}
+        isAdmin
         allUsers={allUsers.map((user) => ({
           id: user.id,
           username: user.username,

@@ -18,6 +18,7 @@ type UpdateLobby = (
   password?: string | null,
   capacity?: number,
   disabledFeatures?: LobbyFeatureId[],
+  voiceEngine?: boolean,
 ) => Promise<boolean>;
 
 interface RoomSettingsDialogProps {
@@ -29,6 +30,8 @@ interface RoomSettingsDialogProps {
   /** Absent for the main room, which cannot be deleted. */
   onDelete?: () => void;
   currentUserId: string;
+  /** An admin of the platform: the room's voice engine switch shows. */
+  isAdmin: boolean;
   allUsers: Array<{ id: string; username: string; displayName: string }>;
 }
 
@@ -161,9 +164,45 @@ export function RoomFeatureGrid({
   );
 }
 
+/** The admin's switch that puts this one room on the own voice server. */
+export function RoomVoiceEngineSection({
+  checked,
+  onChange,
+  occupied = false,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  /** Somebody is in: the room changes servers once they have left. */
+  occupied?: boolean;
+}): JSX.Element {
+  return (
+    <Section title="Ses">
+      <div className="ct-room-row">
+        <span className="ct-room-row-icon" aria-hidden="true">
+          <MenuIcon name="waveform" />
+        </span>
+        <span className="ct-room-row-text">
+          <strong id="ct-room-voice-engine-label">Ses motoru</strong>
+          <span>
+            Açıkken odanın sesi LiveKit yerine kendi ses sunucumuzdan gider. Eski sürümden,
+            telefondan ya da Mac'ten biri girerse oda LiveKit'e geçer.
+            {occupied && " İçeride biri olduğu için oda boşalınca başlar."}
+          </span>
+        </span>
+        <Switch
+          size="small"
+          checked={checked}
+          onChange={onChange}
+          aria-labelledby="ct-room-voice-engine-label"
+        />
+      </div>
+    </Section>
+  );
+}
+
 /**
  * Oda ayarları, for whoever manages the room: three tabs, Genel (name, type,
- * ceiling, and the delete at its foot), Erişim (lock, allow-list, password)
+ * ceiling, an admin's voice engine switch, and the delete at its foot), Erişim (lock, allow-list, password)
  * and İzinler (the room's feature switches). Kaydet wakes only when
  * something changed and every field is valid; a field's problem is said under
  * it. Saving turns the dialog into what was saved, in place. Enter in a text
@@ -181,6 +220,7 @@ export function RoomSettingsDialog({
   isSaving,
   onDelete,
   currentUserId,
+  isAdmin,
   allUsers,
 }: RoomSettingsDialogProps): JSX.Element {
   const [name, setName] = useState("");
@@ -192,6 +232,7 @@ export function RoomSettingsDialog({
   // chose a limit does.
   const [capacity, setCapacity] = useState<number | null>(null);
   const [disabledFeatures, setDisabledFeatures] = useState<LobbyFeatureId[]>([]);
+  const [voiceEngine, setVoiceEngine] = useState(false);
   // allUsers is friends + self, so the select alone can never reach a
   // stranger. These are the ones pulled in by exact username this session —
   // kept only so their tag renders a name instead of a bare id.
@@ -221,6 +262,7 @@ export function RoomSettingsDialog({
     // actually enforced rather than on an empty box.
     setCapacity(lobby.capacity ?? null);
     setDisabledFeatures((lobby.disabledFeatures ?? []) as LobbyFeatureId[]);
+    setVoiceEngine(Boolean(lobby.voiceEngine));
     setLookedUpUsers([]);
     setLookupUsername("");
     setLookupError(null);
@@ -235,6 +277,7 @@ export function RoomSettingsDialog({
   const storedCards = useUserCards(storedAllowedIds);
 
   const isTextOnly = Boolean(lobby?.isTextOnly);
+  const engineChanged = voiceEngine !== Boolean(lobby?.voiceEngine);
   const trimmedName = name.trim();
   const nameError = trimmedName.length < 2 ? "Oda adı en az 2 karakter olmalı." : null;
   const passwordError = removePassword ? null : passwordProblem(password);
@@ -262,8 +305,9 @@ export function RoomSettingsDialog({
       const isOff = disabledFeatures.includes(feature.id);
       if (wasOff !== isOff) list.push(`${feature.label}: ${isOff ? "kapalı" : "açık"}`);
     }
+    if (engineChanged) list.push(`Ses motoru: ${voiceEngine ? "açık" : "kapalı"}`);
     return list;
-  }, [allowedUsers, capacity, disabledFeatures, isLocked, isTextOnly, lobby, password, removePassword, trimmedName]);
+  }, [allowedUsers, capacity, disabledFeatures, engineChanged, isLocked, isTextOnly, lobby, password, removePassword, trimmedName, voiceEngine]);
 
   // A problem in a tab that is not showing would leave Kaydet shut with no
   // visible reason, so the tab itself carries a dot.
@@ -335,6 +379,8 @@ export function RoomSettingsDialog({
       // whatever the room has, and clearing it means "go back to the default".
       isTextOnly ? undefined : (capacity ?? 0),
       disabledFeatures,
+      // The server refuses it from anybody but an admin, and the save with it.
+      engineChanged ? voiceEngine : undefined,
     );
     if (updated) {
       setSaved(summary);
@@ -521,6 +567,13 @@ export function RoomSettingsDialog({
                   </small>
                 </label>
               </Section>
+            )}
+            {isAdmin && !isTextOnly && (
+              <RoomVoiceEngineSection
+                checked={voiceEngine}
+                onChange={setVoiceEngine}
+                occupied={engineChanged && voiceEngine && lobby.memberCount > 0}
+              />
             )}
             <Section title="Tehlikeli bölge" danger>
               <div className="ct-room-row">

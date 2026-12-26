@@ -102,6 +102,7 @@ export function registerLobbyHandlers(): void {
           // Validated by the schema and expected by the client, but never
           // passed on: the room's feature switches did not reach the server.
           parsed.disabledFeatures,
+          parsed.voiceEngine,
         );
       });
       return ok(result);
