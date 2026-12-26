@@ -137,6 +137,10 @@ type SinkableAudioContext = AudioContext & {
 // arrivals in it.
 const COALESCE_WINDOW_MS = 220;
 
+// A game sound that could not start within this long after its picture is left
+// out: a device that wakes up late would otherwise play the backlog at once.
+const GAME_SOUND_LATE_MS = 250;
+
 class SoundEffectManager {
   private audioContext: AudioContext | null = null;
   /** Last wall-clock time each cue key was played, for coalescing bursts. */
@@ -145,6 +149,10 @@ class SoundEffectManager {
   private isWarm = false;
   // Decoded uploads, by emote id. An emote is pressed repeatedly by design.
   private readonly sampleCache = new Map<string, AudioBuffer>();
+  /** Sounds a game ships as files, by address. */
+  private readonly gameSounds = new Map<string, Promise<AudioBuffer>>();
+  private gameGainNode: GainNode | null = null;
+  private gameVolumePercent = 100;
   private outputNode: AudioNode | null = null;
   // Emotes only. The UI cues -- join, leave, mic toggle -- deliberately do NOT
   // pass through it: they are this user's own feedback about their own actions,
@@ -739,6 +747,79 @@ class SoundEffectManager {
    */
   public playMinigameCue(cue: MinigameCue): void {
     this.playPattern(MINIGAME_PATTERNS[cue], "cue", `minigame:${cue}`);
+  }
+
+  /** Reads and decodes a game's sound ahead of its first use. */
+  public loadGameSound(url: string): Promise<AudioBuffer | null> {
+    const context = this.getAudioContext();
+    if (!context) {
+      return Promise.resolve(null);
+    }
+
+    let sound = this.gameSounds.get(url);
+    if (!sound) {
+      sound = fetch(url)
+        .then((response) => response.arrayBuffer())
+        .then((bytes) => context.decodeAudioData(bytes));
+      this.gameSounds.set(url, sound);
+    }
+    return sound.catch(() => {
+      // Silence this time; the next use reads it again.
+      this.gameSounds.delete(url);
+      return null;
+    });
+  }
+
+  /**
+   * A game's sound from a file, at the level it was mastered to.
+   *
+   * Straight to the device: the compressor and the gain behind it lift quiet
+   * material by about 5 dB, which would undo the levels these were chosen at.
+   * Not tied to the notification switch either, the game has one of its own.
+   */
+  public async playGameSound(url: string): Promise<void> {
+    const context = this.getAudioContext();
+    if (!context) {
+      return;
+    }
+
+    const askedAt = Date.now();
+    try {
+      const buffer = await this.loadGameSound(url);
+      if (context.state !== "running") {
+        await context.resume();
+      }
+      if (!buffer || Date.now() - askedAt > GAME_SOUND_LATE_MS) {
+        return;
+      }
+
+      if (!this.gameGainNode) {
+        this.gameGainNode = context.createGain();
+        this.gameGainNode.gain.value = this.gameVolumePercent / 100;
+        this.gameGainNode.connect(context.destination);
+      }
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(this.gameGainNode);
+      source.start();
+    } catch {
+      // No device: the game goes on without its sounds.
+    }
+  }
+
+  /** How loud playGameSound is, 0-200%. Nothing else goes through this. */
+  public setGameVolumePercent(percent: number): void {
+    this.gameVolumePercent = Math.max(0, Math.min(200, Math.round(percent)));
+    if (this.gameGainNode) {
+      this.gameGainNode.gain.value = this.gameVolumePercent / 100;
+    }
+  }
+
+  /** Fades out whatever playGameSound has going. */
+  public hushGameSounds(): void {
+    // Left to ring out into nothing; the next sound gets a gain of its own.
+    this.gameGainNode?.gain.setTargetAtTime(0, this.gameGainNode.context.currentTime, 0.02);
+    this.gameGainNode = null;
   }
 
   public playHeadphoneToggle(enabled: boolean): void {

@@ -139,6 +139,7 @@ const mountScene = (canvas: HTMLCanvasElement): (() => void) => {
     reducedMotion: !query.has("double"),
     onTile: (tile) => pressed(tile),
     onDeck: () => draw?.(),
+    onCue: () => undefined,
     onLost: () => undefined,
   });
   scene.seat(board.seats.map(({ pawn }) => pawn));

@@ -470,6 +470,12 @@ export const walkTime = (steps: number): number => clamp(380 + steps * 270, 700,
 /** In the open water south of the gulf of Antalya. */
 const TRAY = new Vector3(-0.75, 0.03, 2.72);
 
+/** The first die goes at this pace and is down at FALL; the other one follows. */
+const PACE = 1.1;
+const FALL = 0.42;
+/** The part of a throw after which the first die touches the table. */
+export const DICE_LAND = FALL / PACE;
+
 export class DiceView {
   public readonly group = new Group();
   private readonly dice: Mesh[];
@@ -544,11 +550,11 @@ export class DiceView {
     const spin = new Quaternion();
     return (t) => {
       rolls.forEach(({ mesh, from, to, up, axis }, index) => {
-        const own = clamp(t * 1.1 - index * 0.1, 0, 1);
+        const own = clamp(t * PACE - index * 0.1, 0, 1);
         const forward = easeOut(own);
         mesh.position.lerpVectors(from, to, forward);
-        const height = own < 0.42
-          ? 1.5 * (1 - (own / 0.42) ** 2)
+        const height = own < FALL
+          ? 1.5 * (1 - (own / FALL) ** 2)
           : own < 0.74
             ? 0.4 * (1 - ((own - 0.58) / 0.16) ** 2)
             : 0.09 * Math.max(0, 1 - ((own - 0.83) / 0.09) ** 2);
