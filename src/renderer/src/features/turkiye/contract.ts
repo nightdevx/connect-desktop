@@ -55,6 +55,11 @@ export interface TurkiyeScene {
   crown(seat: number): void;
   /** Outlines tiles, for the trade table and the property list. */
   highlight(tiles: number[]): void;
+  /** The figure at `seat`, if it has wings, takes off and from then on follows the
+   *  pointer while that is pressed on the board, its stand keeping its tile, or
+   *  comes home and lands: the other of what it does now, unless `on` says which.
+   *  Only this screen shows it. */
+  soar(seat: number, on?: boolean): void;
   setQuality(quality: SceneQuality): void;
   /** Stops drawing while false (window hidden, another section on screen). */
   setActive(active: boolean): void;

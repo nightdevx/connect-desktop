@@ -506,6 +506,23 @@ export function TurkiyeShell({
   useEffect(() => {
     onScene((current) => current.crown(champion));
   }, [scene, champion, onScene]);
+  // While the others play, the player of a figure with wings may fly it about: F
+  // takes it up and brings it home, and it follows the pointer while that is pressed.
+  const idle = running && mySeat >= 0 && table?.turn !== mySeat;
+  useEffect(() => {
+    if (!idle) {
+      if (mySeat >= 0) onScene((current) => current.soar(mySeat, false));
+      return;
+    }
+    const onKey = (event: KeyboardEvent): void => {
+      const { target } = event;
+      const typing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+      if (event.code !== "KeyF" || event.repeat || typing || event.ctrlKey || event.metaKey || event.altKey) return;
+      onScene((current) => current.soar(mySeat));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [scene, idle, mySeat, onScene]);
   // Whose turn it is belongs to the story too: the next player must not light up
   // while the last one's piece is still on its way.
   const turn = settled ? undefined : board?.events.filter((event) => event.kind === "turn").at(-1)?.seat;

@@ -9,7 +9,7 @@ import type { FigureClip } from "./figures/types";
 import { LABEL_SCALE, ScreenLabel, type Viewport, amountTag } from "./labels";
 import { TILE_COUNT, TILE_TOP, tileRect } from "./layout";
 import { clamp, easeOut, pop, type Timeline } from "./motion";
-import { type CoinsView, type ConfettiView, type DecksView, type DiceView, type PawnsView, walkTime } from "./pieces";
+import type { CoinsView, ConfettiView, DecksView, DiceView, PawnsView } from "./pieces";
 
 export interface World {
   scene: Scene;
@@ -136,7 +136,7 @@ export class Director {
         const walk = pawns.walk(seat, event.from, tile);
         if (walk.steps > 0) {
           this.watchTile(tile);
-          await this.run(run, pawns.animated ? walkTime(walk.steps) : clamp(260 + walk.steps * 175, 600, 2200), walk.step);
+          await this.run(run, pawns.animated ? walk.time : clamp(260 + walk.steps * 175, 600, 2200), walk.step);
           this.goHomeSoon();
         }
         return;
