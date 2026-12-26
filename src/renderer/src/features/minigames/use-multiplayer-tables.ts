@@ -5,6 +5,8 @@ import { useUiStore } from "@/store/ui-store";
 import { multiplayerService, type TableSettings } from "./multiplayer-service";
 import { listTablesInto, onTablesReconnect, putTable } from "./table-sync";
 
+const RETRY_MS = 4000;
+
 export interface MultiplayerTablesController {
   /** The table this account is seated at, or null. */
   myTable: MinigameTable | null;
@@ -23,7 +25,7 @@ export interface MultiplayerTablesController {
   /** Watch somebody else's table. Only meaningful for the selected game. */
   watch: (tableId: string) => void;
   stopWatching: () => void;
-  /** True until the first read of the registry resolves. */
+  /** True until the registry has been read. */
   isLoading: boolean;
   /** True while an action is in flight, so a board can refuse a double click. */
   isBusy: boolean;
@@ -94,19 +96,24 @@ export function useMultiplayerTables(
   // Not keyed on `game`: the registry holds every game's tables and the split
   // below is a filter, so switching games must not throw away a list that is
   // already correct and re-read it.
+  // A failed read is no empty list: opening or joining a table then would give
+  // up a game this account still sits at.
   useEffect(() => {
     let cancelled = false;
+    let retry = 0;
     const read = (): void => {
+      window.clearTimeout(retry);
       const askedAt = performance.now();
       void multiplayerService.listTables().then((result) => {
         if (cancelled) {
           return;
         }
-        setIsLoading(false);
         if (!result.ok) {
           setError(toErrorMessage(result.error, "Masalar okunamadı."));
+          retry = window.setTimeout(read, RETRY_MS);
           return;
         }
+        setIsLoading(false);
         // `ok` does not narrow `data` — DesktopResult is a struct with two
         // optional fields, not a discriminated union.
         const listed = result.data?.tables ?? [];
@@ -118,6 +125,7 @@ export function useMultiplayerTables(
     const unsubscribe = onTablesReconnect(read);
     return () => {
       cancelled = true;
+      window.clearTimeout(retry);
       unsubscribe();
     };
   }, []);

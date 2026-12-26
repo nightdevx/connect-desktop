@@ -147,6 +147,12 @@ export function UserProfileCard({
     if (!activity || joining) {
       return;
     }
+    // Its own window does the joining, and says no when a game elsewhere would
+    // be lost for it.
+    if (activity.game === "turkiye") {
+      openTurkiye(activity.tableId);
+      return;
+    }
 
     setJoining(true);
     void joinMinigameTable(activity.tableId)
@@ -157,11 +163,6 @@ export function UserProfileCard({
         }
         // The page opens on whatever game was last looked at, so the table
         // would otherwise be joined behind a board nobody asked for.
-        if (activity.game === "turkiye") {
-          useUiStore.getState().setWatchedTable(null);
-          openTurkiye();
-          return;
-        }
         setSelectedMinigame(activity.game);
         setWorkspaceSection("minigames");
       })

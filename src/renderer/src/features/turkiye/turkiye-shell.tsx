@@ -88,8 +88,13 @@ export function TurkiyeShell({
   const { act, join, loading, dismissError, error } = game;
   /** The start screen is up although this account sits at a table. */
   const [home, setHome] = useState(false);
-  const table = home ? null : game.table;
-  const mySeat = home ? -1 : game.mySeat;
+  /** The table to sit down at once the list is there: only the list says whether
+   *  a game elsewhere would be lost for it. */
+  const [asked, setAsked] = useState(() => useTurkiyeView.getState().joining);
+  // On the way there the table watched before is not drawn once more.
+  const away = home || asked !== null;
+  const table = away ? null : game.table;
+  const mySeat = away ? -1 : game.mySeat;
   const rootRef = useRef<HTMLDivElement>(null);
   const [confirming, setConfirming] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -100,9 +105,6 @@ export function TurkiyeShell({
 
   // --- the way in and out ----------------------------------------------------
   const here = useGameActivityByUser().get(currentUserId);
-  /** The table to sit down at once the list is there: only the list says whether
-   *  a game elsewhere would be lost for it. */
-  const [asked, setAsked] = useState(() => useTurkiyeView.getState().joining);
   /** Opened for a table that is still on its way: not the start screen first. */
   const [arriving, setArriving] = useState(
     () =>
@@ -695,7 +697,7 @@ export function TurkiyeShell({
               <CloseOutlined />
             </button>
           </p>
-        ) : closed ? (
+        ) : closed && !table ? ( // Over the next table it would be about that one.
           <p role="status">Masa kapandı.</p>
         ) : null}
       </div>
