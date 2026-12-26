@@ -1197,17 +1197,13 @@
     gap: 3px;
   }
 
-  /* The names say as much as the little houses do. */
-  .tth-foot .ttk-rent:not([data-kind="transport"]) {
+  /* The names say as much as the little pictures do. */
+  .tth-foot .ttk-rent {
     font-stretch: 85%;
   }
 
-  .tth-foot .ttk-rent:not([data-kind="transport"]) dt > i {
-    display: none;
-  }
-
   .tth-foot .ttk-rent dt > i {
-    width: 54px;
+    display: none;
   }
 }
 
