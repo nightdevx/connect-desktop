@@ -91,8 +91,16 @@ export function TurkiyeShell({
   /** The table to sit down at once the list is there: only the list says whether
    *  a game elsewhere would be lost for it. */
   const [asked, setAsked] = useState(() => useTurkiyeView.getState().joining);
-  // On the way there the table watched before is not drawn once more.
-  const away = home || asked !== null;
+  const here = useGameActivityByUser().get(currentUserId);
+  /** Opened for a table that is still on its way: not the start screen first. */
+  const [arriving, setArriving] = useState(
+    () =>
+      asked !== null ||
+      useUiStore.getState().watchedTableId !== null ||
+      (here?.game === "turkiye" && here.role === "playing"),
+  );
+  // Until the seat there is given, the table watched or left for it is not drawn once more.
+  const away = home || asked !== null || (arriving && game.busy);
   const table = away ? null : game.table;
   const mySeat = away ? -1 : game.mySeat;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -104,14 +112,6 @@ export function TurkiyeShell({
   const busy = game.busy || offline;
 
   // --- the way in and out ----------------------------------------------------
-  const here = useGameActivityByUser().get(currentUserId);
-  /** Opened for a table that is still on its way: not the start screen first. */
-  const [arriving, setArriving] = useState(
-    () =>
-      asked !== null ||
-      useUiStore.getState().watchedTableId !== null ||
-      (here?.game === "turkiye" && here.role === "playing"),
-  );
   if (arriving && (table || !(loading || game.busy || asked))) setArriving(false);
   const atStart = !table && !arriving;
 
