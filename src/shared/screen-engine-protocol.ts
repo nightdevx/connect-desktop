@@ -42,6 +42,8 @@ export type EngineEndReason =
 export type ShareSource =
   // rect: the monitor's bounds in physical pixels (screen.dipToScreenRect).
   | { kind: "display"; displayId: string; rect: { x: number; y: number; w: number; h: number } }
+  // index: the n of Electron's screen:<n>:0, for a monitor without a usable display_id.
+  | { kind: "screen"; index: number }
   // hwnd in decimal, from Electron's window:<hwnd>:0 source id.
   | { kind: "window"; hwnd: string };
 

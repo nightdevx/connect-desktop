@@ -817,6 +817,7 @@ const engineSource = z.discriminatedUnion("kind", [
         .strict(),
     })
     .strict(),
+  z.object({ kind: z.literal("screen"), index: engineInt(0, 9_999) }).strict(),
   z.object({ kind: z.literal("window"), hwnd: z.string().regex(/^\d{1,20}$/) }).strict(),
 ]);
 

@@ -10,7 +10,11 @@ export interface EngineDisplay {
   rect: { x: number; y: number; w: number; h: number };
 }
 
-/** null when the id is neither, or the monitor is no longer attached. */
+/**
+ * null when the id is neither. A monitor whose display_id is empty (Electron
+ * fills it only while Chromium's DirectX capturer works) or unknown goes by
+ * its number, which the engine looks up; it refuses one that is gone.
+ */
 export const toShareSource = (
   sourceId: string,
   displayId: string | null,
@@ -20,9 +24,12 @@ export const toShareSource = (
   if (window) {
     return { kind: "window", hwnd: window[1] };
   }
-  if (!sourceId.startsWith("screen:") || !displayId) {
+  const screen = /^screen:(\d{1,4}):\d+$/.exec(sourceId);
+  if (!screen) {
     return null;
   }
   const display = displays.find((candidate) => candidate.id === displayId);
-  return display ? { kind: "display", displayId, rect: { ...display.rect } } : null;
+  return display
+    ? { kind: "display", displayId: display.id, rect: { ...display.rect } }
+    : { kind: "screen", index: Number(screen[1]) };
 };
