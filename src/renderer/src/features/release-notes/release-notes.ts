@@ -40,6 +40,20 @@ export const RELEASE_HIGHLIGHT_LABELS: Record<ReleaseHighlightKind, string> = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.5.6",
+    date: "2026-12-27",
+    highlights: [
+      {
+        kind: "fixed",
+        text: "Ekran paylaşımında görüntünün sık sık bulanıklaşmasına yol açan hatalar düzeltildi.",
+      },
+      {
+        kind: "fixed",
+        text: "Tüm ekranını paylaşan bazı kişilerin yayını düşük kaliteyle gidiyordu, düzeltildi.",
+      },
+    ],
+  },
+  {
     version: "0.5.5",
     date: "2026-12-27",
     highlights: [
