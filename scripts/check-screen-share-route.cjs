@@ -264,7 +264,7 @@ const run = async () => {
           ticket: async () => ({ ok: false, error: { code: "ekran_disabled", message: "x", statusCode } }),
         });
         const route = await chooseShareProvider(SHARE, deps);
-        assert.deepEqual(route, { provider: "livekit", reason: "ticket" }, `status ${statusCode}`);
+        assert.deepEqual(route, { provider: "livekit", reason: "ticket", code: "ekran_disabled" }, `status ${statusCode}`);
       }
       // an unhealthy engine, an off flag or no engine at all never asks for a ticket
       for (const [attach, reason] of [
@@ -282,7 +282,7 @@ const run = async () => {
       // a ticket without a mapped source is no use for a publish
       {
         const { deps } = routeDeps({ ticket: async () => okTicket(null) });
-        assert.deepEqual(await chooseShareProvider(SHARE, deps), { provider: "livekit", reason: "ticket" });
+        assert.deepEqual(await chooseShareProvider(SHARE, deps), { provider: "livekit", reason: "ticket", code: "no-source" });
       }
 
       // main: the backend's 403 comes back as a failure with its status
@@ -364,7 +364,7 @@ const run = async () => {
       const { deps } = routeDeps({
         ticket: async () => ({ ok: false, error: { code: "EKRAN_DISABLED", message: "x", statusCode: 403 } }),
       });
-      assert.deepEqual(await chooseShareProvider(SHARE, deps), { provider: "livekit", reason: "ticket" });
+      assert.deepEqual(await chooseShareProvider(SHARE, deps), { provider: "livekit", reason: "ticket", code: "EKRAN_DISABLED" });
     },
 
     "dm falls back when peer lacks feature": async () => {
@@ -402,8 +402,12 @@ const run = async () => {
       });
       assert.deepEqual(toShareSource("window:132456:0", null, DISPLAYS), { kind: "window", hwnd: "132456" });
       assert.deepEqual(toShareSource("window:132456:1", "", DISPLAYS), { kind: "window", hwnd: "132456" });
-      assert.equal(toShareSource("screen:1:0", "404", DISPLAYS), null, "a monitor that is gone");
-      assert.equal(toShareSource("screen:1:0", null, DISPLAYS), null, "a screen without display_id");
+      // Electron leaves display_id empty without the DirectX capturer: the engine finds the monitor by its number
+      for (const displayId of [null, "", "404"]) {
+        assert.deepEqual(toShareSource("screen:1:0", displayId, DISPLAYS), { kind: "screen", index: 1 }, `display_id ${displayId}`);
+      }
+      assert.equal(toShareSource("screen:x:0", null, DISPLAYS), null);
+      assert.equal(toShareSource("screen:-1:0", null, DISPLAYS), null);
       assert.equal(toShareSource("window:0x10:0", null, DISPLAYS), null);
       assert.equal(toShareSource("tab:1", null, DISPLAYS), null);
 
@@ -411,8 +415,11 @@ const run = async () => {
       mainHarness();
       let answer = await invoke("desktop:screen-engine-ticket", { ...PUBLISH, source: { id: "window:132456:0", displayId: null } });
       assert.deepEqual(answer.data.source, { kind: "window", hwnd: "132456" });
+      mainHarness();
+      answer = await invoke("desktop:screen-engine-ticket", { ...PUBLISH, source: { id: "screen:0:0", displayId: null } });
+      assert.deepEqual(answer.data.source, { kind: "screen", index: 0 });
       const state = mainHarness();
-      answer = await invoke("desktop:screen-engine-ticket", { ...PUBLISH, source: { id: "screen:9:0", displayId: "404" } });
+      answer = await invoke("desktop:screen-engine-ticket", { ...PUBLISH, source: { id: "tab:9", displayId: "404" } });
       assert.equal(answer.ok, false);
       assert.equal(answer.error.code, "SCREEN_SOURCE_UNKNOWN");
       assert.equal(state.requests.length, 0);
@@ -426,6 +433,16 @@ const run = async () => {
         engine.emit({ type: "shareState", shareId: "s_backend", state: "ended", reason: "ticketRejected" });
         assert.equal(await live, false);
         assert.equal(engine.listeners.size, 0);
+      }
+      {
+        // the reason reaches the route log
+        const engine = fakeEngineService();
+        const failures = [];
+        const live = startEkranShare(engine, startPayload(), undefined, (code) => failures.push(code));
+        await tick();
+        engine.emit({ type: "shareState", shareId: "s_backend", state: "ended", reason: "ticketRejected" });
+        await live;
+        assert.deepEqual(failures, ["ticketRejected"]);
       }
       {
         const engine = fakeEngineService({ ok: false, error: { code: "SCREEN_ENGINE_UNHEALTHY", message: "x", statusCode: 503 } });

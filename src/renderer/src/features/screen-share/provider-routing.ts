@@ -20,7 +20,9 @@ export const EKRAN_CALL_ATTRIBUTE = "ct.ekran";
 
 export type ShareRoute =
   // flag: this client has no ekran-share (or no engine at all).
-  | { provider: "livekit"; reason: "flag" | "engine" | "peer" | "e2ee" | "ticket" }
+  | { provider: "livekit"; reason: "flag" | "engine" | "peer" | "e2ee" }
+  // code: what main or the backend refused the ticket with.
+  | { provider: "livekit"; reason: "ticket"; code: string }
   | {
       provider: "ekran";
       ticket: ScreenEngineTicket & { source: ShareSource };
@@ -68,7 +70,7 @@ export const chooseShareProvider = async (
   });
   const answer = ticket.ok ? ticket.data : undefined;
   if (!answer?.source) {
-    return { provider: "livekit", reason: "ticket" };
+    return { provider: "livekit", reason: "ticket", code: ticket.error?.code ?? "no-source" };
   }
   return { provider: "ekran", ticket: { ...answer, source: answer.source }, roomKind: isCall ? "call" : "room", e2eeKey };
 };
@@ -88,17 +90,19 @@ let startCount = 0;
  * Starts the share on the engine and resolves true once it is live; false
  * when it ends, main or the engine refuses the command (the engine answers
  * with an `error` carrying the command's id) or it times out first (a
- * timed-out share is stopped). Never rejects.
+ * timed-out share is stopped). onFailure hears why. Never rejects.
  */
 export const startEkranShare = (
   engine: EkranShareEngine,
   payload: ScreenEngineStartSharePayload,
   timeoutMs = GO_LIVE_TIMEOUT_MS,
+  onFailure?: (code: string) => void,
 ): Promise<boolean> =>
   new Promise((resolve) => {
     const id = payload.id ?? `startShare-${++startCount}`;
     let settled = false;
-    const finish = (live: boolean, stop = false): void => {
+    /** failure: null once live. */
+    const finish = (failure: string | null, stop = false): void => {
       if (settled) {
         return;
       }
@@ -108,26 +112,29 @@ export const startEkranShare = (
       if (stop) {
         void engine.stopShare({ shareId: payload.shareId });
       }
-      resolve(live);
+      if (failure) {
+        onFailure?.(failure);
+      }
+      resolve(!failure);
     };
     const off = engine.onEvent((event) => {
       if (event.type === "error" && event.id === id) {
-        finish(false);
+        finish(event.code);
         return;
       }
       if (event.type !== "shareState" || event.shareId !== payload.shareId) {
         return;
       }
       if (event.state === "live") {
-        finish(true);
+        finish(null);
       } else if (event.state === "ended") {
-        finish(false);
+        finish(event.reason ?? "ended");
       }
     });
-    const timer = setTimeout(() => finish(false, true), timeoutMs);
+    const timer = setTimeout(() => finish("timeout", true), timeoutMs);
     void engine.startShare({ ...payload, id }).then((sent) => {
       if (!sent.ok) {
-        finish(false);
+        finish(sent.error?.code ?? "not-sent");
       }
     });
   });
@@ -147,7 +154,7 @@ export interface OwnEkranShareDeps extends ShareRouteDeps, EkranShareEngine {
 
 export interface OwnEkranShareHooks {
   /** The route each go-live took; LiveKit routes carry why. */
-  onRoute?: (route: { provider: "ekran" } | { provider: "livekit"; reason: string }) => void;
+  onRoute?: (route: { provider: "ekran" } | { provider: "livekit"; reason: string; code?: string }) => void;
   /** The share runs under a new id: back after an engine crash, or restarted with new settings. */
   onShareId: (shareId: string, roomKind: "room" | "call") => void;
   /** It ended for good: the engine ended it, or it could not come back after a crash. Not called after stop(). */
@@ -181,17 +188,25 @@ const goLiveOnEkran = async (
     return null;
   }
   const { ticket } = route;
-  const live = await startEkranShare(deps, {
-    shareId: ticket.shareId,
-    ticket: ticket.ticket,
-    controlUrl: ticket.controlUrl,
-    source: ticket.source,
-    preset: spec.preset,
-    audio: spec.audio,
-    roomKind: route.roomKind,
-    e2eeKey: route.e2eeKey,
-  });
-  hooks.onRoute?.(live ? { provider: "ekran" } : { provider: "livekit", reason: "not-live" });
+  let code: string | undefined;
+  const live = await startEkranShare(
+    deps,
+    {
+      shareId: ticket.shareId,
+      ticket: ticket.ticket,
+      controlUrl: ticket.controlUrl,
+      source: ticket.source,
+      preset: spec.preset,
+      audio: spec.audio,
+      roomKind: route.roomKind,
+      e2eeKey: route.e2eeKey,
+    },
+    undefined,
+    (failure) => {
+      code = failure;
+    },
+  );
+  hooks.onRoute?.(live ? { provider: "ekran" } : { provider: "livekit", reason: "not-live", code });
   return live ? { shareId: ticket.shareId, roomKind: route.roomKind } : null;
 };
 
