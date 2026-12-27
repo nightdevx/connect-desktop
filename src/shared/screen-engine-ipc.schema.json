@@ -100,6 +100,14 @@
             },
             {
               "type": "object",
+              "required": ["kind", "index"],
+              "properties": {
+                "kind": { "const": "screen" },
+                "index": { "$ref": "#/$defs/u32", "description": "The n of Electron's screen:<n>:0 (EnumDisplayDevicesW order), for a source without a usable display_id. No monitor there is an error (invalid_command)." }
+              }
+            },
+            {
+              "type": "object",
               "required": ["kind", "hwnd"],
               "properties": {
                 "kind": { "const": "window" },
