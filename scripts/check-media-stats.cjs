@@ -860,11 +860,11 @@ assert.equal(
 );
 assert.equal(
   downlinkVoiceJitterMs([
-    voice("ali:microphone", 4, 100),
+    voice("ali:microphone", 80, 100),
     voice("ali:screen_share_audio", 90, 100),
   ]),
-  4,
-  "screen-share audio is not a voice",
+  null,
+  "one voice alone may be its speaker's uplink; screen-share audio is not a second one",
 );
 assert.equal(
   downlinkVoiceJitterMs([
@@ -947,13 +947,13 @@ assert.equal(
     lossy("ali:microphone", 90, 10),
     lossy("ali:screen_share_audio", 100, 0),
   ]),
-  10,
-  "screen-share audio is not a voice",
+  null,
+  "one voice alone may be its speaker's uplink; screen-share audio is not a second one",
 );
 assert.equal(
-  downlinkVoiceLossPct([lossy("ali:microphone", 40, 60)]),
+  downlinkVoiceLossPct([lossy("ali:microphone", 40, 60), lossy("veli:microphone", 30, 70)]),
   60,
-  "a voice losing most of its packets still counts as talking",
+  "voices losing most of their packets still count as talking",
 );
 
 // --- Held readings: two samples in a row before a reading counts ------------

@@ -59,15 +59,30 @@ const QUALITY: Record<NonNullable<VoiceRoomMember["quality"]>, VoiceConnectionQu
 export const toVoiceQuality = (quality: VoiceRoomMember["quality"]): VoiceConnectionQuality =>
   quality === null ? "unknown" : QUALITY[quality];
 
+/**
+ * This machine's own line. `down` is the lowest over the voices that arrive, so
+ * with one voice it may all be its speaker's uplink: only two or more count.
+ */
+const ownJitterMs = ({ up, down, talkers }: VoiceEngineStatsEvent): number | null => {
+  const legs = [up, talkers.length > 1 ? down : null].filter((leg) => leg !== null);
+  return legs.length > 0 ? Math.max(...legs.map((leg) => leg.jitterMs)) : null;
+};
+
 export const toVoiceStats = (stats: VoiceEngineStatsEvent): VoiceStats => ({
   at: Date.now(),
   rttMs: stats.rttMs,
   packetLossPct:
     stats.up || stats.down ? Math.max(stats.up?.lossPct ?? 0, stats.down?.lossPct ?? 0) : null,
-  jitterMs: stats.down?.jitterMs ?? null,
+  jitterMs: ownJitterMs(stats),
   // The card's word for "UDP is blocked".
   transportPath: stats.path === "tunnel" ? "tcp" : stats.path,
-  latency: stats.latency,
+  latency: stats.latency && {
+    totalMs: Math.round(stats.latency.totalMs),
+    networkMs: Math.round(stats.latency.networkMs),
+    jitterBufferMs: Math.round(stats.latency.jitterBufferMs),
+    outputMs: Math.round(stats.latency.outputMs),
+    processingMs: Math.round(stats.latency.processingMs),
+  },
 });
 
 const toPercent = (value: number): number =>
