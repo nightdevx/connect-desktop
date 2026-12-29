@@ -404,6 +404,21 @@ test("view_stats_freeze_and_still_screen", ({ stats }) => {
   assert.deepEqual(view.take(), { freezes: 2, freezeMs: 696 }, "totals since the watch began");
 });
 
+test("view_stats_still_screen_cadence", ({ stats }) => {
+  const intervalOf = (gapMs) => {
+    let clock = 0;
+    const view = stats.createViewStats(() => clock);
+    for (let i = 0; i < 6; i += 1) {
+      clock = i * gapMs;
+      view.picture(clock * 1000);
+    }
+    return view.take().frameIntervalMs;
+  };
+  assert.equal(intervalOf(200), undefined, "the engine samples an unchanged screen every 200 ms");
+  assert.equal(intervalOf(150), undefined, "typing on a still screen");
+  assert.equal(intervalOf(67), 67, "15 fps, the engine's lowest rate");
+});
+
 test("session_counts_only_shown_pictures", async ({ session, stats }) => {
   let finishWrite;
   globalThis.MediaStreamTrackGenerator = class {

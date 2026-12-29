@@ -1,7 +1,7 @@
 // What a watch measures about the pictures it showed, for the media diagnostics.
 
-/** Pictures further apart than this by their own timestamps are a still screen, not a frame interval. */
-export const STILL_GAP_US = 200_000;
+/** Pictures further apart than this by their own timestamps are a still screen (the engine samples one every 200 ms), not a frame interval. */
+export const STILL_GAP_US = 100_000;
 
 export interface ViewStatsRow {
   /** Means over the period since the last take(). */
