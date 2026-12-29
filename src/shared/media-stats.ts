@@ -756,6 +756,12 @@ const isVoice = (entry: VoiceReading): boolean =>
 const isTalking = (entry: VoiceReading): boolean =>
   entry.window !== null && entry.window.packets >= MIN_VOICE_WINDOW_PACKETS;
 
+/** The lowest of the voices' readings: what they share. Null with fewer than two. */
+const lowestShared = (readings: (number | null)[]): number | null => {
+  const known = readings.filter((value) => value !== null);
+  return known.length < 2 ? null : Math.min(...known);
+};
+
 /**
  * This machine's download jitter, as far as the voices arriving now can show
  * it: the lowest jitter among remote microphones that are talking.
@@ -765,18 +771,13 @@ const isTalking = (entry: VoiceReading): boolean =>
  * timestamp jump of ~2 s adds ~125 ms to it. A talking voice decays such a
  * spike within a second. Each voice's jitter also carries its speaker's own
  * uplink; the lowest one is what is common to all of them, which is this
- * machine's link. One remote on bad Wi-Fi does not move it.
+ * machine's link. One remote on bad Wi-Fi does not move it. One voice alone
+ * says nothing: its jitter may all be its speaker's.
  */
-export const downlinkVoiceJitterMs = (inbound: VoiceReading[]): number | null => {
-  let best: number | null = null;
-  for (const entry of inbound) {
-    if (!isVoice(entry) || !isTalking(entry) || entry.jitterMs === null) {
-      continue;
-    }
-    best = best === null ? entry.jitterMs : Math.min(best, entry.jitterMs);
-  }
-  return best;
-};
+export const downlinkVoiceJitterMs = (inbound: VoiceReading[]): number | null =>
+  lowestShared(
+    inbound.filter((entry) => isVoice(entry) && isTalking(entry)).map((entry) => entry.jitterMs),
+  );
 
 /**
  * This machine's download loss, by the same reasoning as the jitter above: the
@@ -788,7 +789,7 @@ export const downlinkVoiceJitterMs = (inbound: VoiceReading[]): number | null =>
  * across received and lost.
  */
 export const downlinkVoiceLossPct = (inbound: VoiceReading[]): number | null => {
-  let best: number | null = null;
+  const losses: number[] = [];
   for (const entry of inbound) {
     if (!isVoice(entry) || entry.window === null) {
       continue;
@@ -797,10 +798,9 @@ export const downlinkVoiceLossPct = (inbound: VoiceReading[]): number | null => 
     if (packets < 0 || packetsLost < 0 || packets + packetsLost < MIN_VOICE_WINDOW_PACKETS) {
       continue;
     }
-    const pct = Math.round((packetsLost / (packets + packetsLost)) * 1000) / 10;
-    best = best === null ? pct : Math.min(best, pct);
+    losses.push(Math.round((packetsLost / (packets + packetsLost)) * 1000) / 10);
   }
-  return best;
+  return lowestShared(losses);
 };
 
 /** The readings the connection card is judged by. */
