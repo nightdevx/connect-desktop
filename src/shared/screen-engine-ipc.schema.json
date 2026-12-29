@@ -319,7 +319,9 @@
               "nacks": { "type": "integer", "minimum": 0 },
               "ltrRecoveries": { "type": "integer", "minimum": 0 },
               "keyFrames": { "type": "integer", "minimum": 0 },
-              "skippedFrames": { "type": "integer", "minimum": 0 }
+              "skippedFrames": { "type": "integer", "minimum": 0 },
+              "encoder": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "codec": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
             }
           }
         },
