@@ -3,11 +3,12 @@
 /** Pictures further apart than this by their own timestamps are a still screen (the engine samples one every 200 ms), not a frame interval. */
 export const STILL_GAP_US = 100_000;
 
+/** Everything is over the period since the last take(). */
 export interface ViewStatsRow {
-  /** Means over the period since the last take(). */
+  /** Means. */
   decodeMs?: number;
   frameIntervalMs?: number;
-  /** Totals since the watch began. */
+  /** Decoder freezes only: a stop after packet loss looks like a still screen here. */
   freezes?: number;
   freezeMs?: number;
 }
@@ -24,21 +25,33 @@ export interface ViewStats {
 
 export function createViewStats(now: () => number = () => performance.now()): ViewStats {
   let last: { ptsUs: number; atMs: number } | null = null;
-  let frozen: { lostPtsUs: number | undefined } | null = null;
+  let frozen: { lostPtsUs: number | undefined; atMs: number } | null = null;
   let freezes = 0;
-  // Freeze time: how much later than its timestamp says the picture after a freeze came.
   let freezeMs = 0;
+  // What take() already gave out of the freeze time.
+  let takenMs = 0;
   let decodes: number[] = [];
   let intervals: number[] = [];
   const mean = (samples: number[]): number =>
     Math.round((samples.reduce((sum, ms) => sum + ms, 0) / samples.length) * 10) / 10;
+  // How long the picture on screen has stood since the lost one was due (unknown: since the freeze).
+  const standingMs = (atMs: number): number => {
+    if (!last || !frozen) {
+      return 0;
+    }
+    const dueMs =
+      frozen.lostPtsUs === undefined
+        ? frozen.atMs
+        : last.atMs + Math.max(0, frozen.lostPtsUs - last.ptsUs) / 1000;
+    return Math.max(0, atMs - dueMs);
+  };
 
   return {
     decodeTime: (ms) => void decodes.push(ms),
     freeze: (lostPtsUs) => {
       // Before the first picture the viewer sees loading, not a freeze.
       if (last && !frozen) {
-        frozen = { lostPtsUs };
+        frozen = { lostPtsUs, atMs: now() };
         freezes += 1;
       }
     },
@@ -46,11 +59,12 @@ export function createViewStats(now: () => number = () => performance.now()): Vi
       const atMs = now();
       if (last) {
         const gapUs = ptsUs - last.ptsUs;
-        // Pictures decoded before the lost one are still shown after freeze().
         if (frozen && (ptsUs >= (frozen.lostPtsUs ?? ptsUs) || gapUs < 0)) {
-          const dueGapMs = Math.max(0, (frozen.lostPtsUs ?? ptsUs) - last.ptsUs) / 1000;
-          freezeMs += Math.max(0, atMs - last.atMs - dueGapMs);
+          freezeMs += standingMs(atMs);
           frozen = null;
+        } else if (frozen) {
+          // Decoded before the lost one, still shown; a decoder that hung hands it over late.
+          freezeMs += Math.max(0, atMs - last.atMs - gapUs / 1000);
         } else if (gapUs > 0 && gapUs <= STILL_GAP_US) {
           intervals.push(atMs - last.atMs);
         }
@@ -58,13 +72,16 @@ export function createViewStats(now: () => number = () => performance.now()): Vi
       last = { ptsUs, atMs };
     },
     take: () => {
+      const totalMs = Math.round(freezeMs + standingMs(now()));
       const row: ViewStatsRow = {
         ...(decodes.length > 0 && { decodeMs: mean(decodes) }),
         ...(intervals.length > 0 && { frameIntervalMs: mean(intervals) }),
-        ...(last && { freezes, freezeMs: Math.round(freezeMs) }),
+        ...(last && { freezes, freezeMs: totalMs - takenMs }),
       };
       decodes = [];
       intervals = [];
+      freezes = 0;
+      takenMs = totalMs;
       return row;
     },
   };

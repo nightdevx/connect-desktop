@@ -50,7 +50,7 @@ export interface EkranWatch {
   pipStream: () => { stream: MediaStream; release: () => void };
   /** Silent frames written into gaps of the sound so far (F5.4). */
   silenceFilled: () => number;
-  /** Decode time, frame interval and freezes of the shown pictures; drains the period's samples. */
+  /** Figures of the shown pictures since the last call. */
   takeViewStats: () => ViewStatsRow;
   stop: () => void;
 }

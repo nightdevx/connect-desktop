@@ -334,6 +334,7 @@ export interface MediaDiagnosticsEkranEngineSummary {
 export interface MediaDiagnosticsEkranViewerSummary {
   decodeMs: MediaDiagnosticsStat | null;
   frameIntervalMs: MediaDiagnosticsStat | null;
+  /** Decoder freezes only, over every watch. */
   freezeMs: number | null;
   freezes: number | null;
   /** Cursor messages the page could not use, and shapes pushed out of its cache (F5.5). */
@@ -350,6 +351,9 @@ export interface MediaDiagnosticsEkranSummary {
 
 const statNum = (row: Record<string, unknown>, key: string): number | null =>
   typeof row[key] === "number" && Number.isFinite(row[key]) ? (row[key] as number) : null;
+
+const addNum = (total: number | null, value: number | null): number | null =>
+  value === null ? total : (total ?? 0) + value;
 
 const statStr = (row: Record<string, unknown>, key: string): string | null =>
   typeof row[key] === "string" ? (row[key] as string) : null;
@@ -411,8 +415,8 @@ export const accumulateEkranStats = (
     next.viewer = {
       decodeMs: pushStat(v.decodeMs, statNum(row, "decodeMs")),
       frameIntervalMs: pushStat(v.frameIntervalMs, statNum(row, "frameIntervalMs")),
-      freezeMs: statNum(row, "freezeMs") ?? v.freezeMs,
-      freezes: statNum(row, "freezes") ?? v.freezes,
+      freezeMs: addNum(v.freezeMs, statNum(row, "freezeMs")),
+      freezes: addNum(v.freezes, statNum(row, "freezes")),
       cursorBadMessages: statNum(row, "cursorBadMessages") ?? v.cursorBadMessages,
       cursorEvictedShapes: statNum(row, "cursorEvictedShapes") ?? v.cursorEvictedShapes,
       silenceFilled: statNum(row, "silenceFilled") ?? v.silenceFilled,

@@ -395,13 +395,56 @@ test("view_stats_freeze_and_still_screen", ({ stats }) => {
   show(4030, 3030);
   show(4330, 3330); // the recovery picture: due at 4034, came 296 ms later
   show(4346, 3346);
-  assert.deepEqual(view.take(), { frameIntervalMs: 14.5, freezes: 1, freezeMs: 296 });
+  assert.deepEqual(view.take(), { frameIntervalMs: 16, freezes: 1, freezeMs: 296 });
 
-  // the lost picture is unknown: the next one's own timestamp is what it is held to
+  // the lost picture is unknown: the time counts from the freeze itself
   view.freeze();
   show(4846, 3446);
-  assert.deepEqual(view.take(), { freezes: 2, freezeMs: 696 });
-  assert.deepEqual(view.take(), { freezes: 2, freezeMs: 696 }, "totals since the watch began");
+  assert.deepEqual(view.take(), { freezes: 1, freezeMs: 500 });
+  assert.deepEqual(view.take(), { freezes: 0, freezeMs: 0 }, "each take() gives its own period");
+});
+
+// The decoder hangs with pictures inside: the lateness lands on those, not on the recovery picture.
+test("view_stats_late_queued_pictures", ({ stats }) => {
+  for (const takeAt of [null, 1000]) {
+    let clock = 0;
+    const view = stats.createViewStats(() => clock);
+    view.picture(0);
+    clock = 83;
+    view.freeze(83_000);
+    let early = 0;
+    if (takeAt !== null) {
+      clock = takeAt;
+      early = view.take().freezeMs;
+      assert.equal(early, 917, "the freeze still going on counts from the lost picture's due time");
+    }
+    for (const [atMs, ptsMs] of [[2000, 17], [2001, 33], [2002, 50], [2003, 67], [2004, 200]]) {
+      clock = atMs;
+      view.picture(ptsMs * 1000);
+    }
+    const row = view.take();
+    assert.equal(row.frameIntervalMs, undefined, "a stall is not a frame interval");
+    assert.equal(early + row.freezeMs, 1983, "the standing picture is freeze time, counted once");
+  }
+});
+
+test("view_stats_freeze_that_goes_on", ({ stats }) => {
+  let clock = 0;
+  const view = stats.createViewStats(() => clock);
+  view.picture(0);
+  view.freeze(17_000);
+  clock = 2017;
+  assert.deepEqual(view.take(), { freezes: 1, freezeMs: 2000 });
+  clock = 4017;
+  assert.deepEqual(view.take(), { freezes: 0, freezeMs: 2000 }, "the same freeze is not counted again");
+  clock = 5017;
+  view.picture(5_000_000);
+  clock = 9000;
+  assert.deepEqual(view.take(), { freezes: 0, freezeMs: 1000 }, "it ends with the picture");
+
+  view.freeze();
+  clock = 9500;
+  assert.deepEqual(view.take(), { freezes: 1, freezeMs: 500 }, "lost picture unknown: from the freeze itself");
 });
 
 test("view_stats_still_screen_cadence", ({ stats }) => {

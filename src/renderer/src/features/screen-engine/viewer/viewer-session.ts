@@ -23,7 +23,7 @@ export interface ViewerSessionDeps {
   createDecoder?: (init: VideoDecoderInit) => DecoderLike;
   /** The share's sound (F5.4): takes its Opus frames and paces the pictures to it. */
   audio?: Pick<ScreenAudio, "push" | "showPicture">;
-  /** Totals and samples for the media diagnostics; the reporter above is the engine's. */
+  /** Figures for the media diagnostics; the reporter above is the engine's. */
   viewStats?: ViewStats;
   /** Sees each picture just before it goes to the track; must not keep or close it (F7.5: the PiP copy). */
   onPicture?: (picture: VideoFrame) => void;

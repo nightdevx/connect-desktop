@@ -624,6 +624,15 @@ for (const verdict of deriveVerdicts(
   assert.deepEqual([unmeasured.viewer.freezes, unmeasured.viewer.freezeMs], [null, null], "unmeasured freezes must not read as 0");
   const kept = diag.accumulateEkranStats(summary, [], [{ shareId: "s" }]);
   assert.deepEqual([kept.viewer.freezes, kept.viewer.freezeMs], [1, 120], "a row without the fields keeps the totals");
+  // Two shares at once, then the first one watched again: every row is a period of its own watch.
+  const measured = (shareId, freezes, freezeMs) => ({ shareId, freezes, freezeMs });
+  const parallel = diag.accumulateEkranStats(null, [], [measured("a", 5, 4000), measured("b", 0, 0)]);
+  const again = diag.accumulateEkranStats(parallel, [], [measured("a", 1, 200)]);
+  assert.deepEqual(
+    [parallel, again].map(({ viewer }) => [viewer.freezes, viewer.freezeMs]),
+    [[5, 4000], [6, 4200]],
+    "another watch must add to the freezes, not replace them",
+  );
   assert.equal(diag.accumulateEkranStats(null, [], []), null, "an empty stats event must leave the summary empty");
   assert.ok(shared.includes("ekran?:"), "MediaDiagnosticsSummary lost the ekran field");
   assert.ok(collector.includes("ekran: this.ekran"), "buildSummary no longer carries the ekran fields");
