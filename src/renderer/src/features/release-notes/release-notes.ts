@@ -40,6 +40,28 @@ export const RELEASE_HIGHLIGHT_LABELS: Record<ReleaseHighlightKind, string> = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.5.7",
+    date: "2026-12-29",
+    highlights: [
+      {
+        kind: "improved",
+        text: "Wi-Fi'den yayın izlerken görüntü daha az bulanıklaşıyor.",
+      },
+      {
+        kind: "fixed",
+        text: "Bazı ekranlar paylaşılırken görüntünün durup durup küçülmesi düzeltildi.",
+      },
+      {
+        kind: "fixed",
+        text: "Bazı bilgisayarlardan yapılan yayınlar sık sık bulanıklaşıyordu, düzeltildi.",
+      },
+      {
+        kind: "fixed",
+        text: "Odadaki bir arkadaşının zayıf bağlantısı artık senin ses bağlantını sarı göstermiyor.",
+      },
+    ],
+  },
+  {
     version: "0.5.6",
     date: "2026-12-27",
     highlights: [
