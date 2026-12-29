@@ -1,5 +1,5 @@
 // Turns one event of the server into one short piece of animation.
-import type { Mesh, Scene, Vector3 } from "three";
+import { type Mesh, type Scene, Vector3 } from "three";
 import type { TurkiyeEvent, TurkiyeEventKind, TurkiyeTile } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
 import type { TurkiyeCue } from "../contract";
@@ -31,6 +31,7 @@ export interface World {
 const wait = (): void => undefined;
 /** The view gets to a figure before that sets off, in milliseconds. */
 const MEET_MS = 420;
+const SHOWER = { wait: 1400, ms: 2600 };
 
 /** What is heard as soon as the event begins; the rest waits for its moment in `act`. */
 const CUES: Partial<Record<TurkiyeEventKind, TurkiyeCue>> = {
@@ -65,6 +66,21 @@ export class Director {
     this.skipped = this.latest;
     this.world.timeline.finish();
     this.goHome();
+  }
+
+  /** Confetti for whoever stands here now, once that of the last event has come down. */
+  public shower({ x, z }: { x: number; z: number }): void {
+    const { confetti, reducedMotion, timeline } = this.world;
+    if (reducedMotion) {
+      return;
+    }
+    const rain = confetti.rain(new Vector3(x, TILE_TOP, z));
+    void timeline.run(SHOWER.wait + SHOWER.ms, (t) => {
+      const ms = t * (SHOWER.wait + SHOWER.ms) - SHOWER.wait;
+      if (ms > 0) {
+        rain(ms / SHOWER.ms);
+      }
+    });
   }
 
   public dispose(): void {
@@ -190,7 +206,7 @@ export class Director {
       case "build":
       case "sell": {
         const { level } = this.world.board.state(tile);
-        const next = clamp(level + (event.kind === "build" ? 1 : -1), 0, 5);
+        const next = clamp(level + (event.kind === "build" ? (event.count ?? 1) : -1), 0, 5);
         this.say(run, seat, event.kind === "build" ? -amount : amount);
         await this.change(run, [[tile, { level: next }]]);
         return;

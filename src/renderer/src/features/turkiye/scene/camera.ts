@@ -34,6 +34,9 @@ const SWAY = { az: 0.075, el: 0.014, pace: 0.2 };
 /** One figure with some air, seen from its own height; `top` and `bottom` are
  *  CSS pixels it keeps clear of: the window's buttons and the row of faces. */
 const PICK = { tall: 1.3, middle: TILE_TOP + 0.52, el: 0.2, top: 62, bottom: 14 };
+/** Whoever won, beside the panel with the result: room for the dance on every
+ *  side, and this much more for every team-mate. */
+const WIN = { tall: 1.75, wide: 1.25, more: 0.44, middle: TILE_TOP + 0.56, el: 0.2 };
 const MAX_AZ = 1.15;
 const MIN_DIST = 5;
 /** How far from the middle of the board the middle of the picture gets by hand:
@@ -90,7 +93,7 @@ function place(camera: PerspectiveCamera, view: View): void {
   camera.updateMatrixWorld();
 }
 
-type Fitted = "overview" | "top" | "start" | "pick" | "menu";
+type Fitted = "overview" | "top" | "start" | "pick" | "menu" | "win";
 
 export class CameraRig {
   public readonly camera = new PerspectiveCamera(FOV, 1, 1, 120);
@@ -125,6 +128,8 @@ export class CameraRig {
   /** Share of the canvas's width that is left for the board. */
   private free = 1;
   private dock = 0;
+  /** How many stand in the picture of the winners. */
+  private crowd = 1;
 
   public constructor(private readonly still: boolean) {}
 
@@ -189,6 +194,12 @@ export class CameraRig {
       const y = PICK.middle - ((bottom - PICK.top) / 2 / this.height) * tall;
       return { x, y, z, az: START_TURN, el: PICK.el, dist: tall / 2 / Math.tan((FOV * Math.PI) / 360), aside: 0 };
     }
+    if (kind === "win") {
+      const { x, z } = lineSlot(1, 0, START_TURN);
+      const wide = (WIN.wide + (this.crowd - 1) * WIN.more) / (this.camera.aspect * (1 - Math.abs(this.aside)));
+      const dist = Math.max(WIN.tall, wide) / 2 / Math.tan((FOV * Math.PI) / 360);
+      return { x, y: WIN.middle, z, az: START_TURN, el: WIN.el, dist, aside: this.aside };
+    }
     if (kind !== "start" && kind !== "menu") {
       return this.fit(kind === "top" ? TOP_EL : OVERVIEW_EL);
     }
@@ -231,8 +242,9 @@ export class CameraRig {
   }
 
   /** One of the views that fit the window; a glance remembers the one it leaves for `back`. */
-  public rested(kind: Fitted, glance = false): void {
+  public rested(kind: Fitted, glance = false, crowd = 1): void {
     this.leave(glance);
+    this.crowd = crowd;
     this.fitted = kind;
     this.slid = false;
     this.rest = this.view(kind);

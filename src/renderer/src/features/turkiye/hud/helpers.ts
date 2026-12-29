@@ -200,6 +200,32 @@ export function canBuild(board: TurkiyeBoard, tile: number, seat = board.tiles[t
   return "";
 }
 
+/** The most houses this seat can put up in the tile's region now; 0 when it may
+ *  not build there at all. */
+export function mostHouses(board: TurkiyeBoard, tile: number, seat: number): number {
+  const region = regionTiles(tileRule(tile).region);
+  if (!ownsRegion(board, tile) || !sameSide(board.seats, board.tiles[tile]!.owner, seat)) return 0;
+  if (region.some((id) => board.tiles[id]!.mortgaged)) return 0;
+  const room = region.reduce((sum, id) => sum + 5 - board.tiles[id]!.level, 0);
+  return Math.min(room, Math.floor(Math.max(0, board.seats[seat]!.money) / houseCost(tile)));
+}
+
+/** The levels of the region's cities after `count` more houses, as the server
+ *  spreads them (buildMany): always to the city with the fewest; among equals the
+ *  tile itself comes first and then the region's last one. */
+export function spreadHouses(board: TurkiyeBoard, tile: number, count: number): { tile: number; from: number; to: number }[] {
+  const cities = regionTiles(tileRule(tile).region).map((id) => {
+    const { level } = board.tiles[id]!;
+    return { tile: id, from: level, to: level };
+  });
+  for (let i = 0; i < count; i += 1) {
+    const fewest = Math.min(...cities.map(({ to }) => to));
+    const lowest = cities.filter(({ to }) => to === fewest);
+    (lowest.find((city) => city.tile === tile) ?? lowest.at(-1)!).to += 1;
+  }
+  return cities;
+}
+
 /** Selling and mortgaging look at the owner's own cities of the region only. */
 const ownInRegion = (board: TurkiyeBoard, tile: number): number[] =>
   regionTiles(tileRule(tile).region).filter((id) => board.tiles[id]!.owner === board.tiles[tile]!.owner);
