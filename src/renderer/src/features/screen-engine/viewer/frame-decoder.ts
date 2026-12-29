@@ -156,8 +156,14 @@ export class FrameDecoder {
         this.failures = 0;
         const start = this.submitted.get(picture.timestamp);
         if (start !== undefined) {
-          this.submitted.delete(picture.timestamp);
           this.deps.onDecodeTime?.(this.clock() - start);
+        }
+        // Pictures come out in order: an older chunk still listed never gives one.
+        for (const pts of this.submitted.keys()) {
+          if (pts > picture.timestamp) {
+            break;
+          }
+          this.submitted.delete(pts);
         }
         this.deps.onFrame(picture);
       },

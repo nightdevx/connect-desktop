@@ -367,6 +367,16 @@ test("decoder_feeds_report_figures", ({ decoder: mod }) => {
   d.state = "closed";
   d.init.error(new Error("decode error"));
   assert.deepEqual(freezes, [3000, 4000]);
+  // A chunk the decoder swallowed long ago is not where a later freeze starts.
+  fd.push(frame(5, "key"));
+  fd.push(frame(6, "delta"));
+  fd.push(frame(7, "delta"));
+  d.init.output({ timestamp: 5000, close() {} });
+  d.init.output({ timestamp: 7000, close() {} });
+  fd.push(frame(8, "delta"));
+  d.state = "closed";
+  d.init.error(new Error("decode error"));
+  assert.deepEqual(freezes, [3000, 4000, 8000]);
 });
 
 test("view_stats_freeze_and_still_screen", ({ stats }) => {
