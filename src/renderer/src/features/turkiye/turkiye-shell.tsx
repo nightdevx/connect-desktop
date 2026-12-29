@@ -404,15 +404,34 @@ export function TurkiyeShell({
     });
   }, [scene, onStage, onScene]);
 
+  const finished = table ? isTableFinished(table) : false;
+  const ended = finished && settled;
+  // The server names the winner of a walkover without an event to play. A side
+  // wins together, without those who went broke or have left since.
+  const champion = ended ? board.seats[table?.winner ?? -1] : undefined;
+  const starKey = champion
+    ? board!.seats
+        .flatMap((seat, index) =>
+          (seat === champion || (seat.team > 0 && seat.team === champion.team)) && !seat.bankrupt && !seat.left
+            ? [index]
+            : [],
+        )
+        .join()
+    : "";
+  const stars = useMemo(() => (starKey ? starKey.split(",").map(Number) : []), [starKey]);
+  useEffect(() => {
+    onScene((current) => current.crown(stars));
+  }, [scene, stars, onScene]);
+
   // Behind the start screen and in the lobby everybody lines up on the first
   // corner, right of the panel; the figure being chosen stands there alone, over
-  // the row of faces.
-  const corner = !tableId ? "menu" : choosing ? "pick" : waiting ? "start" : null;
+  // the row of faces. So do those who have won, beside the result.
+  const corner = !tableId ? "menu" : choosing ? "pick" : waiting ? "start" : stars.length > 0 ? "win" : null;
   useEffect(() => {
     if (!corner) return;
     const makeRoom = (): void => {
       const root = rootRef.current;
-      const panel = root?.querySelector(".ttm > *, .tth-lobby-main");
+      const panel = root?.querySelector(".ttm > *, .tth-lobby-main, .tt-result-panel");
       const faces = root?.querySelector<HTMLElement>(".tth-pick-row");
       cover(
         panel ? -panel.getBoundingClientRect().right - AIR : 0,
@@ -421,14 +440,14 @@ export function TurkiyeShell({
       );
     };
     makeRoom();
-    onScene((current) => current.focus({ kind: corner }));
+    onScene((current) => current.focus(corner === "win" ? { kind: corner, seats: stars } : { kind: corner }));
     win.addEventListener("resize", makeRoom);
     return () => {
       win.removeEventListener("resize", makeRoom);
       cover(0, 0);
       onScene((current) => current.focus({ kind: "overview" }));
     };
-  }, [scene, corner, atStart, onScene, cover, win]);
+  }, [scene, corner, stars, atStart, onScene, cover, win]);
 
   const invited: TurkiyeDeck | null =
     board && settled && board.phase === "draw" && mySeat >= 0 && table?.turn === mySeat
@@ -580,13 +599,7 @@ export function TurkiyeShell({
   }, [menu, win]);
 
   // --- drawing ---------------------------------------------------------------
-  const finished = table ? isTableFinished(table) : false;
   const running = Boolean(table?.started) && !finished;
-  // The server names the winner of a walkover without an event to play.
-  const champion = finished && settled ? (table?.winner ?? -1) : -1;
-  useEffect(() => {
-    onScene((current) => current.crown(champion));
-  }, [scene, champion, onScene]);
   // The table hears of the flight, and what the others fly is shown here.
   useEffect(() => {
     if (!tableId) return;
@@ -629,7 +642,6 @@ export function TurkiyeShell({
         }
       : null;
 
-  const ended = finished && settled;
   // The lock goes with whoever plays; a trade and the end need the whole board.
   const locked = look === "follow" && !corner;
   const followed = trading || ended ? -1 : (turn ?? table?.turn ?? -1);

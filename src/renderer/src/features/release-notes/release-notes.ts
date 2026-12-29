@@ -44,6 +44,14 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     date: "2026-12-29",
     highlights: [
       {
+        kind: "new",
+        text: "Türkiye Turu'nda artık tek seferde birden çok ev dikebiliyorsun. Evlerin hangi şehirlere gideceği kartta yazıyor.",
+      },
+      {
+        kind: "improved",
+        text: "Türkiye Turu bitince kazanan konfetiler altında dans ediyor. Sonuç ekranındaki yazılar ayrı pencerede de rahat okunuyor.",
+      },
+      {
         kind: "improved",
         text: "Wi-Fi'den yayın izlerken görüntü daha az bulanıklaşıyor.",
       },

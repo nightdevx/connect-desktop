@@ -1,9 +1,10 @@
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 
 import type { MinigameTable } from "@shared/minigames";
 import type { TurkiyeBoard, TurkiyeTileRule } from "@shared/turkiye";
 import { sameSide, turkiyeMove } from "@shared/turkiye";
 import { TURKIYE_RULES } from "@shared/turkiye-rules";
+import { press } from "../press";
 
 import { arrivalCost } from "./arrival";
 import {
@@ -14,11 +15,13 @@ import {
   levelName,
   money,
   mortgageValue,
+  mostHouses,
   nameOf,
   ownsRegion,
   propertyMoves,
   regionOf,
   regionTiles,
+  spreadHouses,
   tileRule,
   type Verdict,
 } from "./helpers";
@@ -201,9 +204,46 @@ function Rents({ board, tile }: { board: TurkiyeBoard; tile: number }) {
   );
 }
 
+/** How many houses go up at once, in the place of the button that builds them. */
+function HouseStepper({ board, tile, count, most, busy, onCount, onBuild }: {
+  board: TurkiyeBoard;
+  tile: number;
+  count: number;
+  most: number;
+  busy: boolean;
+  onCount: (count: number) => void;
+  onBuild: () => void;
+}) {
+  const hotel = count === 1 && spreadHouses(board, tile, 1).some(({ from, to }) => to === 5 && from < 5);
+  return (
+    <div className="ttk-build" role="group" aria-label="Ev dik" data-many={count > 1 || undefined}>
+      <button type="button" aria-label="Bir ev azalt" {...press(busy || count <= 1, () => onCount(count - 1))}>
+        <Icon name="less" size={18} />
+      </button>
+      <button type="button" className="ttk-build-go" {...press(busy, onBuild)}>
+        <span>{hotel ? "Otel yap" : count === 1 ? "Ev dik" : `${count} ev dik`}</span>
+        <b>{money(count * houseCost(tile))}</b>
+      </button>
+      <button type="button" aria-label="Bir ev artır" {...press(busy || count >= most, () => onCount(count + 1))}>
+        <Icon name="more" size={18} />
+      </button>
+    </div>
+  );
+}
+
+/** Where those houses go; "" when it is the one house of the card's own city. */
+function housesText(board: TurkiyeBoard, tile: number, count: number): string {
+  const cities = spreadHouses(board, tile, count);
+  if (count === 1 && cities.some((city) => city.tile === tile && city.to > city.from)) return "";
+  if (cities.every(({ to }) => to === 5)) return "Üç şehir de otel olur.";
+  const list = cities.map(({ tile: id, to }) => `${tileRule(id).name} ${to === 5 ? "otel" : to}`).join(", ");
+  return `${list}${cities.at(-1)!.to === 5 ? "" : " ev"} olur.`;
+}
+
 /** The three cities of the region, each with the face of who holds it, and
- *  what holding all of them does; `brief` leaves that out. */
-function Region({ board, tile, brief }: { board: TurkiyeBoard; tile: number; brief: boolean }) {
+ *  what holding all of them does; `brief` leaves that out. `plan` says instead
+ *  what the houses about to be built make of them. */
+function Region({ board, tile, brief, plan }: { board: TurkiyeBoard; tile: number; brief: boolean; plan: string }) {
   const cities = regionTiles(tileRule(tile).region);
   const pledged = cities.some((id) => board.tiles[id]!.mortgaged);
   return (
@@ -219,13 +259,14 @@ function Region({ board, tile, brief }: { board: TurkiyeBoard; tile: number; bri
           );
         })}
       </ul>
-      {!brief && (
-        <p>
-          {!ownsRegion(board, tile)
-            ? "Üçü de alınırsa evsiz kira iki katı, ev dikilir."
-            : pledged
-              ? "Bölge tamam. İpotek kalkmadan ev dikilmez."
-              : "Bölge tamam. Evsiz kira iki katı, ev dikilir."}
+      {(!brief || plan) && (
+        <p aria-live="polite">
+          {plan ||
+            (!ownsRegion(board, tile)
+              ? "Üçü de alınırsa evsiz kira iki katı, ev dikilir."
+              : pledged
+                ? "Bölge tamam. İpotek kalkmadan ev dikilmez."
+                : "Bölge tamam. Evsiz kira iki katı, ev dikilir.")}
         </p>
       )}
     </div>
@@ -252,6 +293,10 @@ export function TileCard(props: Props) {
   // every one of its side.
   const cash = mine ? cashAction(board, tile, moves) : null;
   const building = mine || (ownsRegion(board, tile) && sameSide(board.seats, state.owner, mySeat));
+  // From any city of a region the whole region is built on.
+  const most = settled && moves.build && rule.kind === "city" ? mostHouses(board, tile, mySeat) : 0;
+  const [picked, setPicked] = useState(1);
+  const houses = Math.min(picked, most);
   const actions = [
     trade ? (
       <Button
@@ -264,7 +309,18 @@ export function TileCard(props: Props) {
         {trade.label}
       </Button>
     ) : null,
-    building && moves.build && rule.kind === "city" && state.level < 5 && !state.mortgaged
+    houses > 0 ? (
+      <HouseStepper
+        key="build"
+        {...{ board, tile, most, busy }}
+        count={houses}
+        onCount={setPicked}
+        onBuild={() => {
+          setPicked(1);
+          act(turkiyeMove.houses(tile, houses));
+        }}
+      />
+    ) : building && moves.build && rule.kind === "city" && state.level < 5 && !state.mortgaged
       ? action(
           state.level === 4 ? "Otel yap" : "Ev dik",
           money(houseCost(tile)),
@@ -327,7 +383,13 @@ export function TileCard(props: Props) {
                 <dd>{money(mortgageValue(tile))}</dd>
               </div>
             </dl>
-            {region && <Region board={board} tile={tile} brief={arrival !== undefined || trade !== undefined} />}
+            {region && (
+              <Region
+                {...{ board, tile }}
+                brief={arrival !== undefined || trade !== undefined}
+                plan={houses > 0 ? housesText(board, tile, houses) : ""}
+              />
+            )}
           </>
         ) : (
           <>

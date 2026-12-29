@@ -167,7 +167,7 @@ export type TurkiyeEventKind =
   | "pot" // seat takes the festival pot; amount
   | "stuck" // seat is stuck in Trafik
   | "free" // seat left Trafik; amount paid (0 with a card)
-  | "build" // tile, amount
+  | "build" // tile, amount; count
   | "sell" // tile, amount
   | "mortgage" // tile, amount
   | "redeem" // tile, amount
@@ -194,6 +194,8 @@ export interface TurkiyeEvent {
   /** Card id, for "card". */
   card?: string;
   offer?: TurkiyeOffer;
+  /** Houses of one "build" event; 1 when left out. */
+  count?: number;
 }
 
 export interface TurkiyeBoard {
@@ -239,6 +241,8 @@ export const turkiyeMove = {
   draw: () => "draw",
   die: () => "die",
   build: (tile: number) => `build:${tile}`,
+  /** This many in the tile's region, spread evenly; all of them or none. */
+  houses: (tile: number, count: number) => `houses:${tile}:${count}`,
   sell: (tile: number) => `sell:${tile}`,
   mortgage: (tile: number) => `mortgage:${tile}`,
   redeem: (tile: number) => `redeem:${tile}`,
