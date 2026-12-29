@@ -19,7 +19,11 @@
 //     at the limit;
 //   - reports the viewport: a change (even a burst of resize steps) is reported
 //     once, within 500 ms, with the new size; decode time (p95), drops and
-//     freezes go out each second and count from the previous report.
+//     freezes go out each second and count from the previous report;
+//   - measures what is shown: a freeze costs the time the next picture came
+//     later than the timestamps say, a still screen is no freeze and no frame
+//     interval, a figure without samples is left out, and a replaced picture
+//     that never reached the video is not counted.
 //
 // Built with Vite, as the other renderer checks are; WebCodecs is faked.
 //
@@ -52,6 +56,8 @@ const buildViewer = async () => {
             codecs: path.join(viewerDir, "codecs.ts"),
             decoder: path.join(viewerDir, "frame-decoder.ts"),
             report: path.join(viewerDir, "viewer-report.ts"),
+            stats: path.join(viewerDir, "view-stats.ts"),
+            session: path.join(viewerDir, "viewer-session.ts"),
           },
           formats: ["es"],
           fileName: (_format, name) => `${name}.mjs`,
@@ -59,7 +65,13 @@ const buildViewer = async () => {
       },
     });
     const load = (name) => import(pathToFileURL(path.join(outDir, `${name}.mjs`)).href);
-    return { codecs: await load("codecs"), decoder: await load("decoder"), report: await load("report") };
+    return {
+      codecs: await load("codecs"),
+      decoder: await load("decoder"),
+      report: await load("report"),
+      stats: await load("stats"),
+      session: await load("session"),
+    };
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
@@ -336,7 +348,7 @@ test("decoder_feeds_report_figures", ({ decoder: mod }) => {
     codecFailed: () => {},
     onDecodeTime: (ms) => times.push(ms),
     onDrop: () => drops.push(1),
-    onFreeze: () => freezes.push(1),
+    onFreeze: (lostPtsUs) => freezes.push(lostPtsUs),
     now: () => clock,
   });
   const frame = (frameNo, kind) => ({ shareId: "s1", stream: 1, frameNo, kind, codec: "h264", ptsUs: frameNo * 1000, data: kind === "key" ? H264_KEY : DELTA });
@@ -349,11 +361,92 @@ test("decoder_feeds_report_figures", ({ decoder: mod }) => {
   assert.deepEqual(times, [7]);
   d.decodeQueueSize = mod.MAX_DECODE_QUEUE + 1;
   fd.push(frame(3, "delta"));
-  assert.deepEqual([drops.length, freezes.length], [2, 1]);
+  assert.deepEqual([drops.length, freezes], [2, [3000]], "the freeze names the first picture lost");
   d.decodeQueueSize = 0;
+  fd.push(frame(4, "recovery")); // still inside the decoder when it fails
   d.state = "closed";
   d.init.error(new Error("decode error"));
-  assert.equal(freezes.length, 2);
+  assert.deepEqual(freezes, [3000, 4000]);
+});
+
+test("view_stats_freeze_and_still_screen", ({ stats }) => {
+  let clock = 0;
+  const view = stats.createViewStats(() => clock);
+  const show = (atMs, ptsMs) => {
+    clock = atMs;
+    view.picture(ptsMs * 1000);
+  };
+  view.freeze(0);
+  view.decodeTime(4);
+  view.decodeTime(6);
+  assert.deepEqual(view.take(), { decodeMs: 5 }, "nothing shown yet: no freeze, no interval");
+
+  show(1000, 0);
+  show(1017, 17);
+  assert.deepEqual(view.take(), { frameIntervalMs: 17, freezes: 0, freezeMs: 0 });
+
+  // a still screen: the pictures are as far apart as their timestamps
+  show(4017, 3017);
+  assert.deepEqual(view.take(), { freezes: 0, freezeMs: 0 });
+
+  // frames from 3034 on are lost; one queued before them is still shown
+  view.freeze(3_034_000);
+  view.freeze(3_034_000);
+  show(4030, 3030);
+  show(4330, 3330); // the recovery picture: due at 4034, came 296 ms later
+  show(4346, 3346);
+  assert.deepEqual(view.take(), { frameIntervalMs: 14.5, freezes: 1, freezeMs: 296 });
+
+  // the lost picture is unknown: the next one's own timestamp is what it is held to
+  view.freeze();
+  show(4846, 3446);
+  assert.deepEqual(view.take(), { freezes: 2, freezeMs: 696 });
+  assert.deepEqual(view.take(), { freezes: 2, freezeMs: 696 }, "totals since the watch began");
+});
+
+test("session_counts_only_shown_pictures", async ({ session, stats }) => {
+  let finishWrite;
+  globalThis.MediaStreamTrackGenerator = class {
+    writable = { getWriter: () => ({ write: () => new Promise((r) => (finishWrite = r)), close: async () => {} }) };
+    stop() {}
+  };
+  globalThis.MediaStream = class {};
+  globalThis.EncodedVideoChunk = class {
+    constructor(init) {
+      Object.assign(this, init);
+    }
+  };
+  let push;
+  let out;
+  let clock = 0;
+  const view = stats.createViewStats(() => clock);
+  const stop = session.startViewerSession(
+    "s1",
+    {},
+    {
+      subscribe: (_id, onFrame) => ((push = onFrame), () => {}),
+      decodeCaps: async () => [],
+      sendDecodeFailed: () => {},
+      sendDecodeCaps: () => {},
+      createDecoder: (init) => ((out = init.output), { state: "configured", decodeQueueSize: 0, configure() {}, decode() {}, close() {} }),
+      viewStats: view,
+    },
+  );
+  push({ shareId: "s1", stream: 1, frameNo: 1, kind: "key", codec: "h264", ptsUs: 0, data: H264_KEY });
+  const emit = (atMs, ptsMs) => {
+    clock = atMs;
+    out({ timestamp: ptsMs * 1000, close() {} });
+  };
+  emit(0, 0); // being written
+  emit(16, 16); // waits, then replaced
+  emit(33, 33);
+  clock = 40;
+  finishWrite();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const { decodeMs, ...shown } = view.take();
+  assert.equal(typeof decodeMs, "number", "decode time not fed");
+  assert.deepEqual(shown, { frameIntervalMs: 40, freezes: 0, freezeMs: 0 });
+  stop();
 });
 
 test("viewport_change_reported_within_500ms", ({ report }) => {

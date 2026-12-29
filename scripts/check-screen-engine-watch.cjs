@@ -362,6 +362,20 @@ test("sound follows the controls", async ({ startEkranWatch }) => {
   watch.stop();
 });
 
+test("the viewer's own figures", async ({ startEkranWatch }) => {
+  const fake = setup();
+  const watch = startEkranWatch({ shareId: "s_20", room: { kind: "lobby", id: "l1" }, e2eeKey: null, onEnded: () => undefined });
+  assert.deepEqual(watch.takeViewStats(), {}, "nothing measured yet: the row carries none of them");
+  const { viewStats } = fake.sessionDeps;
+  viewStats.picture(0);
+  viewStats.freeze(16_000);
+  viewStats.picture(16_000);
+  viewStats.decodeTime(3);
+  const row = watch.takeViewStats();
+  assert.deepEqual([row.decodeMs, row.freezes, typeof row.freezeMs], [3, 1, "number"]);
+  watch.stop();
+});
+
 test("the PiP copy", async ({ startEkranWatch }) => {
   const fake = setup();
   const watch = startEkranWatch({ shareId: "s_7", room: { kind: "lobby", id: "l1" }, e2eeKey: null, onEnded: () => undefined });

@@ -130,6 +130,7 @@ export function useEkranWatches(params: UseEkranWatchesParams): void {
           cursorBadMessages: cursorStats.badMessages,
           cursorEvictedShapes: cursorStats.evictedShapes,
           silenceFilled: typeof row.shareId === "string" ? watches.get(row.shareId)?.silenceFilled() : undefined,
+          ...(typeof row.shareId === "string" ? watches.get(row.shareId)?.takeViewStats() : undefined),
         }));
         mediaDiagnostics.recordEkranStats(event.shares, rows);
       }),
