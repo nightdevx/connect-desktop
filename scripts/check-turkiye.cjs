@@ -1127,7 +1127,7 @@ const main = async () => {
       const everything = new Set();
 
       /** Plays one event in steps of 10 ms; what was heard, and after how many ms. */
-      const film = async (next, { reducedMotion = false, instantly = false, doubles = 0, skipAt = -1 } = {}) => {
+      const film = async (next, { reducedMotion = false, instantly = false, doubles = 0, skipAt = -1, flies = false } = {}) => {
         const heard = [];
         let ms = 0;
         let over = false;
@@ -1144,7 +1144,7 @@ const main = async () => {
             // The walk says how long it takes, since a figure with wings flies the long ones: here, as on foot.
             walk: (seat, from, tile) => {
               const steps = (tile - from + 36) % 36;
-              return { steps, time: Math.min(3000, Math.max(700, 380 + steps * 270)), step: still };
+              return { steps, time: Math.min(3000, Math.max(700, 380 + steps * 270)), flies, step: still };
             },
           },
           dice: { center: null, throw: () => still, glow: still, hop: () => still },
@@ -1204,6 +1204,7 @@ const main = async () => {
       assert.ok(cut.length > 0 && cut.every(({ ms }) => ms <= 1000), "a skipped walk goes silent");
       assert.equal((await walk(8, { reducedMotion: true })).length, 1, "a cut is one step");
       assert.deepEqual(await cues(event(1, "roll", { dice: [3, 4] }), { reducedMotion: true }), ["dice"]);
+      assert.deepEqual(await walk(8, { flies: true }), [], "one that flies takes no steps");
       delete globalThis.window;
 
       const { readSounds, withLevel } = await bundle("src/renderer/src/features/turkiye/sound-level.ts");
