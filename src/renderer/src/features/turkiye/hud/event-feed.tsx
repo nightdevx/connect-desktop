@@ -54,7 +54,9 @@ export function sentence(event: TurkiyeEvent, table: MinigameTable, mySeat: numb
         ? did(`${cash} verip Trafik'ten çıktı`, `${cash} verip Trafik'ten çıktın`)
         : did("Trafik'ten çıktı", "Trafik'ten çıktın");
     case "build":
-      return did(`ev dikti: ${place}`, `Ev diktin: ${place}`);
+      return (event.count ?? 1) > 1
+        ? did(`${event.count} ev dikti: ${place}`, `${event.count} ev diktin: ${place}`)
+        : did(`ev dikti: ${place}`, `Ev diktin: ${place}`);
     case "sell":
       return did(`ev sattı: ${place}`, `Ev sattın: ${place}`);
     case "mortgage":

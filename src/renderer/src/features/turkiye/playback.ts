@@ -108,7 +108,7 @@ export function applyEvent(board: TurkiyeBoard, event: TurkiyeEvent): TurkiyeBoa
       break;
     case "build":
     case "sell":
-      if (tile) tile.level += event.kind === "build" ? 1 : -1;
+      if (tile) tile.level += event.kind === "build" ? (event.count ?? 1) : -1;
       money(seat, event.kind === "build" ? -event.amount : event.amount);
       break;
     case "mortgage":

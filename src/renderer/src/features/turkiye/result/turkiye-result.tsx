@@ -72,7 +72,7 @@ export function TurkiyeResult(props: TurkiyeResultProps) {
   );
 
   return (
-    <section className="tt-result" aria-labelledby="tt-result-title">
+    <section className="tt-result" data-won={winner !== null || undefined} aria-labelledby="tt-result-title">
       <div
         className="tt-result-sign"
         style={{ "--tt-seat": winner === null || won ? undefined : pawnOf(winner).color } as CSSProperties}

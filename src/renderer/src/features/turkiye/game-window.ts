@@ -89,6 +89,11 @@ export function takeOut(): boolean {
   // The one name and address main lets through (src/main/game-window.ts).
   const own = window.open("about:blank", "turkiye-turu") as GameWindow | null;
   if (!own) return false;
+  // An empty page is in quirks mode, where a table takes the body's colour and the
+  // browser's font size and not those of the screen it lies on.
+  own.document.open();
+  own.document.write("<!doctype html><html><head></head><body></body></html>");
+  own.document.close();
   const root = own.document.documentElement;
   for (const { name, value } of document.documentElement.attributes) root.setAttribute(name, value);
   // The window's own frame has the title bar.
