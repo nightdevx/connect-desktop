@@ -77,6 +77,7 @@ export interface VoiceStats {
   rttMs: number | null;
   /** The worse of this machine's two directions. */
   packetLossPct: number | null;
+  /** This machine's own line; null when only a speaker's could be measured. */
   jitterMs: number | null;
   /** The worst path the voice is on. */
   transportPath: IcePathKind | null;

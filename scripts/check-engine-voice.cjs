@@ -352,14 +352,20 @@ const main = async () => {
     assert.deepEqual(h.last("onSpeakingChanged"), [["bob"]], "SPEAKING: while deafened");
     assert.equal(h.last("onMembersChanged")[0].bob.microphone.subscribed, false);
 
-    h.emit({ type: "stats", rttMs: 20, path: "tunnel", up: { lossPct: 1, jitterMs: 9 }, down: { lossPct: 5, jitterMs: 3 }, latency: null });
+    h.emit({ type: "stats", rttMs: 20, path: "tunnel", up: { lossPct: 1, jitterMs: 9 }, down: { lossPct: 5, jitterMs: 73 }, latency: null, talkers: [{}] });
     const [{ at, ...stats }] = h.last("onStats");
     assert.ok(at > 0);
-    assert.deepEqual(stats, { rttMs: 20, packetLossPct: 5, jitterMs: 3, transportPath: "tcp", latency: null }, "STATS");
-    h.emit({ type: "stats", rttMs: null, path: null, up: null, down: null, latency: null });
+    // One voice: its jitter may be its speaker's own link.
+    assert.deepEqual(stats, { rttMs: 20, packetLossPct: 5, jitterMs: 9, transportPath: "tcp", latency: null }, "STATS");
+    h.emit({ type: "stats", rttMs: 20, path: "udp", up: { lossPct: 0, jitterMs: 9 }, down: { lossPct: 0, jitterMs: 40 }, latency: null, talkers: [{}, {}] });
+    assert.equal(h.last("onStats")[0].jitterMs, 40, "STATS every voice late is this machine's link");
+    h.emit({ type: "stats", rttMs: 20, path: "udp", up: null, down: { lossPct: 0, jitterMs: 73 }, latency: null, talkers: [{}] });
+    assert.equal(h.last("onStats")[0].jitterMs, null, "STATS muted, with one other voice");
+    h.emit({ type: "stats", rttMs: null, path: null, up: null, down: null, latency: null, talkers: [] });
     assert.equal(h.last("onStats")[0].packetLossPct, null, "STATS: unknown is not zero");
-    const latency = { totalMs: 90 };
-    h.emit({ type: "stats", rttMs: 20, path: "udp", up: null, down: null, latency });
+    const latency = { totalMs: 165, networkMs: 24, jitterBufferMs: 83, outputMs: 21, processingMs: 37 };
+    const measured = { totalMs: 165.4324325, networkMs: 24.356499, jitterBufferMs: 83.041664, outputMs: 21.403, processingMs: 36.618 };
+    h.emit({ type: "stats", rttMs: 20, path: "udp", up: null, down: null, latency: measured, talkers: [] });
     assert.deepEqual([h.last("onStats")[0].transportPath, h.last("onStats")[0].latency], ["udp", latency], "STATS");
 
     h.clear();

@@ -2,6 +2,7 @@ import type { CodecCap } from "@shared/screen-engine-protocol";
 import type { EngineFrame } from "../frame-source";
 import { FrameDecoder, type DecoderLike } from "./frame-decoder";
 import type { ScreenAudio } from "./screen-audio";
+import type { ViewStats } from "./view-stats";
 import { createViewerReporter, type ViewerReportPayload } from "./viewer-report";
 import { watchViewport } from "./viewer-viewport";
 
@@ -22,6 +23,8 @@ export interface ViewerSessionDeps {
   createDecoder?: (init: VideoDecoderInit) => DecoderLike;
   /** The share's sound (F5.4): takes its Opus frames and paces the pictures to it. */
   audio?: Pick<ScreenAudio, "push" | "showPicture">;
+  /** Figures for the media diagnostics; the reporter above is the engine's. */
+  viewStats?: ViewStats;
   /** Sees each picture just before it goes to the track; must not keep or close it (F7.5: the PiP copy). */
   onPicture?: (picture: VideoFrame) => void;
   /** Replaces watchViewport, for an owner that knows more about where the picture is shown (F7.5: PiP copy, hidden). */
@@ -53,6 +56,7 @@ export function startViewerSession(shareId: string, video: HTMLVideoElement, dep
       return;
     }
     writing = true;
+    deps.viewStats?.picture(picture.timestamp);
     deps.onPicture?.(picture);
     writer
       .write(picture)
@@ -89,9 +93,15 @@ export function startViewerSession(shareId: string, video: HTMLVideoElement, dep
   const decoder = new FrameDecoder({
     createDecoder: deps.createDecoder ?? ((init) => new VideoDecoder(init)),
     onFrame: (picture) => (deps.audio ? deps.audio.showPicture(picture, show) : show(picture)),
-    onDecodeTime: (ms) => reporter?.decodeTime(ms),
+    onDecodeTime: (ms) => {
+      reporter?.decodeTime(ms);
+      deps.viewStats?.decodeTime(ms);
+    },
     onDrop: () => reporter?.drop(),
-    onFreeze: () => reporter?.freeze(),
+    onFreeze: (lostPtsUs) => {
+      reporter?.freeze();
+      deps.viewStats?.freeze(lostPtsUs);
+    },
     decodeFailed: (stream, frameNo, reset) => void deps.sendDecodeFailed({ shareId, stream, frameNo, reset }),
     // The preference this codec's cap was found with; none known yet: prefer-hardware.
     preference: (codec) => {

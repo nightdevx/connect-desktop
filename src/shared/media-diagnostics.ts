@@ -330,12 +330,15 @@ export interface MediaDiagnosticsEkranEngineSummary {
   keyFrames: number;
 }
 
-/** Viewer side; stays empty until the renderer reports decode numbers. */
+/** Viewer side; a figure nobody measured stays null. */
 export interface MediaDiagnosticsEkranViewerSummary {
   decodeMs: MediaDiagnosticsStat | null;
   frameIntervalMs: MediaDiagnosticsStat | null;
-  freezeMs: number;
-  freezes: number;
+  /** Decoder freezes only, over every watch; a stop after packet loss shows in recoveryRequests. */
+  freezeMs: number | null;
+  freezes: number | null;
+  /** Requests for a key or recovery frame: some when joining, several per loss or decoder freeze. */
+  recoveryRequests: number | null;
   /** Cursor messages the page could not use, and shapes pushed out of its cache (F5.5). */
   cursorBadMessages: number;
   cursorEvictedShapes: number;
@@ -350,6 +353,9 @@ export interface MediaDiagnosticsEkranSummary {
 
 const statNum = (row: Record<string, unknown>, key: string): number | null =>
   typeof row[key] === "number" && Number.isFinite(row[key]) ? (row[key] as number) : null;
+
+const addNum = (total: number | null, value: number | null): number | null =>
+  value === null ? total : (total ?? 0) + value;
 
 const statStr = (row: Record<string, unknown>, key: string): string | null =>
   typeof row[key] === "string" ? (row[key] as string) : null;
@@ -402,8 +408,9 @@ export const accumulateEkranStats = (
     const v: MediaDiagnosticsEkranViewerSummary = next.viewer ?? {
       decodeMs: null,
       frameIntervalMs: null,
-      freezeMs: 0,
-      freezes: 0,
+      freezeMs: null,
+      freezes: null,
+      recoveryRequests: null,
       cursorBadMessages: 0,
       cursorEvictedShapes: 0,
       silenceFilled: 0,
@@ -411,8 +418,9 @@ export const accumulateEkranStats = (
     next.viewer = {
       decodeMs: pushStat(v.decodeMs, statNum(row, "decodeMs")),
       frameIntervalMs: pushStat(v.frameIntervalMs, statNum(row, "frameIntervalMs")),
-      freezeMs: statNum(row, "freezeMs") ?? v.freezeMs,
-      freezes: statNum(row, "freezes") ?? v.freezes,
+      freezeMs: addNum(v.freezeMs, statNum(row, "freezeMs")),
+      freezes: addNum(v.freezes, statNum(row, "freezes")),
+      recoveryRequests: addNum(v.recoveryRequests, statNum(row, "recoveryRequests")),
       cursorBadMessages: statNum(row, "cursorBadMessages") ?? v.cursorBadMessages,
       cursorEvictedShapes: statNum(row, "cursorEvictedShapes") ?? v.cursorEvictedShapes,
       silenceFilled: statNum(row, "silenceFilled") ?? v.silenceFilled,

@@ -237,6 +237,8 @@ export type EngineShareStats = {
   ltrRecoveries: number;
   keyFrames: number;
   skippedFrames: number;
+  encoder?: string | null;
+  codec?: string | null;
 };
 
 export interface StatsEvent {

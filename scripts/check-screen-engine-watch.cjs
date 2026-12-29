@@ -13,6 +13,8 @@
 //     `unwatch` follows an engine end;
 //   - sound follows the controls: per-share volume, mute and the output volume
 //     reach the share's sound, the device reaches the loop;
+//   - stats rows carry the recovery requests of their period, never the engine's
+//     total;
 //   - the PiP copy: drawn with the cursor, released when the window lets go, and
 //     a watch ending under an open window ends its track;
 //   - pip reports pip size: while the PiP window shows the copy the reports say
@@ -52,10 +54,16 @@ const FAKES = {
     "export const subscribe = (...a) => globalThis.__fake.subscribe(...a); export const onFrameChannelFailed = (l) => ((globalThis.__fake.channelFailed = l), () => (globalThis.__fake.channelFailed = null));",
   "./viewer/audio-loop": "export const openAudioLoop = () => globalThis.__fake.loop;",
   "./viewer/codecs": "export const decodeCaps = () => globalThis.__fake.decodeCaps();",
-  "./viewer/cursor-overlay": "export const startCursorOverlay = (...a) => globalThis.__fake.cursor(...a);",
+  "./viewer/cursor-overlay":
+    "export const startCursorOverlay = (...a) => globalThis.__fake.cursor(...a); export const cursorStats = { badMessages: 0, evictedShapes: 0 };",
   "./viewer/screen-audio": "export class ScreenAudio { constructor() { return globalThis.__fake.audio; } }",
   "./viewer/viewer-session": "export const startViewerSession = (...a) => globalThis.__fake.session(...a);",
   "./viewer/viewer-viewport": "export const watchViewport = (...a) => globalThis.__fake.viewport(...a);",
+  "@/services/media-diagnostics":
+    "export const mediaDiagnostics = { recordEkranStats: (_shares, rows) => globalThis.__fake.recorded.push(rows) };",
+  // Effects run at once, their cleanups when the test says.
+  react:
+    "export const useEffect = (run) => void globalThis.__fake.cleanups.push(run()); export const useRef = (current) => ({ current }); export const useSyncExternalStore = (_s, get) => get();",
 };
 
 const buildWatch = async () => {
@@ -85,6 +93,7 @@ const buildWatch = async () => {
           entry: {
             watch: path.join(engineDir, "ekran-watch.ts"),
             "self-preview": path.join(engineDir, "self-preview.ts"),
+            watches: path.join(engineDir, "use-ekran-watches.ts"),
           },
           formats: ["es"],
           fileName: (_format, name) => `${name}.mjs`,
@@ -93,7 +102,8 @@ const buildWatch = async () => {
     });
     const watch = await import(pathToFileURL(path.join(outDir, "watch.mjs")).href);
     const self = await import(pathToFileURL(path.join(outDir, "self-preview.mjs")).href);
-    return { ...watch, ...self };
+    const watches = await import(pathToFileURL(path.join(outDir, "watches.mjs")).href);
+    return { ...watch, ...self, ...watches };
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
@@ -233,6 +243,8 @@ const setup = ({ ticketOk = true } = {}) => {
     session: null,
     cursorChanged: null,
     current: null,
+    recorded: [],
+    cleanups: [],
   };
   fake.service = {
     ticket: async (payload) => {
@@ -360,6 +372,42 @@ test("sound follows the controls", async ({ startEkranWatch }) => {
   assert.equal(fake.sink, "dev-2");
   assert.equal(watch.silenceFilled(), 4);
   watch.stop();
+});
+
+test("the viewer's own figures", async ({ startEkranWatch }) => {
+  const fake = setup();
+  const watch = startEkranWatch({ shareId: "s_20", room: { kind: "lobby", id: "l1" }, e2eeKey: null, onEnded: () => undefined });
+  assert.deepEqual(watch.takeViewStats(), {}, "nothing measured yet: the row carries none of them");
+  const { viewStats } = fake.sessionDeps;
+  viewStats.picture(0);
+  viewStats.freeze(16_000);
+  viewStats.picture(16_000);
+  viewStats.decodeTime(3);
+  const row = watch.takeViewStats(2);
+  assert.deepEqual([row.decodeMs, row.freezes, typeof row.freezeMs, row.recoveryRequests], [3, 1, "number", 2]);
+  watch.stop();
+});
+
+test("stats rows carry the recovery requests of their period", async ({ useEkranWatches }) => {
+  const fake = setup();
+  useEkranWatches({
+    roomId: "l1",
+    targets: [{ userId: "u", shareId: "s_21", volumePercent: 100, muted: false }],
+    deafened: false,
+    masterPercent: 100,
+    sinkId: "",
+    callFrameKey: () => null,
+    onWatchFailed: () => assert.fail("watch failed"),
+  });
+  for (const total of [3, 5]) {
+    fake.emit({ type: "stats", shares: [], watches: [{ shareId: "s_21", recoveryRequests: total }, { shareId: "stopped", recoveryRequests: 9 }] });
+  }
+  assert.deepEqual(
+    fake.recorded.map((rows) => rows.map((row) => row.recoveryRequests)),
+    [[3, undefined], [2, undefined]],
+    "a total in a row would be added up again every 2 s",
+  );
+  for (const cleanup of fake.cleanups) cleanup?.();
 });
 
 test("the PiP copy", async ({ startEkranWatch }) => {
