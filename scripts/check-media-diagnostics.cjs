@@ -620,6 +620,10 @@ for (const verdict of deriveVerdicts(
     [2, 1, 9],
     "the page's own viewer counters (cursor, silence fill) are missing",
   );
+  const unmeasured = diag.accumulateEkranStats(null, [], [{ shareId: "s" }]);
+  assert.deepEqual([unmeasured.viewer.freezes, unmeasured.viewer.freezeMs], [null, null], "unmeasured freezes must not read as 0");
+  const kept = diag.accumulateEkranStats(summary, [], [{ shareId: "s" }]);
+  assert.deepEqual([kept.viewer.freezes, kept.viewer.freezeMs], [1, 120], "a row without the fields keeps the totals");
   assert.equal(diag.accumulateEkranStats(null, [], []), null, "an empty stats event must leave the summary empty");
   assert.ok(shared.includes("ekran?:"), "MediaDiagnosticsSummary lost the ekran field");
   assert.ok(collector.includes("ekran: this.ekran"), "buildSummary no longer carries the ekran fields");

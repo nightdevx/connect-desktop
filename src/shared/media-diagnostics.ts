@@ -330,12 +330,12 @@ export interface MediaDiagnosticsEkranEngineSummary {
   keyFrames: number;
 }
 
-/** Viewer side; stays empty until the renderer reports decode numbers. */
+/** Viewer side; a figure nobody measured stays null. */
 export interface MediaDiagnosticsEkranViewerSummary {
   decodeMs: MediaDiagnosticsStat | null;
   frameIntervalMs: MediaDiagnosticsStat | null;
-  freezeMs: number;
-  freezes: number;
+  freezeMs: number | null;
+  freezes: number | null;
   /** Cursor messages the page could not use, and shapes pushed out of its cache (F5.5). */
   cursorBadMessages: number;
   cursorEvictedShapes: number;
@@ -402,8 +402,8 @@ export const accumulateEkranStats = (
     const v: MediaDiagnosticsEkranViewerSummary = next.viewer ?? {
       decodeMs: null,
       frameIntervalMs: null,
-      freezeMs: 0,
-      freezes: 0,
+      freezeMs: null,
+      freezes: null,
       cursorBadMessages: 0,
       cursorEvictedShapes: 0,
       silenceFilled: 0,
