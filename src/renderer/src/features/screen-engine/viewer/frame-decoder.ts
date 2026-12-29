@@ -29,8 +29,8 @@ export interface FrameDecoderDeps {
   onDecodeTime?: (ms: number) => void;
   /** A frame was dropped instead of shown. */
   onDrop?: () => void;
-  /** Pictures stopped until a key or recovery frame. */
-  onFreeze?: () => void;
+  /** Pictures stopped until a key or recovery frame; `lostPtsUs` is the first one not decoded, when known. */
+  onFreeze?: (lostPtsUs?: number) => void;
   now?: () => number;
 }
 
@@ -120,7 +120,7 @@ export class FrameDecoder {
       this.asked = true;
       this.report(frame.frameNo, false);
       this.deps.onDrop?.();
-      this.deps.onFreeze?.();
+      this.deps.onFreeze?.(frame.ptsUs);
       return;
     }
     this.decode(frame, "delta");
@@ -156,8 +156,14 @@ export class FrameDecoder {
         this.failures = 0;
         const start = this.submitted.get(picture.timestamp);
         if (start !== undefined) {
-          this.submitted.delete(picture.timestamp);
           this.deps.onDecodeTime?.(this.clock() - start);
+        }
+        // Pictures come out in order: an older chunk still listed never gives one.
+        for (const pts of this.submitted.keys()) {
+          if (pts > picture.timestamp) {
+            break;
+          }
+          this.submitted.delete(pts);
         }
         this.deps.onFrame(picture);
       },
@@ -209,11 +215,13 @@ export class FrameDecoder {
     }
     // A preferred config that never showed a picture gets one try with no-preference first.
     const retry = this.hardware !== "no-preference" && !this.pictured;
+    // The oldest chunk still inside has no picture and never will.
+    const lost = this.submitted.keys().next().value;
     this.closeDecoder();
     this.wait = "key";
     this.asked = true;
     this.report(this.lastFrameNo, true);
-    this.deps.onFreeze?.();
+    this.deps.onFreeze?.(lost);
     if (retry) {
       this.noPreference.add(this.codec);
       return;

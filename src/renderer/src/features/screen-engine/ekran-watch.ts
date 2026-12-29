@@ -6,6 +6,7 @@ import { decodeCaps } from "./viewer/codecs";
 import { placeCursor } from "./viewer/cursor-map";
 import { startCursorOverlay } from "./viewer/cursor-overlay";
 import { ScreenAudio } from "./viewer/screen-audio";
+import { createViewStats, type ViewStatsRow } from "./viewer/view-stats";
 import { startViewerSession } from "./viewer/viewer-session";
 import { watchViewport } from "./viewer/viewer-viewport";
 import { onWindowShownChange, windowShown } from "./window-shown";
@@ -49,6 +50,8 @@ export interface EkranWatch {
   pipStream: () => { stream: MediaStream; release: () => void };
   /** Silent frames written into gaps of the sound so far (F5.4). */
   silenceFilled: () => number;
+  /** Figures of the shown pictures since the last call; `recoveryRequests` as the engine's row gives it. */
+  takeViewStats: (recoveryRequests?: unknown) => ViewStatsRow;
   stop: () => void;
 }
 
@@ -213,6 +216,7 @@ export function startEkranWatch(options: EkranWatchOptions): EkranWatch {
 
   const loop = openAudioLoop();
   const audio = new ScreenAudio({ play: loop.write, loopLatencyMs: loop.latencyMs });
+  const viewStats = createViewStats();
   const stopSession = startViewerSession(shareId, video, {
     subscribe,
     decodeCaps,
@@ -220,6 +224,7 @@ export function startEkranWatch(options: EkranWatchOptions): EkranWatch {
     sendDecodeCaps: screenEngineService.decodeCaps,
     sendViewerReport: screenEngineService.viewerReport,
     audio,
+    viewStats,
     onPicture: (picture) => drawPip(picture, picture.displayWidth, picture.displayHeight),
     watchViewport: (target, onChange) => {
       const inner = watchViewport(target, onChange);
@@ -389,6 +394,7 @@ export function startEkranWatch(options: EkranWatchOptions): EkranWatch {
       return { stream, release: () => releasePip() };
     },
     silenceFilled: () => audio.stats.silenceFilled,
+    takeViewStats: viewStats.take,
     stop,
   };
 }
