@@ -334,9 +334,11 @@ export interface MediaDiagnosticsEkranEngineSummary {
 export interface MediaDiagnosticsEkranViewerSummary {
   decodeMs: MediaDiagnosticsStat | null;
   frameIntervalMs: MediaDiagnosticsStat | null;
-  /** Decoder freezes only, over every watch. */
+  /** Decoder freezes only, over every watch; a stop after packet loss shows in recoveryRequests. */
   freezeMs: number | null;
   freezes: number | null;
+  /** Requests for a key or recovery frame: some when joining, several per loss or decoder freeze. */
+  recoveryRequests: number | null;
   /** Cursor messages the page could not use, and shapes pushed out of its cache (F5.5). */
   cursorBadMessages: number;
   cursorEvictedShapes: number;
@@ -408,6 +410,7 @@ export const accumulateEkranStats = (
       frameIntervalMs: null,
       freezeMs: null,
       freezes: null,
+      recoveryRequests: null,
       cursorBadMessages: 0,
       cursorEvictedShapes: 0,
       silenceFilled: 0,
@@ -417,6 +420,7 @@ export const accumulateEkranStats = (
       frameIntervalMs: pushStat(v.frameIntervalMs, statNum(row, "frameIntervalMs")),
       freezeMs: addNum(v.freezeMs, statNum(row, "freezeMs")),
       freezes: addNum(v.freezes, statNum(row, "freezes")),
+      recoveryRequests: addNum(v.recoveryRequests, statNum(row, "recoveryRequests")),
       cursorBadMessages: statNum(row, "cursorBadMessages") ?? v.cursorBadMessages,
       cursorEvictedShapes: statNum(row, "cursorEvictedShapes") ?? v.cursorEvictedShapes,
       silenceFilled: statNum(row, "silenceFilled") ?? v.silenceFilled,

@@ -462,6 +462,14 @@ test("view_stats_still_screen_cadence", ({ stats }) => {
   assert.equal(intervalOf(67), 67, "15 fps, the engine's lowest rate");
 });
 
+test("view_stats_recovery_requests", ({ stats }) => {
+  const view = stats.createViewStats(() => 0);
+  assert.deepEqual(view.take(3), { recoveryRequests: 3 });
+  assert.deepEqual(view.take(5), { recoveryRequests: 2 });
+  assert.deepEqual(view.take(1), { recoveryRequests: 1 }, "a restarted engine counts from 0 again");
+  assert.deepEqual(view.take(undefined), {}, "an engine that does not say");
+});
+
 test("session_counts_only_shown_pictures", async ({ session, stats }) => {
   let finishWrite;
   globalThis.MediaStreamTrackGenerator = class {

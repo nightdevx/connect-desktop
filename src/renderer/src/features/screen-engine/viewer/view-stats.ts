@@ -11,6 +11,8 @@ export interface ViewStatsRow {
   /** Decoder freezes only: a stop after packet loss looks like a still screen here. */
   freezes?: number;
   freezeMs?: number;
+  /** The engine's requests for a key or recovery frame, packet loss included. */
+  recoveryRequests?: number;
 }
 
 export interface ViewStats {
@@ -19,8 +21,8 @@ export interface ViewStats {
   freeze: (lostPtsUs?: number) => void;
   /** A picture is on its way to the screen. */
   picture: (ptsUs: number) => void;
-  /** A figure nothing was measured for is left out. */
-  take: () => ViewStatsRow;
+  /** `recoveryRequests` is the engine's count since the watch began. A figure nothing was measured for is left out. */
+  take: (recoveryRequests?: unknown) => ViewStatsRow;
 }
 
 export function createViewStats(now: () => number = () => performance.now()): ViewStats {
@@ -28,8 +30,9 @@ export function createViewStats(now: () => number = () => performance.now()): Vi
   let frozen: { lostPtsUs: number | undefined; atMs: number } | null = null;
   let freezes = 0;
   let freezeMs = 0;
-  // What take() already gave out of the freeze time.
+  // What take() already gave out of the freeze time and the engine's count.
   let takenMs = 0;
+  let takenRequests = 0;
   let decodes: number[] = [];
   let intervals: number[] = [];
   const mean = (samples: number[]): number =>
@@ -71,13 +74,18 @@ export function createViewStats(now: () => number = () => performance.now()): Vi
       }
       last = { ptsUs, atMs };
     },
-    take: () => {
+    take: (recoveryRequests) => {
       const totalMs = Math.round(freezeMs + standingMs(now()));
       const row: ViewStatsRow = {
         ...(decodes.length > 0 && { decodeMs: mean(decodes) }),
         ...(intervals.length > 0 && { frameIntervalMs: mean(intervals) }),
         ...(last && { freezes, freezeMs: totalMs - takenMs }),
       };
+      if (typeof recoveryRequests === "number") {
+        // Lower than before: the engine restarted and counts from 0 again.
+        row.recoveryRequests = recoveryRequests - (recoveryRequests < takenRequests ? 0 : takenRequests);
+        takenRequests = recoveryRequests;
+      }
       decodes = [];
       intervals = [];
       freezes = 0;
