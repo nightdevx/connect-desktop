@@ -117,7 +117,6 @@ export function SettingsPrivacy() {
 
       setSaved(result.data.privacy);
       setDraft(result.data.privacy);
-      toast.success("Gizlilik ayarları kaydedildi.");
     } finally {
       setIsSaving(false);
     }
@@ -126,12 +125,9 @@ export function SettingsPrivacy() {
   const handleUnblock = async (userId: string): Promise<void> => {
     setUnblockingIds((previous) => [...previous, userId]);
     try {
-      if (await unblockUser(userId)) {
-        toast.success("Engel kaldırıldı.");
-        return;
+      if (!(await unblockUser(userId))) {
+        toast.error("Engel kaldırılamadı.");
       }
-
-      toast.error("Engel kaldırılamadı.");
     } finally {
       setUnblockingIds((previous) => previous.filter((id) => id !== userId));
     }

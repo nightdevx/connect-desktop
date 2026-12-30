@@ -200,11 +200,18 @@ export function SettingsApplication() {
       }
 
       if (!result.data?.requested) {
+        // The "update-error" event has said it, unless a ready update kept it
+        // quiet (hasReadyUpdate in modular-updater.ts).
+        if (
+          result.data?.reason === "CHECK_FAILED" &&
+          updatePhase !== "downloaded" &&
+          updatePhase !== "available"
+        ) {
+          return;
+        }
         toast.warning(getUpdateCheckBlockedReason(result.data?.reason));
         return;
       }
-
-      toast.success("Güncelleme kontrolü başlatıldı.");
     } catch (error) {
       toast.error(
         `Güncelleme kontrolü başlatılamadı: ${toErrorMessage(error, "Bir sorun oluştu.")}`,

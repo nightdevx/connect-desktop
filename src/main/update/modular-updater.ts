@@ -13,7 +13,6 @@ import {
   type AppUpdatePhase,
   type AppUpdateSnapshot,
 } from "../../shared/update-contracts";
-import { shouldCheckOnStart } from "./update-schedule";
 import { showUpdaterWindow } from "./updater-window";
 
 interface ModularUpdaterOptions {
@@ -32,37 +31,8 @@ export interface InstallUpdateResponse {
 }
 
 const defaultStartupCheckDelayMs = 15_000;
-
-/* -------------------------------------------------------------------------
-   When to check
-
-   Only when the app starts, and then at most once a day (update-schedule.ts):
-   a check is about five requests on two hosts, too much to repeat all day.
-   The time of the last check is kept in a small file beside the gate file.
-   Not subject to the day rule: the "check now" button, a mandatory update
-   known from an earlier run, and the server's minimum version.
-   ------------------------------------------------------------------------- */
-
-const lastCheckFilePath = (): string => join(app.getPath("userData"), "update-last-check.json");
-
-const readLastCheckAt = (): number | null => {
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(lastCheckFilePath(), "utf-8"));
-    const value =
-      parsed && typeof parsed === "object" ? (parsed as { at?: unknown }).at : undefined;
-    return typeof value === "number" && Number.isFinite(value) ? value : null;
-  } catch {
-    return null;
-  }
-};
-
-const writeLastCheckAt = (atMs: number): void => {
-  try {
-    writeFileSync(lastCheckFilePath(), JSON.stringify({ at: atMs }), "utf-8");
-  } catch {
-    // Best effort: the worst case is one more check at the next start.
-  }
-};
+// The owner's decision (2026-12-30): releases reach running apps within minutes.
+const periodicCheckMs = 5 * 60 * 1_000;
 
 // macOS: the release is found but never downloaded or installed; "İndir" opens
 // its page and the user installs the dmg (AppUpdateSnapshot.downloadUrl).
@@ -132,6 +102,9 @@ export class ModularUpdater {
   private initialized = false;
   private listenersBound = false;
   private startupCheckTimer: NodeJS.Timeout | null = null;
+  private periodicTimer: NodeJS.Timeout | null = null;
+  private periodicCheckRunning = false;
+  private lastUpdaterError: unknown = null;
   private installing = false;
   // A mandatory update the user confirmed before its download finished.
   private installWhenDownloaded = false;
@@ -194,7 +167,7 @@ export class ModularUpdater {
     }
 
     this.bindListeners();
-    this.scheduleStartupCheck(lockedAtStart);
+    this.scheduleChecks(lockedAtStart);
   }
 
   public getSnapshot(): AppUpdateSnapshot {
@@ -205,6 +178,10 @@ export class ModularUpdater {
     if (this.startupCheckTimer) {
       clearTimeout(this.startupCheckTimer);
       this.startupCheckTimer = null;
+    }
+    if (this.periodicTimer) {
+      clearInterval(this.periodicTimer);
+      this.periodicTimer = null;
     }
   }
 
@@ -223,9 +200,6 @@ export class ModularUpdater {
 
     try {
       await this.checkForUpdatesWithTimeout(30_000);
-      // Only a check that went through counts as the day's check: at autostart
-      // the network is often not up yet, and a failure must not use the day up.
-      writeLastCheckAt(Date.now());
       return { requested: true };
     } catch (error) {
       this.handleUpdaterError(error);
@@ -404,10 +378,17 @@ export class ModularUpdater {
     this.listenersBound = true;
 
     autoUpdater.on("checking-for-update", () => {
-      this.setSnapshot("checking", "Yeni sürüm kontrol ediliyor");
+      if (!this.hasReadyUpdate()) {
+        this.setSnapshot("checking", "Yeni sürüm kontrol ediliyor");
+      }
     });
 
     autoUpdater.on("update-available", (info) => {
+      // Already on disk: only its minimum version may have changed.
+      if (this.snapshot.phase === "downloaded" && info.version === this.snapshot.nextVersion) {
+        this.setSnapshotFromInfo("downloaded", info, this.snapshot.message);
+        return;
+      }
       this.setSnapshotFromInfo(
         "available",
         info,
@@ -442,12 +423,9 @@ export class ModularUpdater {
     });
   }
 
-  // One check per start: at once when a mandatory update is known, else after
-  // the usual delay and only if a day has passed since the last check.
-  private scheduleStartupCheck(lockedAtStart: boolean): void {
-    if (!lockedAtStart && !shouldCheckOnStart(readLastCheckAt(), Date.now())) {
-      return;
-    }
+  // At once when a mandatory update is known, else after the usual delay; then
+  // every five minutes, in the tray too.
+  private scheduleChecks(lockedAtStart: boolean): void {
     const startupCheckDelayMs = lockedAtStart
       ? 0
       : this.options.startupCheckDelayMs ?? defaultStartupCheckDelayMs;
@@ -459,9 +437,42 @@ export class ModularUpdater {
     if (this.startupCheckTimer.unref) {
       this.startupCheckTimer.unref();
     }
+
+    this.periodicTimer = setInterval(() => {
+      // A check would only reset the progress shown for a running download.
+      const { phase } = this.snapshot;
+      if (phase === "downloading" || (phase === "available" && !manualUpdates)) {
+        return;
+      }
+      this.periodicCheckRunning = true;
+      void this.checkForUpdates().finally(() => {
+        this.periodicCheckRunning = false;
+      });
+    }, periodicCheckMs);
+
+    if (this.periodicTimer.unref) {
+      this.periodicTimer.unref();
+    }
+  }
+
+  // Downloaded, or on macOS found: the user can install it now.
+  private hasReadyUpdate(): boolean {
+    const { phase } = this.snapshot;
+    return phase === "downloaded" || (manualUpdates && phase === "available");
   }
 
   private handleUpdaterError(error: unknown): void {
+    // electron-updater emits a failed check's error, then rejects with it.
+    if (error === this.lastUpdaterError) {
+      return;
+    }
+    this.lastUpdaterError = error;
+
+    // A check that fails (offline) takes nothing away from a ready update.
+    if (!this.installing && this.hasReadyUpdate()) {
+      return;
+    }
+
     const message =
       error instanceof Error ? error.message : "Beklenmeyen güncelleme hatası";
 
@@ -475,6 +486,11 @@ export class ModularUpdater {
           "Kurulum başarısız oldu. Tekrar denemek için Güncelle seçeneğini kullan.",
         );
       }
+    }
+
+    // Offline, this would raise the same message every five minutes.
+    if (this.periodicCheckRunning) {
+      return;
     }
 
     const event: AppUpdateEvent = {
@@ -512,7 +528,7 @@ export class ModularUpdater {
       ...this.snapshot,
       phase,
       mandatory,
-      nextVersion: info.version ?? this.snapshot.nextVersion,
+      nextVersion: updateExists ? info.version ?? this.snapshot.nextVersion : null,
       releaseName: info.releaseName ?? this.snapshot.releaseName,
       releaseDate: info.releaseDate ?? this.snapshot.releaseDate,
       progressPercent:

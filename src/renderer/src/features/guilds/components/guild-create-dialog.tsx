@@ -3,7 +3,6 @@ import { Button, Input, Modal } from "antd";
 import type { GuildJoinMode } from "@shared/guild-contracts";
 import { MODAL_WIDTH, ModalHeading } from "@/ui/modal-heading";
 import { MenuIcon } from "@/ui/odak-menu";
-import { toast } from "@/services/toast";
 import { callGuild, errorText } from "../guild-service";
 import { showGuild, useGuildUi } from "../guild-store";
 import { useGuildList, useRefreshGuilds } from "../use-guilds";
@@ -46,7 +45,6 @@ export function GuildCreateDialog() {
       });
       await refresh();
       showGuild(guild.id);
-      toast.success(`${guild.name} kuruldu`);
       close();
     } catch (failure) {
       setError(errorText(failure));

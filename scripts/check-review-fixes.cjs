@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-// Acceptance check for the four defects the whole-branch review found
-// (plan SES-VERIMLILIK, final review, 2026-11-27):
+// Acceptance check for the defects the whole-branch review found
+// (plan SES-VERIMLILIK, final review, 2026-11-27; R1, the update check, moved to
+// check-update-schedule.cjs):
 //
-//   R1  a failed update check must not count as the day's check: Windows starts
-//       the app before the network is up, and the day was spent on a failure.
 //   R2  every way a session ends (sign-out, expiry or ban, account deletion)
 //       clears the attachment cache, not only the sign-out button.
 //   R4  two downloads of the same attachment at once never leave a half-written
@@ -25,59 +24,6 @@ const projectRoot = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(projectRoot, rel), "utf8").replace(/\r\n/g, "\n");
 
 const main = async () => {
-  // ---------------------------------------------------------------- R1
-  {
-    const userData = fs.mkdtempSync(path.join(os.tmpdir(), "ct-update-retry-"));
-    let fail = true;
-    let calls = 0;
-    const stubUpdater = {
-      on() { return stubUpdater; },
-      removeAllListeners() {},
-      checkForUpdates: async () => { calls += 1; if (fail) throw new Error("net::ERR_INTERNET_DISCONNECTED"); return { updateInfo: { version: "0.0.1" } }; },
-      downloadUpdate: async () => {},
-      quitAndInstall() {},
-    };
-    const realLoad = Module._load;
-    Module._load = function load(request, ...rest) {
-      if (request === "electron-updater") return { autoUpdater: stubUpdater };
-      if (request === "electron") {
-        return new Proxy({}, {
-          get: (_t, key) => {
-            if (key === "app") return { isPackaged: true, getPath: () => userData, getVersion: () => "0.3.7", on() {}, quit() {} };
-            if (key === "BrowserWindow") return { getAllWindows: () => [] };
-            if (key === "__esModule") return false;
-            return new Proxy(function stub() {}, { get: () => () => undefined });
-          },
-        });
-      }
-      return realLoad.call(this, request, ...rest);
-    };
-    const updaterPath = path.join(projectRoot, "dist/main/update/modular-updater.js");
-    const start = async () => {
-      delete require.cache[require.resolve(updaterPath)];
-      const timeouts = [];
-      const realTimeout = global.setTimeout;
-      global.setTimeout = (fn, ms) => { timeouts.push(fn); return { unref() {}, ref() {} }; };
-      try {
-        const { ModularUpdater } = require(updaterPath);
-        new ModularUpdater({ beforeInstall: async () => {} }).initialize();
-      } finally {
-        global.setTimeout = realTimeout;
-      }
-      for (const fn of timeouts) fn();
-      for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r));
-    };
-    await start(); // offline: the check fails
-    assert.equal(calls, 1, "R1: the first start must try a check");
-    fail = false;
-    await start(); // restarted minutes later, now online
-    assert.equal(calls, 2, "R1: a failed check must not use up the day; the next start must check again");
-    await start(); // restarted again: the successful check counts
-    assert.equal(calls, 2, "R1: a successful check is remembered for the day");
-    Module._load = realLoad;
-    fs.rmSync(userData, { recursive: true, force: true });
-  }
-
   // ---------------------------------------------------------------- R2
   {
     const context = read("src/main/ipc/context.ts");
@@ -140,7 +86,7 @@ const main = async () => {
     assert.doesNotMatch(switchBlock, /icrophone/, "R8: the microphone is not touched by a room switch");
   }
 
-  console.log("review-fixes check passed (failed update check does not use up the day; every session end clears attachments; concurrent puts never cache a partial file; a room switch ends camera and screen share)");
+  console.log("review-fixes check passed (every session end clears attachments; concurrent puts never cache a partial file; a room switch ends camera and screen share)");
 };
 
 main().catch((error) => {

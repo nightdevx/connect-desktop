@@ -33,6 +33,9 @@ import {
 } from "./settings-audio-engine";
 import { SettingsGroup, SettingsPage, SettingsRow } from "./settings-layout";
 
+/** One toast for a microphone test: a later step's message replaces the last. */
+const MIC_TEST_TOAST_KEY = "ct-mic-test";
+
 interface SettingsAudioProps {
   audioPreferences: AudioPreferences;
   audioInputDevices: MediaDeviceInfo[];
@@ -209,9 +212,10 @@ export function SettingsAudio({
             device.deviceId === preferredInputDeviceId,
         )
       ) {
-        toast.info(
-          "Seçili mikrofon şu anda bağlı değil. Test varsayılan mikrofonla denenecek.",
-        );
+        toast.info({
+          key: MIC_TEST_TOAST_KEY,
+          title: "Seçili mikrofon şu anda bağlı değil. Test varsayılan mikrofonla denenecek.",
+        });
       }
 
       let stream: MediaStream;
@@ -238,9 +242,10 @@ export function SettingsAudio({
           audio: buildAudioConstraints(null),
           video: false,
         });
-        toast.warning(
-          "Seçili mikrofon bulunamadı. Test varsayılan mikrofonla başlatıldı.",
-        );
+        toast.warning({
+          key: MIC_TEST_TOAST_KEY,
+          title: "Seçili mikrofon bulunamadı. Test varsayılan mikrofonla başlatıldı.",
+        });
       }
 
       const audioContext = new AudioContext();
@@ -313,18 +318,12 @@ export function SettingsAudio({
       };
 
       updateMeter();
-      const activeTrack = stream.getAudioTracks()[0] ?? null;
-      const usedDeviceId = activeTrack?.getSettings().deviceId;
-      const usedDeviceLabel =
-        audioInputDevices.find((device) => device.deviceId === usedDeviceId)
-          ?.label ?? activeTrack?.label;
-
-      toast.success(
-        `Mikrofon testi başlatıldı.${usedDeviceLabel ? ` Aktif mikrofon: ${usedDeviceLabel}.` : ""} Konuşurken seviye çubuğunu kontrol et.`,
-      );
     } catch (error) {
       console.error("[settings-audio] mic test failed:", error);
-      toast.error("Mikrofon testi başlatılamadı. İzinleri ve cihazı kontrol et.");
+      toast.error({
+        key: MIC_TEST_TOAST_KEY,
+        title: "Mikrofon testi başlatılamadı. İzinleri ve cihazı kontrol et.",
+      });
     } finally {
       setIsStartingAudioTest(false);
     }

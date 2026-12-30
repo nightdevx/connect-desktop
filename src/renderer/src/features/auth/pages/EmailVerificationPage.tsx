@@ -36,7 +36,10 @@ export default function EmailVerificationPage({ onVerified, onLogout }: EmailVer
       }
       setEmail(address.trim());
       setCodeSent(true);
-      toast.success("Doğrulama kodu e-posta adresine gönderildi.");
+      // The first code changes the page; a resent one changes nothing on it.
+      if (codeSent) {
+        toast.success("Doğrulama kodu e-posta adresine gönderildi.");
+      }
     } finally {
       setLoading(false);
     }
@@ -51,7 +54,6 @@ export default function EmailVerificationPage({ onVerified, onLogout }: EmailVer
         setError(result.error ?? null);
         return;
       }
-      toast.success("E-posta adresin doğrulandı.");
       onVerified();
     } finally {
       setLoading(false);

@@ -30,7 +30,6 @@ export const useJoinByInvite = () => {
       const { guild } = await callGuild("joinInvite", { code });
       await refresh();
       showGuild(guild.id);
-      toast.success(`${guild.name} sunucusuna katıldın`);
       return true;
     } catch (failure) {
       toast.error(errorText(failure));

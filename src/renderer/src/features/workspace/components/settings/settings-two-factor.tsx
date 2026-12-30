@@ -114,7 +114,6 @@ export function SettingsTwoFactor() {
       closeSetup();
       setCodesSaved(false);
       setRecoveryCodes(result.data.recoveryCodes);
-      toast.success("İki adımlı doğrulama açıldı.");
       await load();
     } finally {
       setBusy(false);
@@ -137,7 +136,6 @@ export function SettingsTwoFactor() {
           toast.error(describe(result.error, "İki adımlı doğrulama kapatılamadı."));
           return;
         }
-        toast.success("İki adımlı doğrulama kapatıldı.");
       } else {
         const result = await authService.twoFactorRecoveryCodes(payload);
         if (!result.ok || !result.data) {

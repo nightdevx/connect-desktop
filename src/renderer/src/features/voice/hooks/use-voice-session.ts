@@ -258,6 +258,10 @@ export function useVoiceSession(
       },
       onWarning: (message: string) => {
         mediaDiagnostics.recordWarning(message);
+        // Removed from this room: the membership watchdog has said why.
+        if (activeLobbyRef.current && kickedLobbyIdRef.current === activeLobbyRef.current) {
+          return;
+        }
         setStatus(message, "warn");
       },
       // A moderator mute is the one thing that silences someone without their

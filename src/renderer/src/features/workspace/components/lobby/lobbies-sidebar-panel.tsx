@@ -225,12 +225,6 @@ export function LobbiesSidebarPanel({
     }
   };
 
-  const handleRemoveFriend = async (userId: string): Promise<void> => {
-    const removed = await friends.removeFriend(userId);
-    if (removed) {
-      toast.success("Arkadaşlıktan çıkarıldı");
-    }
-  };
   const [editingLobby, setEditingLobby] = useState<LobbyDescriptor | null>(
     null,
   );
@@ -257,21 +251,15 @@ export function LobbiesSidebarPanel({
   const handleMoveMember = async (
     sourceLobbyId: string,
     userId: string,
-    username: string,
     targetLobbyId: string,
   ): Promise<void> => {
-    const targetName =
-      lobbies.find((lobby) => lobby.id === targetLobbyId)?.name ?? "odaya";
-
     const result = await workspaceService.moveLobbyMember({
       lobbyId: sourceLobbyId,
       userId,
       targetLobbyId,
     });
 
-    if (result.ok) {
-      toast.success(`${username}, "${targetName}" odasına taşındı.`);
-    } else {
+    if (!result.ok) {
       toast.error(`Taşınamadı: ${getApiErrorMessage(result.error)}`);
     }
   };
@@ -279,12 +267,9 @@ export function LobbiesSidebarPanel({
   const handleKickMember = async (
     lobbyId: string,
     userId: string,
-    username: string,
   ): Promise<void> => {
     const result = await workspaceService.kickLobbyMember({ lobbyId, userId });
-    if (result.ok) {
-      toast.success(`${username} odadan atıldı`);
-    } else {
+    if (!result.ok) {
       toast.error(`Odadan atılamadı: ${getApiErrorMessage(result.error)}`);
     }
   };
@@ -323,11 +308,9 @@ export function LobbiesSidebarPanel({
       durationSeconds,
     });
     if (result.ok) {
-      toast.success(
-        muted
-          ? `${username} susturuldu (${describeDuration(durationSeconds)})`
-          : `${username} sesi açıldı`,
-      );
+      if (muted) {
+        toast.success(`${username} susturuldu (${describeDuration(durationSeconds)})`);
+      }
     } else {
       toast.error(`Susturma uygulanamadı: ${getApiErrorMessage(result.error)}`);
     }
@@ -593,7 +576,6 @@ export function LobbiesSidebarPanel({
                 void handleMoveMember(
                   payload.sourceLobbyId,
                   payload.userId,
-                  payload.username,
                   lobby.id,
                 );
               }}
@@ -932,16 +914,11 @@ export function LobbiesSidebarPanel({
                             void handleMoveMember(
                               lobby.id,
                               member.userId,
-                              member.username,
                               targetLobbyId,
                             )
                           }
                           onKick={() =>
-                            void handleKickMember(
-                              lobby.id,
-                              member.userId,
-                              member.username,
-                            )
+                            void handleKickMember(lobby.id, member.userId)
                           }
                           onTimeout={(durationSeconds) =>
                             void handleTimeoutMember(
@@ -1110,7 +1087,7 @@ export function LobbiesSidebarPanel({
         }
         onConfirm={() => {
           if (!pendingUnfriend) return;
-          void handleRemoveFriend(pendingUnfriend.userId).then(() =>
+          void friends.removeFriend(pendingUnfriend.userId).then(() =>
             setPendingUnfriend(null),
           );
         }}

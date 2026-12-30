@@ -220,10 +220,9 @@ export function UserProfileCard({
     void friends
       .sendRequest(card.username)
       .then((result) => {
-        // use-friends already maps the server's codes to Turkish.
-        if (result.ok) {
-          toast.success(result.message);
-        } else {
+        // use-friends already maps the server's codes to Turkish. A sent
+        // request shows on the button itself.
+        if (!result.ok) {
           toast.error(result.message);
         }
       })

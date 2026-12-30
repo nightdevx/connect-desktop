@@ -110,13 +110,7 @@ export function useDesktopAppPreferences() {
       // restart before it does anything.
       if (key === "hardwareAcceleration") {
         setNeedsRelaunch(true);
-        toast.info(
-          "Donanım hızlandırma ayarı, uygulama yeniden başlatıldığında geçerli olur.",
-        );
-        return;
       }
-
-      toast.success("Uygulama davranış ayarları kaydedildi.");
     } catch (error) {
       setPreferences(previousPreferences);
       toast.error(

@@ -149,7 +149,9 @@ export function useLobbyMembershipWatchdog({
       delete hasSeenActiveLobbyStateRef.current[lobbyId];
       kickedLobbyIdRef.current = lobbyId;
       activeLobbyPasswordRef.current = null;
-      toast.warning(reason);
+      // Under the status line's key: the voice session reports the same removal
+      // there, and one of the two is enough.
+      toast.warning({ key: "ct-status", title: reason });
       void leaveActiveLobbyRef.current("kicked");
     },
     [activeLobbyPasswordRef, kickedLobbyIdRef],
