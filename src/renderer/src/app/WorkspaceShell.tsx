@@ -732,13 +732,7 @@ function WorkspaceShell({
           wasBlocked ? "Engel kaldırılamadı." : "Kullanıcı engellenemedi.",
           "error",
         );
-        return;
       }
-
-      setStatus(
-        wasBlocked ? "Engel kaldırıldı." : "Kullanıcı engellendi.",
-        "ok",
-      );
     },
     [isBlocked, blockUser, unblockUser, setStatus],
   );

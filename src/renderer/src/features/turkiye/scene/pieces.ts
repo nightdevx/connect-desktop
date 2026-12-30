@@ -54,6 +54,8 @@ interface Glide {
   stage: "up" | "air" | "down";
   /** Seconds into the stage. */
   clock: number;
+  /** Wing beats since it is in the air. */
+  beats: number;
   /** It goes home to land, not where it is sent. */
   back: boolean;
   /** This screen steers it. Not: another player's screen says where it goes. */
@@ -78,12 +80,12 @@ const ON_FOOT = 3;
 const [UP_RATE, DOWN_RATE, BEAT_RATE] = [1.6, 2, 1.6];
 /** The part of the takeoff after which the feet are off the ground, and of the
  *  landing after which they are down again: it only gets on in between. */
-const [LEAVES, LANDS] = [36 / 58, 15 / 36];
+const [LEAVES, LANDS] = [36 / 50, 23 / 48];
 /** By air a corner is cut round over this much of the way before and after it. */
 const ROUND = 1.2;
 /** Radians it leans into a turn for each radian per second it turns, and at
  *  most: any further and a wing tip meets the board. */
-const [BANK, LEAN] = [0.085, 0.3];
+const [BANK, LEAN] = [0.085, 0.25];
 /** A free flight: board units a second at most, how high over its tile, how fast
  *  it comes about, and how it leans: up there no wing tip meets the board. */
 const [SOAR_SPEED, SOAR_HEIGHT, SOAR_TURN] = [7, 1.1, 5];
@@ -91,7 +93,7 @@ const [SOAR_SPEED, SOAR_HEIGHT, SOAR_TURN] = [7, 1.1, 5];
 const SOAR_NEAR = 1.4;
 const [SOAR_BANK, SOAR_LEAN] = [0.15, 0.55];
 /** The pointer leads it by its back, this high over the tiles. */
-const SOAR_EYE = SOAR_HEIGHT + 0.9;
+const SOAR_EYE = SOAR_HEIGHT + 1.1;
 /** It stays over the board and a little way around it. */
 const [SOAR_X, SOAR_Z] = [INNER_W / 2 + 2.5 * CELL, INNER_D / 2 + 2.5 * CELL];
 /** A flight: the takeoff, the landing and a stretch between that grows with the way. */
@@ -409,11 +411,11 @@ export class PawnsView {
 
   /** Walks over every tile between, or flies over them where the figure has wings
    *  and the way is long; `step(t)` drives the whole of it, in `time` milliseconds. */
-  public walk(seat: number, from: number, tile: number): { steps: number; time: number; step: (t: number) => void } {
+  public walk(seat: number, from: number, tile: number): { steps: number; time: number; flies: boolean; step: (t: number) => void } {
     const view = this.pawns[seat];
     const steps = (tile - from + TILE_COUNT) % TILE_COUNT;
     if (view === undefined || steps === 0) {
-      return { steps: 0, time: 0, step: () => undefined };
+      return { steps: 0, time: 0, flies: false, step: () => undefined };
     }
     // Still figures only change pose: a flight would be three of them in a row.
     const wings = this.still || steps <= ON_FOOT ? undefined : view.figure?.wings;
@@ -428,7 +430,7 @@ export class PawnsView {
       ? this.stroll(view, route(from, tile, start, last.at).map(at), [from, from, ...between, tile, tile].map(this.ground), last.scale, time, wings)
       // Short hops on a long way: they hurry instead of bouncing wildly.
       : this.hops(view, [start, ...between.map((id) => at(passing(id))), last.at], clamp(2.4 / steps, 0.1, 0.34), last.scale);
-    return { steps, time, step: this.together(go, seat) };
+    return { steps, time, flies: wings !== undefined, step: this.together(go, seat) };
   }
 
   /** Those who stay close ranks or make room while `go` moves somebody. */
@@ -571,7 +573,7 @@ export class PawnsView {
     }
     view.group.visible = true;
     this.glide = {
-      seat, view, wings, stage: "up", clock: 0, back: false, own, to: null, heading: view.body.rotation.y, speed: 0, lean: 0, air: 0,
+      seat, view, wings, stage: "up", clock: 0, beats: 0, back: false, own, to: null, heading: view.body.rotation.y, speed: 0, lean: 0, air: 0,
     };
     this.show(view, "takeoff");
     view.rate = UP_RATE;
@@ -686,7 +688,10 @@ export class PawnsView {
       high = !off ? 0 : glide.back ? clamp(far / 2, 0, 1) : 1;
       if (glide.stage === "air") {
         view.rate = lerp(1.1, BEAT_RATE, glide.speed / SOAR_SPEED);
-        if (glide.back && far < 0.1 && glide.air < 0.06) {
+        const before = Math.floor(glide.beats);
+        glide.beats += (seconds * view.rate) / wings.beat;
+        // The landing takes over where the wings are as a beat begins.
+        if (glide.back && far < 0.1 && glide.air < 0.25 && Math.floor(glide.beats) > before) {
           glide.stage = "down";
           glide.clock = 0;
           this.show(view, "land");
@@ -694,7 +699,7 @@ export class PawnsView {
         }
       }
     }
-    glide.air = lerp(glide.air, high, clamp(seconds * 3, 0, 1));
+    glide.air = lerp(glide.air, high, clamp(seconds * (glide.stage === "down" ? 6 : 3), 0, 1));
     glide.lean = lerp(glide.lean, clamp(-SOAR_BANK * turn, -SOAR_LEAN, SOAR_LEAN) * glide.air, clamp(seconds * 8, 0, 1));
     view.group.scale.setScalar(home.scale);
     view.body.position.y = ground + SOAR_HEIGHT * glide.air;

@@ -302,8 +302,9 @@ export function SettingsProfile({
    */
   const saveProfile = async (
     next: ProfileSettings,
-    successMessage: string,
     bannerCrop?: CropRect,
+    // Only for a save the page does not show: a new picture is its own answer.
+    successMessage?: string,
   ): Promise<void> => {
     const normalizedDisplayName = next.displayName.trim();
     if (normalizedDisplayName.length < 3) {
@@ -354,7 +355,9 @@ export function SettingsProfile({
         queryClient.invalidateQueries({ queryKey: ["workspace-users"] }),
         queryClient.invalidateQueries({ queryKey: ["user-card"] }),
       ]);
-      toast.success(successMessage);
+      if (successMessage) {
+        toast.success(successMessage);
+      }
     } catch (error) {
       toast.error(
         `Profil kaydedilemedi: ${toErrorMessage(error, "Bir sorun oluştu.")}`,
@@ -365,7 +368,7 @@ export function SettingsProfile({
   };
 
   const handleSaveProfile = (): Promise<void> =>
-    saveProfile(profileSettings, "Profil ayarları kaydedildi.");
+    saveProfile(profileSettings, undefined, "Profil ayarları kaydedildi.");
 
   const handleSendVerificationCode = async (): Promise<void> => {
     const targetEmail = profileSettings.email.trim();
@@ -382,7 +385,10 @@ export function SettingsProfile({
       if (result.ok) {
         setVerificationSent(true);
         setVerificationCode("");
-        toast.success("Doğrulama kodu e-posta adresine gönderildi.");
+        // The first code changes the row; a resent one changes nothing on it.
+        if (verificationSent) {
+          toast.success("Doğrulama kodu e-posta adresine gönderildi.");
+        }
       } else {
         toast.error(authErrorToast(result.error, "recovery"));
       }
@@ -409,7 +415,6 @@ export function SettingsProfile({
       });
 
       if (result.ok) {
-        toast.success("E-posta adresin doğrulandı.");
         setProfileSettings((prev) => ({
           ...prev,
           emailVerified: true,
@@ -459,10 +464,7 @@ export function SettingsProfile({
       // file out of a picker IS the decision — there is nothing left to confirm
       // — and a staged picture that looked applied but was not is the failure
       // this had: the preview changed, the profile did not.
-      await saveProfile(
-        { ...profileSettings, avatarUrl: dataURL },
-        "Profil resmi güncellendi.",
-      );
+      await saveProfile({ ...profileSettings, avatarUrl: dataURL });
     } catch (error) {
       toast.warning(
         error instanceof Error ? error.message : "Görsel okunamadı",
@@ -487,7 +489,6 @@ export function SettingsProfile({
     // the resizer on the other end.
     await saveProfile(
       { ...profileSettings, bannerUrl: croppedDataURL ?? pending.dataUrl },
-      "Afiş güncellendi.",
       croppedDataURL ? undefined : rect,
     );
   };
@@ -495,10 +496,7 @@ export function SettingsProfile({
   const handleImageClear = async (
     field: "avatarUrl" | "bannerUrl",
   ): Promise<void> => {
-    await saveProfile(
-      { ...profileSettings, [field]: null },
-      field === "avatarUrl" ? "Profil resmi kaldırıldı." : "Afiş kaldırıldı.",
-    );
+    await saveProfile({ ...profileSettings, [field]: null });
   };
 
   const isBusy = isProfileLoading || isSavingProfile;

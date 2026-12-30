@@ -17,12 +17,11 @@ import { GuildSettingsPage } from "./guild-settings-page";
 const useGuildAction = () => {
   const refresh = useRefreshGuilds();
   const [busyId, setBusyId] = useState<string | null>(null);
-  const run = async (id: string, action: () => Promise<string | void>): Promise<void> => {
+  const run = async (id: string, action: () => Promise<void>): Promise<void> => {
     setBusyId(id);
     try {
-      const done = await action();
+      await action();
       await refresh();
-      if (done) toast.success(done);
     } catch (failure) {
       toast.error(errorText(failure));
     } finally {
@@ -99,16 +98,11 @@ function DiscoverList() {
   const join = (entry: GuildDiscoverEntry) =>
     run(entry.id, async () => {
       const { joined } = await callGuild("join", { guildId: entry.id });
-      if (joined) {
-        showGuild(entry.id);
-        return `${entry.name} sunucusuna katıldın`;
-      }
-      return "İstek gönderildi. Bir moderatör onaylayınca katılırsın.";
+      if (joined) showGuild(entry.id);
     });
   const cancel = (entry: GuildDiscoverEntry) =>
     run(entry.id, async () => {
       await callGuild("cancelRequest", { guildId: entry.id });
-      return "İstek geri çekildi";
     });
 
   return (
@@ -183,7 +177,6 @@ function PendingLists() {
                   onClick={() =>
                     void run(entry.id, async () => {
                       await callGuild("cancelRequest", { guildId: entry.id });
-                      return "İstek geri çekildi";
                     })
                   }
                 >
@@ -212,7 +205,6 @@ function PendingLists() {
                     void run(guild.id, async () => {
                       await callGuild("restore", { guildId: guild.id });
                       showGuild(guild.id);
-                      return `${guild.name} geri yüklendi`;
                     })
                   }
                 >

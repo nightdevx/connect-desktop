@@ -81,7 +81,7 @@ function SettingsBody({
   useEscapeToClose(onClose);
 
   const save = () =>
-    void write("save", () => callGuild("update", { guildId: guild.id, ...patch }), "Ayarlar kaydedildi").catch(() => undefined);
+    void write("save", () => callGuild("update", { guildId: guild.id, ...patch })).catch(() => undefined);
 
   return (
     <>

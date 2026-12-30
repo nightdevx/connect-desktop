@@ -60,12 +60,11 @@ const useGuildWrite = (guildId: string) => {
   const queryClient = useQueryClient();
   const refresh = useRefreshGuilds();
   const [busy, setBusy] = useState<string | null>(null);
-  const write = async (key: string, action: () => Promise<unknown>, done?: string): Promise<void> => {
+  const write = async (key: string, action: () => Promise<unknown>): Promise<void> => {
     setBusy(key);
     try {
       await action();
       await Promise.all([queryClient.invalidateQueries({ queryKey: ["guild", guildId] }), refresh()]);
-      if (done) toast.success(done);
     } catch (failure) {
       toast.error(errorText(failure));
       throw failure;
@@ -189,7 +188,7 @@ export function GeneralPanel({ guild, currentUserId, accountRole, confirm, draft
                       "Sen yönetici olarak kalırsın.",
                       "Geri almak için yeni sahibin devretmesi gerekir.",
                     ],
-                    run: () => write("transfer", () => callGuild("transfer", { guildId: guild.id, userId: heir }), "Sahiplik devredildi"),
+                    run: () => write("transfer", () => callGuild("transfer", { guildId: guild.id, userId: heir })),
                   })
                 }
               >
@@ -212,7 +211,7 @@ export function GeneralPanel({ guild, currentUserId, accountRole, confirm, draft
                       "30 gün içinde Keşfet'teki “Silinen sunucuların” listesinden geri yükleyebilirsin.",
                       "30 gün sonra kalıcı olarak silinir.",
                     ],
-                    run: () => write("delete", () => callGuild("remove", { guildId: guild.id }), "Sunucu silindi"),
+                    run: () => write("delete", () => callGuild("remove", { guildId: guild.id })),
                   })
                 }
               >
@@ -238,7 +237,7 @@ export function GeneralPanel({ guild, currentUserId, accountRole, confirm, draft
 
 export const leaveRequest = (
   guild: Guild,
-  write: (key: string, action: () => Promise<unknown>, done?: string) => Promise<void>,
+  write: (key: string, action: () => Promise<unknown>) => Promise<void>,
 ): GuildConfirmRequest => ({
   title: `${guild.name} sunucusundan ayrıl`,
   icon: "logout",
@@ -247,7 +246,7 @@ export const leaveRequest = (
     "Sunucu ve odaları listenden kalkar; içindeysen sesli odadan çıkarsın.",
     guild.joinMode === "public" ? "Keşfet'ten yeniden katılabilirsin." : "Yeniden katılmak için davet ya da onay gerekir.",
   ],
-  run: () => write("leave", () => callGuild("leave", { guildId: guild.id }), `${guild.name} sunucusundan ayrıldın`),
+  run: () => write("leave", () => callGuild("leave", { guildId: guild.id })),
 });
 
 export { useGuildWrite };
@@ -331,7 +330,7 @@ export function InvitesPanel({ guild }: PanelProps) {
                     aria-label={`${invite.code} davetini sil`}
                     icon={<MenuIcon name="trash" size={14} />}
                     onClick={() =>
-                      void write(invite.code, () => callGuild("deleteInvite", { guildId: guild.id, code: invite.code }), "Davet silindi").catch(
+                      void write(invite.code, () => callGuild("deleteInvite", { guildId: guild.id, code: invite.code })).catch(
                         () => undefined,
                       )
                     }
@@ -404,7 +403,6 @@ export function MembersPanel({ guild, currentUserId, accountRole, confirm }: Pan
               reason: reasonRef.current.trim(),
               durationMinutes: lengthRef.current,
             }),
-          `@${username} yasaklandı`,
         ),
     });
   };
@@ -449,7 +447,6 @@ export function MembersPanel({ guild, currentUserId, accountRole, confirm }: Pan
                               userId: member.userId,
                               role: role as Exclude<GuildRole, "owner">,
                             }),
-                          `@${member.username}: ${ROLE_LABELS[role]}`,
                         ).catch(() => undefined)
                       }
                     />
@@ -468,7 +465,7 @@ export function MembersPanel({ guild, currentUserId, accountRole, confirm }: Pan
                             confirmLabel: "Çıkar",
                             consequences: ["Sunucudan çıkarılır; içindeyse sesli odadan atılır.", "Davetle ya da Keşfet'ten yeniden katılabilir."],
                             run: () =>
-                              write(`kick-${member.userId}`, () => callGuild("kick", { guildId: guild.id, userId: member.userId }), `@${member.username} çıkarıldı`),
+                              write(`kick-${member.userId}`, () => callGuild("kick", { guildId: guild.id, userId: member.userId })),
                           })
                         }
                       >
@@ -495,11 +492,10 @@ export function RequestsPanel({ guild }: PanelProps) {
   const requests = useGuildPart(guild.id, "requests");
   const { write, busy } = useGuildWrite(guild.id);
   const list = requests.data?.requests ?? [];
-  const decide = (userId: string, username: string, approve: boolean) =>
+  const decide = (userId: string, approve: boolean) =>
     void write(
       `${approve ? "yes" : "no"}-${userId}`,
       () => callGuild("decide", { guildId: guild.id, userId, approve }),
-      approve ? `@${username} katıldı` : "İstek reddedildi",
     ).catch(() => undefined);
 
   return (
@@ -511,10 +507,10 @@ export function RequestsPanel({ guild }: PanelProps) {
           <ul className="ct-guild-rows">
             {list.map((request) => (
               <PersonRow key={request.userId} name={request.username} detail={`İstedi: ${when(request.createdAt)}`}>
-                <Button size="small" type="primary" loading={busy === `yes-${request.userId}`} onClick={() => decide(request.userId, request.username, true)}>
+                <Button size="small" type="primary" loading={busy === `yes-${request.userId}`} onClick={() => decide(request.userId, true)}>
                   Onayla
                 </Button>
-                <Button size="small" loading={busy === `no-${request.userId}`} onClick={() => decide(request.userId, request.username, false)}>
+                <Button size="small" loading={busy === `no-${request.userId}`} onClick={() => decide(request.userId, false)}>
                   Reddet
                 </Button>
               </PersonRow>
@@ -550,7 +546,7 @@ export function BansPanel({ guild }: PanelProps) {
                   size="small"
                   loading={busy === ban.userId}
                   onClick={() =>
-                    void write(ban.userId, () => callGuild("unban", { guildId: guild.id, userId: ban.userId }), `@${ban.username} yasağı kalktı`).catch(
+                    void write(ban.userId, () => callGuild("unban", { guildId: guild.id, userId: ban.userId })).catch(
                       () => undefined,
                     )
                   }

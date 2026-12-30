@@ -324,8 +324,12 @@ export class Director {
   }
 
   /** The walk with a note for every square, one step up the scale each. The figure
-   *  never stops on its way, so the notes keep an even beat. */
-  private audible(run: number, seat: number, { steps, step }: { steps: number; step: (t: number) => void }): (t: number) => void {
+   *  never stops on its way, so the notes keep an even beat. One that flies takes
+   *  no steps and is not heard. */
+  private audible(run: number, seat: number, { steps, flies, step }: { steps: number; flies: boolean; step: (t: number) => void }): (t: number) => void {
+    if (flies) {
+      return step;
+    }
     const every = Math.ceil(steps / MOST_STEPS);
     const notes = Math.ceil(steps / every);
     let heard = 0;

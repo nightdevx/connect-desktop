@@ -254,9 +254,19 @@ Object.assign(window, { sahne: { stage, open, event, clicks, clips, alive: () =>
 
 // F: the figure of the first seat takes off or comes home; in the air it follows the pressed pointer.
 // B: that seat goes bankrupt first, to try the flight of one who is out of the game.
+// M: it moves on to a far tile, N: to a near one.
+let place = tile;
+const move = (steps: number): void => {
+  const from = place;
+  place = (place + steps) % TILE_COUNT;
+  void stage.play(event("move", { seat: 0, from, tile: place }));
+};
 window.addEventListener("keydown", (key) => {
   if (key.code === "KeyF" && !key.repeat) {
     stage.soar(0);
+  }
+  if ((key.code === "KeyM" || key.code === "KeyN") && !key.repeat) {
+    move(key.code === "KeyM" ? 11 : 2);
   }
   if (key.code === "KeyB" && !key.repeat) {
     void stage.play(event("bankrupt", { seat: 0, other: 1 }));

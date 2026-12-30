@@ -139,10 +139,7 @@ export function SettingsStream({
 
       const [videoTrack] = stream.getVideoTracks();
       if (videoTrack) {
-        videoTrack.onended = () => {
-          stopStreamTest();
-          toast.info("Yayın testi sonlandırıldı.");
-        };
+        videoTrack.onended = stopStreamTest;
       }
 
       setStreamTestStream(stream);
