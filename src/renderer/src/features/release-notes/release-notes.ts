@@ -40,6 +40,28 @@ export const RELEASE_HIGHLIGHT_LABELS: Record<ReleaseHighlightKind, string> = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.5.8",
+    date: "2026-12-30",
+    highlights: [
+      {
+        kind: "improved",
+        text: "Yeni sürümler artık uygulama açıkken de bulunuyor, bunun için uygulamayı kapatıp açman gerekmiyor.",
+      },
+      {
+        kind: "improved",
+        text: "Daha az bildirim çıkıyor: sonucunu zaten ekranda gördüğün işlemler için ayrıca bildirim gelmiyor.",
+      },
+      {
+        kind: "improved",
+        text: "Türkiye Turu'nda ejderha uçarken artık kanat çırpıyor ve ses çıkarmıyor.",
+      },
+      {
+        kind: "fixed",
+        text: "Uygulama güncelken Ayarlar'da yeni sürüm bulunmuş gibi görünmesi düzeltildi.",
+      },
+    ],
+  },
+  {
     version: "0.5.7",
     date: "2026-12-29",
     highlights: [
