@@ -130,7 +130,6 @@ function LoginPage({ loading, onSubmit, onGoRegister }: LoginPageProps) {
       const email = values.email.trim();
       const result = await window.desktopApi.forgotPassword({ email });
       if (result.ok) {
-        toast.success("Şifre sıfırlama kodu e-postana gönderildi.");
         setResetEmail(email);
         setMode("reset");
         form.resetFields();

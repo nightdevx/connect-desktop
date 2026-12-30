@@ -480,7 +480,8 @@ export function LobbiesMainPanel({
 
   // The menu decides how long; this only reports what it chose. Saying "5
   // dakika susturuldu" rather than "susturuldu" is what stops a moderator
-  // having to remember which row they clicked.
+  // having to remember which row they clicked. Unmuting, kicking and moving say
+  // nothing: the member's row shows them.
   const handleServerMuteParticipant = (muted: boolean, durationSeconds?: number): void => {
     if (!activeLobbyId || !contextMenuParticipantId) return;
     const targetId = contextMenuParticipantId;
@@ -489,11 +490,9 @@ export function LobbiesMainPanel({
       .muteLobbyMember({ lobbyId: activeLobbyId, userId: targetId, muted, durationSeconds })
       .then((result) => {
         if (result.ok) {
-          toast.success(
-            muted
-              ? `${targetName} susturuldu (${describeDuration(durationSeconds)})`
-              : `${targetName} sesi açıldı`,
-          );
+          if (muted) {
+            toast.success(`${targetName} susturuldu (${describeDuration(durationSeconds)})`);
+          }
         } else {
           toast.error(`Susturma uygulanamadı: ${getApiErrorMessage(result.error)}`);
         }
@@ -502,14 +501,10 @@ export function LobbiesMainPanel({
 
   const handleKickParticipant = (): void => {
     if (!activeLobbyId || !contextMenuParticipantId) return;
-    const targetId = contextMenuParticipantId;
-    const targetName = lobbyParticipants.find((p) => p.userId === targetId)?.username ?? targetId;
     void workspaceService
-      .kickLobbyMember({ lobbyId: activeLobbyId, userId: targetId })
+      .kickLobbyMember({ lobbyId: activeLobbyId, userId: contextMenuParticipantId })
       .then((result) => {
-        if (result.ok) {
-          toast.success(`${targetName} odadan atıldı`);
-        } else {
+        if (!result.ok) {
           toast.error(`Odadan atılamadı: ${getApiErrorMessage(result.error)}`);
         }
       });
@@ -517,15 +512,10 @@ export function LobbiesMainPanel({
 
   const handleMoveParticipant = (targetLobbyId: string): void => {
     if (!activeLobbyId || !contextMenuParticipantId) return;
-    const targetId = contextMenuParticipantId;
-    const targetName = lobbyParticipants.find((p) => p.userId === targetId)?.username ?? targetId;
-    const roomName = lobbies.find((lobby) => lobby.id === targetLobbyId)?.name ?? "odaya";
     void workspaceService
-      .moveLobbyMember({ lobbyId: activeLobbyId, userId: targetId, targetLobbyId })
+      .moveLobbyMember({ lobbyId: activeLobbyId, userId: contextMenuParticipantId, targetLobbyId })
       .then((result) => {
-        if (result.ok) {
-          toast.success(`${targetName}, "${roomName}" odasına taşındı.`);
-        } else {
+        if (!result.ok) {
           toast.error(`Taşınamadı: ${getApiErrorMessage(result.error)}`);
         }
       });

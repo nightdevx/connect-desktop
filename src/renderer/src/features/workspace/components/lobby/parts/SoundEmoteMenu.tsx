@@ -301,17 +301,11 @@ export function SoundEmoteMenu({
       return;
     }
 
-    // One toast under one key: it shows the upload, then becomes its answer.
-    toast.progress({ key: "ct-emote-upload", title: "Ses yükleniyor", description: name });
     try {
       await library.upload(name, pending.dataUrl);
-      toast.success({ key: "ct-emote-upload", title: "Ses eklendi", description: name });
       setPending(null);
     } catch (error) {
-      toast.error({
-        key: "ct-emote-upload",
-        title: toErrorMessage(error, "Ses yüklenemedi"),
-      });
+      toast.error(toErrorMessage(error, "Ses yüklenemedi"));
     }
   }, [library, pending, pendingName]);
 
@@ -319,7 +313,6 @@ export function SoundEmoteMenu({
     async (emoteId: string): Promise<void> => {
       try {
         await library.remove(emoteId);
-        toast.success("Ses silindi");
       } catch (error) {
         toast.error(toErrorMessage(error, "Ses silinemedi"));
       }
