@@ -27,10 +27,10 @@ jobs:
     timeout-minutes: 40
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
@@ -42,7 +42,7 @@ jobs:
           ref: ${{ inputs.engine_ref }}
 
       - name: Upload engine
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ekran-engine
           path: native/ekran-engine/bin/ekran-engine.exe
@@ -57,7 +57,7 @@ jobs:
 
       # Nothing to upload while no voice engine commit is named.
       - name: Upload voice engine
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ses-engine
           path: native/ses-engine/bin/
